@@ -61,12 +61,21 @@ namespace SceneReplay.Unity.Tests
         [Test]
         public void DesignLeavesNoSceneObjectOrAsset()
         {
-            int before=Object.FindObjectsOfType<SkinnedMeshRenderer>().Length;
+            static int RendererCount()
+            {
+#if UNITY_6000_7_OR_NEWER
+                return Object.FindObjectsByType<SkinnedMeshRenderer>().Length;
+#else
+                return Object.FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None).Length;
+#endif
+            }
+
+            int before=RendererCount();
             var result=UnityModelAgent.Run(null,"{'mode':'character','action':'design','review':true,'options':{'height':1.65}}");
             Assert.IsFalse((bool)result["applied"]);
             Assert.IsNull(result["prefab"]);
             Assert.IsNotEmpty((string)result["review"]["imageBase64"]);
-            Assert.AreEqual(before,Object.FindObjectsOfType<SkinnedMeshRenderer>().Length);
+            Assert.AreEqual(before,RendererCount());
             Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(null,
                 "{'mode':'character','action':'create','path':'Assets/existing.prefab'}"));
         }

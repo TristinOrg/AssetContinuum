@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Preserve complete live object IDs on Unity 6.5 and later, while keeping signed instance IDs on Unity 2022.3. Updated physics and renderer tests for both editor versions.
+
 - Published Unity adapter capabilities and stable semantic parent bindings for shared conformance validation.
 - Removed reference rendering and image-oriented JSON/automation commands.
 - Added ShapePatch JSON serialization for compact external and LLM-authored edits.

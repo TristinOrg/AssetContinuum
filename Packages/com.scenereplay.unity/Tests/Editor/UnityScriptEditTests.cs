@@ -7,6 +7,9 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
+#if !UNITY_6000_0_OR_NEWER
+using PhysicsMaterial = UnityEngine.PhysicMaterial;
+#endif
 
 namespace SceneReplay.Unity.Tests
 {
@@ -145,7 +148,7 @@ namespace SceneReplay.Unity.Tests
         public void LatePhysicsChangesSpendTheTicketWithoutRefitting(bool changeMaterial)
         {
             var box = root.GetComponent<BoxCollider>();
-            var material = new PhysicMaterial("User choice");
+            var material = new PhysicsMaterial("User choice");
             try
             {
                 string ticket = Ticket(UnityScriptEdit.Preview(root, null, Edit, Stretch, refitBox: true));

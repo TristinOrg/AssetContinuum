@@ -30,7 +30,7 @@
 
 ## Current work
 
-- **Unity 版本兼容维护**　原有 2022.3 路径保留带符号的会话 ID。Unity 6000.5 及以后使用完整的 EntityId 值生成和解析选择器。该修改覆盖临时场景寻址、预览校验和资源去重，不改变持久书签或 Shape 格式。仓库结构检查通过。下一步在 2022.3.62f3 与 6000.7.1f1 分别运行 UnityShapeModelGeneratorTests 和 SceneFleetTests，再核对选中对象、撤回及陈旧预览拒绝行为。此项不扩展 P71 的产品范围。
+- **Unity 版本兼容维护**　2022.3 保留带符号的会话 ID。Unity 6000.5 及以后使用完整的 EntityId 生成和解析选择器。该修改覆盖临时场景寻址、预览校验和资源去重，持久书签与 Shape 格式保持不变。2022.3.62f3 和 6000.7.1f1 各通过 582 项 SceneReplay.Unity.Tests.Editor 测试，包括会话选择器往返与无效目标检查。复测时在测试工程的 manifest 中将 com.scenereplay.unity 列入 testables，运行 EditMode 的 SceneReplay.Unity.Tests.Editor 程序集。其他编辑器版本和独立播放器尚未验证。
 
 **保留已验证的局部编辑与共享保护。首写计时较短，一次维护实测也较快，但没有证明总人时、返工轮次或人工确认成本下降。**
 
