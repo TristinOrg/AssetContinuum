@@ -19,6 +19,8 @@ namespace SceneReplay.Unity.Editor
                 throw new ArgumentException("shape.character.limit: supply 1 to 32 edits.");
             var operations = new List<Func<JObject>>();
             var targets = new HashSet<string>();
+            var aims = new List<Aim>();
+            var poses = new List<Transform>();
             Dictionary<Bone,Transform> rig = null;
             void Claim(string key)
             {
@@ -97,14 +99,14 @@ namespace SceneReplay.Unity.Editor
                     operations.Add(()=>UnityHeadProportion.Fit(root,head,ratio));
                     continue;
                 }
-                if (kind == "pose")
+                if (kind is "pose" or "aim")
                 {
-                    Fields(edit,"bone","mirror","euler");
+                    string field = kind == "aim" ? "direction" : "euler";
+                    Fields(edit,"bone","mirror",field);
                     string bone = Text(edit,"bone");
-                    if (edit["euler"] is not JArray angles || angles.Count != 3 ||
+                    if (edit[field] is not JArray values || values.Count != 3 ||
                         (edit["mirror"] != null && edit["mirror"].Type != JTokenType.Boolean))
-                        throw new ArgumentException("shape.character.pose: supply euler [x,y,z] and optional boolean mirror.");
-                    var delta = Quaternion.Euler(Number(angles[0],-180,180),Number(angles[1],-180,180),Number(angles[2],-180,180));
+                        throw new ArgumentException($"shape.character.{kind}: supply {field} [x,y,z] and optional boolean mirror.");
                     var source = ResolveBone(rig,bone);
                     Claim("pose:" + bone);
                     Transform peer = null;
@@ -118,7 +120,28 @@ namespace SceneReplay.Unity.Editor
                         Independent(source,peer);
                         Claim("pose:" + opposite);
                     }
-                    operations.Add(() => Pose(root.transform,bone,source,opposite,peer,delta));
+                    if (kind == "pose")
+                    {
+                        var delta = Quaternion.Euler(Number(values[0],-180,180),Number(values[1],-180,180),Number(values[2],-180,180));
+                        poses.Add(source);
+                        if (peer != null) poses.Add(peer);
+                        operations.Add(() => Pose(root.transform,bone,source,opposite,peer,delta));
+                        continue;
+                    }
+                    float Component(int i) => Number(values[i],-float.MaxValue,float.MaxValue);
+                    var direction = new Vector3(Component(0),Component(1),Component(2));
+                    float scale = Mathf.Max(Mathf.Abs(direction.x),Mathf.Abs(direction.y),Mathf.Abs(direction.z));
+                    if (!(scale > 0)) throw new ArgumentException("shape.character.aim: expected a nonzero direction.");
+                    direction = (direction/scale).normalized;
+                    var first = new Aim(root.transform,rig,bone,source,direction,aims);
+                    var second = peer == null ? null : new Aim(root.transform,rig,opposite,peer,
+                        new Vector3(-direction.x,direction.y,direction.z),aims);
+                    operations.Add(() =>
+                    {
+                        var rotations = new JArray(first.Write());
+                        if (second != null) rotations.Add(second.Write());
+                        return new JObject { ["kind"]="aim", ["bone"]=bone, ["rotations"]=rotations };
+                    });
                     continue;
                 }
                 Fields(edit,"factor");
@@ -126,8 +149,12 @@ namespace SceneReplay.Unity.Editor
                 Claim(kind);
                 operations.Add(Proportion(rig,kind,factor));
             }
+            foreach (var aim in aims)
+                if (poses.Any(p => p.IsChildOf(aim.Joint) || aim.Joint.IsChildOf(p)))
+                    throw new ArgumentException("shape.character.aim: separate pose and aim on the same chain.");
             var changes = new JArray();
             foreach (var write in operations) changes.Add(write());
+            foreach (var aim in aims) aim.Verify(root.transform);
             return changes;
         }
 
@@ -197,22 +224,23 @@ namespace SceneReplay.Unity.Editor
                 ["before"]=before, ["after"]=after };
         }
 
+        private static JObject Rotate(string label, Transform target, Quaternion increment)
+        {
+            var before = target.localRotation;
+            var expected = before * increment;
+            Undo.RecordObject(target,"Character pose");
+            target.localRotation = expected;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(target);
+            var after = target.localRotation;
+            if (!(Mathf.Abs(Quaternion.Dot(after,expected)) >= 0.999999f))
+                throw new InvalidOperationException("shape.character.pose: rotation mismatch.");
+            return new JObject { ["bone"]=label, ["before"]=UnityMeshRegions.Vec(before.eulerAngles),
+                ["after"]=UnityMeshRegions.Vec(after.eulerAngles) };
+        }
+
         private static JObject Pose(Transform root, string bone, Transform source, string opposite, Transform peer, Quaternion delta)
         {
             var rotations = new JArray();
-            void Rotate(string label, Transform target, Quaternion increment)
-            {
-                var before = target.localRotation;
-                var expected = before * increment;
-                Undo.RecordObject(target,"Character pose");
-                target.localRotation = expected;
-                PrefabUtility.RecordPrefabInstancePropertyModifications(target);
-                var after = target.localRotation;
-                if (!(Mathf.Abs(Quaternion.Dot(after,expected)) >= 0.999999f))
-                    throw new InvalidOperationException("shape.character.pose: rotation mismatch.");
-                rotations.Add(new JObject { ["bone"]=label, ["before"]=UnityMeshRegions.Vec(before.eulerAngles),
-                    ["after"]=UnityMeshRegions.Vec(after.eulerAngles) });
-            }
             if (peer != null)
             {
                 // Reflect the rotation in the character's YZ plane, accounting for different bind axes.
@@ -220,10 +248,79 @@ namespace SceneReplay.Unity.Editor
                 var b = Quaternion.Inverse(root.rotation) * peer.rotation;
                 var d = a * delta * Quaternion.Inverse(a);
                 var mirrored = new Quaternion(d.x,-d.y,-d.z,d.w);
-                Rotate(opposite,peer,Quaternion.Inverse(b) * mirrored * b);
+                rotations.Add(Rotate(opposite,peer,Quaternion.Inverse(b) * mirrored * b));
             }
-            Rotate(bone,source,delta);
+            rotations.Add(Rotate(bone,source,delta));
             return new JObject { ["kind"]="pose", ["bone"]=bone, ["rotations"]=rotations };
+        }
+
+        // A world-space swing preserves the limb's existing roll regardless of its local bind axes.
+        private sealed class Aim
+        {
+            internal readonly Transform Joint;
+            private readonly Transform tip;
+            private readonly string bone;
+            private readonly Vector3 direction;
+            private readonly Quaternion swing;
+            private JObject result;
+
+            internal Aim(Transform root, Dictionary<Bone,Transform> rig, string label, Transform joint,
+                Vector3 target, List<Aim> planned)
+            {
+                Joint = joint;
+                bone = label;
+                direction = target;
+                var end = UnityCharacterRig.Tip(Enum.Parse<Bone>(label));
+                if (end == Bone.LastBone)
+                    throw new ArgumentException("shape.character.aim: select an upper or lower arm or leg.");
+                tip = ResolveBone(rig,end.ToString());
+                if (joint == root || joint == tip || !tip.IsChildOf(joint))
+                    throw new ArgumentException("shape.character.aim: invalid limb chain at " + label);
+                for (var node = joint; node != null; node = node.parent)
+                {
+                    var s = node.localScale;
+                    if (!(s.x > 0 && float.IsFinite(s.x) && Mathf.Approximately(s.x,s.y) && Mathf.Approximately(s.x,s.z)))
+                        throw new ArgumentException("shape.character.aim: expected positive uniform joint and parent scales.");
+                }
+                var from = Segment();
+                foreach (var earlier in planned)
+                {
+                    if (earlier.Joint.IsChildOf(joint) || (joint.IsChildOf(earlier.Joint) && earlier.tip != joint))
+                        throw new ArgumentException("shape.character.aim: aim upper segments before their lower segments.");
+                    // Predict the lower segment's direction after its parent moves, without touching the rig.
+                    if (earlier.tip == joint) from = earlier.swing * from;
+                }
+                var to = root.rotation * target;
+                if (!(Vector3.Dot(from,to) > -0.999999f))
+                    throw new ArgumentException("shape.character.aim: ambiguous half-turn at " + label);
+                swing = Quaternion.FromToRotation(from,to);
+                planned.Add(this);
+            }
+
+            private Vector3 Segment()
+            {
+                var segment = tip.position - Joint.position;
+                float length = segment.magnitude;
+                if (!float.IsFinite(length) || length <= 1e-6f)
+                    throw new ArgumentException("shape.character.aim: degenerate segment at " + bone);
+                return segment/length;
+            }
+
+            internal JObject Write()
+            {
+                var frame = Joint.rotation;
+                result = Rotate(bone,Joint,Quaternion.Inverse(frame) * swing * frame);
+                result["direction"] = UnityMeshRegions.Vec(direction);
+                return result;
+            }
+
+            internal void Verify(Transform root)
+            {
+                var actual = Quaternion.Inverse(root.rotation) * Segment();
+                if (!((actual-direction).sqrMagnitude <= 1e-7f))
+                    throw new InvalidOperationException("shape.character.aim: final direction mismatch at " + bone);
+                result["afterDirection"] = UnityMeshRegions.Vec(actual);
+            }
         }
 
         private static Func<JObject> Proportion(Dictionary<Bone,Transform> rig, string kind, float factor)

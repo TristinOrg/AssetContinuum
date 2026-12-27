@@ -14,6 +14,15 @@ namespace SceneReplay.Unity.Editor
         private static readonly Bone[] Roles = Enum.GetValues(typeof(Bone)).Cast<Bone>().Where(b=>b!=Bone.LastBone).ToArray();
         private static readonly Dictionary<string,Bone> Names = Aliases();
 
+        internal static Bone Tip(Bone role) => role switch
+        {
+            Bone.LeftUpperArm=>Bone.LeftLowerArm, Bone.RightUpperArm=>Bone.RightLowerArm,
+            Bone.LeftLowerArm=>Bone.LeftHand, Bone.RightLowerArm=>Bone.RightHand,
+            Bone.LeftUpperLeg=>Bone.LeftLowerLeg, Bone.RightUpperLeg=>Bone.RightLowerLeg,
+            Bone.LeftLowerLeg=>Bone.LeftFoot, Bone.RightLowerLeg=>Bone.RightFoot,
+            _=>Bone.LastBone
+        };
+
         private static Dictionary<string,Bone> Aliases()
         {
             var names = new Dictionary<string,Bone>(StringComparer.Ordinal);
@@ -153,6 +162,7 @@ namespace SceneReplay.Unity.Editor
             var bones=new JObject();
             var missing=new JArray();
             var lengths=new JObject();
+            var directions=new JObject();
             foreach (var role in Roles)
             {
                 if (!map.Bones.TryGetValue(role,out var t))
@@ -166,6 +176,13 @@ namespace SceneReplay.Unity.Editor
                     map.Risks.Add("broken chain: "+(Bone)parent+" -> "+role);
                 var position=t.position;
                 if (!float.IsFinite(position.sqrMagnitude)) map.Risks.Add("nonfinite position: "+role);
+                if (map.Bones.TryGetValue(Tip(role),out var tip) && tip.IsChildOf(t))
+                {
+                    var delta=Quaternion.Inverse(root.transform.rotation)*(tip.position-position);
+                    float length=delta.magnitude;
+                    if (float.IsFinite(length) && length>1e-6f)
+                        directions[role.ToString()]=UnityMeshRegions.Vec(delta/length);
+                }
                 bones[role.ToString()]=new JObject {
                     ["id"]=UnitySessionId.Selector(t), ["name"]=t.name,
                     ["path"]=AnimationUtility.CalculateTransformPath(t,root.transform),
@@ -202,7 +219,7 @@ namespace SceneReplay.Unity.Editor
             return new JObject {
                 ["valid"]=bones.Count>0 && map.Risks.Count==0 && map.Ambiguous.Count==0,
                 ["complete"]=missing.Count==0, ["bones"]=bones, ["missing"]=missing,
-                ["ambiguous"]=map.Ambiguous, ["risks"]=map.Risks, ["measurements"]=lengths
+                ["ambiguous"]=map.Ambiguous, ["risks"]=map.Risks, ["measurements"]=lengths, ["directions"]=directions
             };
         }
     }

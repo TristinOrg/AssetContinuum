@@ -110,6 +110,116 @@ namespace SceneReplay.Unity.Tests
             Assert.Less(Quaternion.Angle(Quaternion.Euler(0,0,20)*originalB,b.localRotation),0.05f);
         }
 
+        private void CheckDirection(Transform start, Transform end, Vector3 target)
+        {
+            var actual = Quaternion.Inverse(root.transform.rotation) * (end.position-start.position).normalized;
+            Assert.Less((actual-target.normalized).magnitude,1e-4f);
+        }
+
+        [Test]
+        public void AimsMirroredArmsFromDifferentBindAxesAndPreservesRollAndUndo()
+        {
+            root.transform.localScale = Vector3.one * 1.5f;
+            var left = Joint("LeftUpperArm",root.transform,-0.2f,1);
+            var right = Joint("RightUpperArm",root.transform,0.2f,1);
+            var originalLeft = left.localRotation = Quaternion.Euler(35,0,0);
+            var originalRight = right.localRotation = Quaternion.Euler(0,0,90);
+            var helper = Joint("Twist",left,-0.1f,0);
+            var elbow = Joint("LeftLowerArm",helper,-0.2f,0);
+            var peer = Joint("RightLowerArm",right,0,-0.3f,0.04f);
+            var result = Apply("[{'kind':'aim','bone':'LeftUpperArm','direction':[-0.45,-0.89,0],'mirror':true}]");
+            var target = new Vector3(-0.45f,-0.89f,0).normalized;
+            CheckDirection(left,elbow,target);
+            CheckDirection(right,peer,new Vector3(-target.x,target.y,0));
+            Assert.AreEqual(2,result[0]["rotations"].Count());
+            Assert.AreEqual(-target.x,(float)result[0]["rotations"][1]["afterDirection"][0],1e-4f);
+            Assert.Less(Quaternion.Angle(Quaternion.FromToRotation(Vector3.left,target)*originalLeft,left.localRotation),0.05f);
+            Assert.AreEqual(0.45f,Vector3.Distance(left.position,elbow.position),1e-5f);
+            Assert.AreEqual(Quaternion.identity,helper.localRotation);
+            Undo.FlushUndoRecordObjects();
+            Undo.PerformUndo();
+            Assert.Less(Quaternion.Angle(originalLeft,left.localRotation),0.05f);
+            Assert.Less(Quaternion.Angle(originalRight,right.localRotation),0.05f);
+        }
+
+        [TestCase("Arm","Hand")]
+        [TestCase("Leg","Foot")]
+        public void AimsBothSegmentsInOneBatchInCharacterSpace(string limb,string tip)
+        {
+            Transform[] Chain(string side,float sign)
+            {
+                var upper = Joint(side+"Upper"+limb,root.transform,sign*0.2f,1);
+                var lower = Joint(side+"Lower"+limb,upper,sign*0.25f,-0.2f);
+                var end = Joint(side+tip,lower,0,-0.3f,0.1f);
+                return new[]{upper,lower,end};
+            }
+            var left = Chain("Left",-1);
+            var right = Chain("Right",1);
+            Apply("[{'kind':'aim','bone':'RightUpper"+limb+"','direction':[45,-89,0],'mirror':true},"+
+                "{'kind':'aim','bone':'RightLower"+limb+"','direction':[1,-9,2],'mirror':true}]");
+            var read=UnityCharacterRig.Analyze(root)["directions"];
+            var values=read["LeftUpper"+limb].ToObject<float[]>();
+            Assert.Less(Vector3.Distance(new Vector3(values[0],values[1],values[2]),
+                new Vector3(-45,-89,0).normalized),1e-5f);
+            CheckDirection(left[0],left[1],new Vector3(-45,-89,0));
+            CheckDirection(left[1],left[2],new Vector3(-1,-9,2));
+            CheckDirection(right[0],right[1],new Vector3(45,-89,0));
+            CheckDirection(right[1],right[2],new Vector3(1,-9,2));
+        }
+
+        [TestCase("{'kind':'aim','bone':'LeftUpperArm','direction':[0,0,0]}")]
+        [TestCase("{'kind':'aim','bone':'LeftUpperArm','direction':[0,NaN,0]}")]
+        [TestCase("{'kind':'aim','bone':'LeftUpperArm','direction':[0,-1]}")]
+        [TestCase("{'kind':'aim','bone':'LeftUpperArm','direction':[1,0,0]}")]
+        [TestCase("{'kind':'aim','bone':'LeftUpperArm','direction':[0,-1,0],'mirror':true}")]
+        [TestCase("{'kind':'aim','bone':'LeftHand','direction':[0,-1,0]}")]
+        public void RejectsInvalidAimBeforeWritingUnrelatedPose(string invalid)
+        {
+            var head = Joint("Head",root.transform,0,1);
+            var upper = Joint("LeftUpperArm",root.transform,-0.2f,1);
+            var lower = Joint("LeftLowerArm",upper,-0.3f,0);
+            Joint("LeftHand",lower,-0.3f,0);
+            Assert.Throws<ArgumentException>(() =>
+                Apply("[{'kind':'pose','bone':'Head','euler':[0,20,0]},"+invalid+"]"));
+            Assert.AreEqual(Quaternion.identity,head.localRotation);
+            Assert.AreEqual(Quaternion.identity,upper.localRotation);
+        }
+
+        [Test]
+        public void RejectsDegenerateDetachedAndNonuniformChains()
+        {
+            var upper = Joint("LeftUpperArm",root.transform,-0.2f,1);
+            var lower = Joint("LeftLowerArm",upper,0,0);
+            const string aim = "[{'kind':'aim','bone':'LeftUpperArm','direction':[0,-1,0]}]";
+            Assert.Throws<ArgumentException>(() => Apply(aim));
+            lower.localPosition = Vector3.left;
+            root.transform.localScale = new Vector3(1,2,1);
+            Assert.Throws<ArgumentException>(() => Apply(aim));
+            root.transform.localScale = Vector3.one;
+            lower.SetParent(root.transform);
+            Assert.Throws<ArgumentException>(() => Apply(aim));
+            Assert.AreEqual(Quaternion.identity,upper.localRotation);
+        }
+
+        [Test]
+        public void RejectsDuplicateConflictingAndPredictedHalfTurnAimsBeforeWriting()
+        {
+            var upper = Joint("LeftUpperArm",root.transform,-0.2f,1);
+            var lower = Joint("LeftLowerArm",upper,-0.3f,0);
+            Joint("LeftHand",lower,-0.3f,0);
+            const string first = "{'kind':'aim','bone':'LeftUpperArm','direction':[0,-1,0]}";
+            const string second = "{'kind':'aim','bone':'LeftLowerArm','direction':[0,1,0]}";
+            const string pose = "{'kind':'pose','bone':'LeftLowerArm','euler':[10,0,0]}";
+            void Reject(string a,string b) => Assert.Throws<ArgumentException>(() => Apply("["+a+","+b+"]"));
+            Reject(first,first);
+            Reject(first,pose);
+            Reject(pose,first);
+            Reject(second,first);
+            Reject(first,second); // After the first swing the forearm points down, making the second turn ambiguous.
+            Assert.AreEqual(Quaternion.identity,upper.localRotation);
+            Assert.AreEqual(Quaternion.identity,lower.localRotation);
+        }
+
         [Test]
         public void ExpressionNeedsAUniqueSkinAndNeverMutatesTheSharedMesh()
         {
