@@ -53,6 +53,7 @@ namespace SceneReplay.Unity.Editor
                     {
                         var m=target.sharedMesh;
                         int index=m.GetBlendShapeIndex(channel);
+                        UnityCharacterExpressions.RequireRawEdit(target,index);
                         if (!Enumerable.Range(0,m.GetBlendShapeFrameCount(index)).Any(k=>m.GetBlendShapeFrameWeight(index,k)>=value))
                             throw new ArgumentException("shape.character.wardrobe: incompatible morph ranges.");
                         Claim("blendShape:" + UnitySessionId.Of(target) + ":" + channel);
@@ -70,6 +71,7 @@ namespace SceneReplay.Unity.Editor
                     var skin = ResolveSkin(root,name,selector);
                     var mesh = skin.sharedMesh;
                     int shape = mesh.GetBlendShapeIndex(name);
+                    UnityCharacterExpressions.RequireRawEdit(skin,shape);
                     float maximum = 0;
                     for (int i = 0; i < mesh.GetBlendShapeFrameCount(shape); i++)
                     {

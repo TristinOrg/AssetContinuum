@@ -122,6 +122,87 @@ namespace SceneReplay.Unity.Tests
             AssertOriginal();
         }
 
+        private void AddBlink()
+        {
+            custom=ScriptableObject.CreateInstance<VRM10Expression>();
+            custom.name="Eyelids";
+            custom.MorphTargetBindings=new[]{new MorphTargetBinding { RelativePath="Other/Surface",Index=0,Weight=1 }};
+            avatar.Expression.Blink=custom;
+        }
+
+        private JObject Edit(string table) => UnityModelAgent.Run(root,
+            "{'mode':'character','action':'edit','edits':[{'kind':'expression','weights':{"+table+"}}]}");
+
+        [Test]
+        public void LaterEditsPreserveExistingInputsAndExposeAttenuation()
+        {
+            AddBlink();
+            clip.OverrideBlink=UniGLTF.Extensions.VRMC_vrm.ExpressionOverrideType.blend;
+            Edit("'preset:happy':0.6");
+            var result=Edit("'preset:blink':0.5");
+            Assert.AreEqual(.2f,(float)result["changes"][0]["actualWeights"]["preset:blink"],1e-5f);
+            Assert.AreEqual(30,face.GetBlendShapeWeight(1),1e-4f);
+            Assert.AreEqual(20,other.GetBlendShapeWeight(0),1e-4f);
+            Assert.AreEqual(2,root.GetComponent<Vrm10ExpressionDefaults>().weights.Length);
+            Edit("'preset:happy':0");
+            Assert.AreEqual(0,face.GetBlendShapeWeight(1));
+            Assert.AreEqual(50,other.GetBlendShapeWeight(0));
+            Assert.AreEqual(1,root.GetComponent<Vrm10ExpressionDefaults>().weights.Length);
+            Undo.PerformUndo();
+            Assert.AreEqual(20,other.GetBlendShapeWeight(0),1e-4f);
+            Assert.AreEqual(2,root.GetComponent<Vrm10ExpressionDefaults>().weights.Length);
+        }
+
+        [Test]
+        public void FullyBlockedExpressionRejectsCombinedRequest()
+        {
+            AddBlink();
+            clip.OverrideBlink=UniGLTF.Extensions.VRMC_vrm.ExpressionOverrideType.block;
+            var ex=Assert.Throws<ArgumentException>(()=>Edit("'preset:happy':0.6,'preset:blink':1"));
+            StringAssert.Contains("preset:blink",ex.Message);
+            AssertOriginal();
+        }
+
+        [Test]
+        public void UnrequestedRawOverridesAreNeverSilentlyErased()
+        {
+            AddBlink();
+            other.SetBlendShapeWeight(0,42);
+            Assert.Throws<ArgumentException>(()=>Edit("'preset:happy':0.6"));
+            Assert.AreEqual(42,other.GetBlendShapeWeight(0));
+            AssertOriginal();
+        }
+
+        [Test]
+        public void AChildOrWardrobeCannotBypassTheAnimationOwner()
+        {
+            const string raw="{'mode':'character','action':'edit','edits':[{'kind':'blendShape','name':'M_42','weight':22}]}";
+            Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(face.gameObject,raw));
+            Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(root,raw.Replace("blendShape","wardrobe")));
+            AssertOriginal();
+            UnityModelAgent.Run(other.gameObject,raw);
+            Assert.AreEqual(22,other.GetBlendShapeWeight(1));
+        }
+
+        [Test]
+        public void EditingAnotherInputCannotSilentlyResetHandAdjustedDefaults()
+        {
+            AddBlink();
+            Edit("'preset:happy':0.6");
+            face.SetBlendShapeWeight(1,42);
+            Assert.Throws<ArgumentException>(()=>Edit("'preset:blink':0.5"));
+            Assert.AreEqual(42,face.GetBlendShapeWeight(1));
+            Assert.AreEqual(0,other.GetBlendShapeWeight(0));
+        }
+
+        [Test]
+        public void EmptyRequestDoesNotResetPreviousExpression()
+        {
+            Edit("'preset:happy':0.6");
+            Assert.Throws<ArgumentException>(()=>Edit(""));
+            Assert.AreEqual(30,face.GetBlendShapeWeight(1),1e-4f);
+        }
+
         [TestCase("duplicate")]
         [TestCase("index")]
         [TestCase("path")]

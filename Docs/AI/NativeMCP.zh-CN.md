@@ -215,7 +215,7 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 {"mode":"character","action":"preview","compact":true,"edits":[{"kind":"expression","weights":{"preset:happy":0.6}}]}
 ```
 
-先检查预览中的实际通道、位移和目标，再用 character/apply 及 save。`weights` 为完整的启动权重集合，取值 0 到 1，未列出的键归零。单次操作仅允许一组表情，与原始形变和联动衣物分开提交。表情驱动的通道在播放时会重算。不要以原始形变设置其启动值。变体上的 `Vrm10ExpressionDefaults` 在 Start 写入一次，之后动画仍可接管。禁用自动更新、空绑定、重名路径、视线控制、材质颜色、UV 或节点变换均不支持按此方式预览。
+先检查预览中的实际通道、位移和目标，再用 character/apply 及 save。`weights` 只改列出的键，取值 0 到 1。显式传 0 可清除该项，空对象会被拒绝。后续请求如 `{"kind":"expression","weights":{"preset:blink":0.12}}` 会保留已有的笑容输入。检查 `changes[].actualWeights` 了解二值化或联动衰减后的有效权重。完全被压制或会误清其他手工权重时整组拒绝。单次操作仅允许一组表情，与原始形变和联动衣物分开提交。表情驱动的通道在播放时会重算。已被自动更新控制的通道即使从子节点操作也会拒绝原始形变写入，改用提示中的表情键。变体上的 `Vrm10ExpressionDefaults` 在 Start 写入一次，之后动画仍可接管。禁用自动更新、空绑定、重名路径、视线控制、材质颜色、UV 或节点变换均不支持按此方式预览。
 
 一次最多 32 项。比例目标另有 `shoulderWidth`、`torsoLength`，系数为 0.5–2。腿长调整会补偿髋关节位置以保持脚踝位置。`pose` 是局部欧拉角增量，各轴范围为 ±180°，镜像按人物根节点的左右平面计算。`blendShape` 接受 0–100 范围内且不超过通道最大帧的权重。
 

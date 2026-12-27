@@ -29,6 +29,21 @@ namespace SceneReplay.Unity.Editor
             return Hash128.Compute(data.ToString()).ToString();
         }
 
+        public void RequireRawEdit(SkinnedMeshRenderer skin,int index)
+        {
+            // A child selection can be driven by a VRM ancestor outside the selected root.
+            foreach (var instance in skin.GetComponentsInParent<Vrm10Instance>(true))
+            {
+                if (!instance.enabled || instance.UpdateType == Vrm10Instance.UpdateTypes.None ||
+                    !Supports(instance.gameObject)) continue;
+                string path=AnimationUtility.CalculateTransformPath(skin.transform,instance.transform);
+                foreach (var (_,clip) in instance.Vrm.Expression.Clips)
+                    if (clip.MorphTargetBindings.Any(b=>b.Index==index && b.RelativePath==path))
+                        throw Invalid("VRM controls this morph. Select the character root and edit " +
+                            Vrm10ExpressionDefaults.Id(instance.Vrm.Expression.CreateKey(clip)));
+            }
+        }
+
         private static ArgumentException Invalid(string message) =>
             new ArgumentException("shape.character.expression: " + message);
 
@@ -131,8 +146,8 @@ namespace SceneReplay.Unity.Editor
 
         public Func<JObject> Prepare(GameObject root,JObject edit,Action<SkinnedMeshRenderer,string> claim)
         {
-            if ((string)edit["kind"] != "expression" || edit["weights"] is not JObject weights || edit.Count != 2)
-                throw Invalid("Supply only kind and a complete weights object.");
+            if ((string)edit["kind"] != "expression" || edit["weights"] is not JObject weights || edit.Count != 2 || weights.Count == 0)
+                throw Invalid("Supply only kind and a nonempty weights object. Use zero to clear a key.");
             var instance = root.GetComponent<Vrm10Instance>();
             var defaults = root.GetComponent<Vrm10ExpressionDefaults>();
             string disabled = Disabled(instance,defaults);
@@ -140,6 +155,22 @@ namespace SceneReplay.Unity.Editor
             var channels = Read(instance).ToDictionary(c => c.Id,StringComparer.Ordinal);
             var inputs = channels.Values.ToDictionary(c => c.Key,c => 0f,ExpressionKey.Comparer);
             var entries = new List<Vrm10ExpressionDefaults.Entry>();
+            var requested = new HashSet<(SkinnedMeshRenderer,int)>();
+            if (defaults && defaults.weights != null)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var old in defaults.weights)
+                {
+                    if (string.IsNullOrWhiteSpace(old.channel) || !seen.Add(old.channel) ||
+                        !channels.TryGetValue(old.channel,out var previous) || previous.Error != null ||
+                        !float.IsFinite(old.weight) || old.weight < 0 || old.weight > 1)
+                        throw Invalid("Inspect stale or invalid expression defaults first.");
+                    inputs[previous.Key]=old.weight;
+                }
+            }
+            var validator=Vrm10RuntimeExpression.ExpressionValidatorFactory.Create(instance.Vrm.Expression);
+            var oldActual=new Dictionary<ExpressionKey,float>(ExpressionKey.Comparer);
+            validator.Validate(inputs,oldActual,default,out _,out _,out _,out _);
             foreach (var property in weights.Properties())
             {
                 if (!channels.TryGetValue(property.Name,out var channel)) throw Invalid("Unknown channel " + property.Name);
@@ -147,27 +178,34 @@ namespace SceneReplay.Unity.Editor
                     !double.IsFinite((double)property.Value) || (double)property.Value < 0 || (double)property.Value > 1)
                     throw Invalid("Expected a weight from 0 to 1 for " + property.Name);
                 float value = (float)property.Value;
-                if (value == 0) continue;
                 if (channel.Error != null) throw Invalid(channel.Id + " " + channel.Error);
                 inputs[channel.Key] = value;
-                entries.Add(new Vrm10ExpressionDefaults.Entry { channel=channel.Id, weight=value });
+                foreach (var (skin,binding) in channel.Targets) requested.Add((skin,binding.Index));
             }
 
             // Use the same binary and blink/mouth override logic as play mode, without creating a live runtime.
             var actual = new Dictionary<ExpressionKey,float>(ExpressionKey.Comparer);
-            Vrm10RuntimeExpression.ExpressionValidatorFactory.Create(instance.Vrm.Expression)
-                .Validate(inputs,actual,default,out _,out _,out _,out _);
-            var totals = new Dictionary<(SkinnedMeshRenderer skin,int index),float>();
+            validator.Validate(inputs,actual,default,out _,out _,out _,out _);
+            var effective = new JObject();
+            var totals = new Dictionary<(SkinnedMeshRenderer skin,int index),(float before,float after)>();
             foreach (var channel in channels.Values)
             {
                 float value = actual[channel.Key];
-                if (channel.Clip.IsBinary) value = value > .5f ? 1 : 0;
+                float input = inputs[channel.Key];
+                if (input > 0)
+                {
+                    if (value <= 0 || !float.IsFinite(value))
+                        throw Invalid(channel.Id + " is suppressed or rounds to zero. Clear it or adjust incompatible inputs.");
+                    entries.Add(new Vrm10ExpressionDefaults.Entry { channel=channel.Id, weight=input });
+                }
+                if (input > 0 || weights[channel.Id] != null) effective[channel.Id]=value;
                 foreach (var (skin,binding) in channel.Targets)
                 {
                     if (!skin) continue;
                     var target = (skin,binding.Index);
-                    totals.TryGetValue(target,out float current);
-                    totals[target] = current + binding.Weight * MorphTargetBinding.VRM_TO_UNITY * value;
+                    totals.TryGetValue(target,out var current);
+                    float scale=binding.Weight * MorphTargetBinding.VRM_TO_UNITY;
+                    totals[target] = (current.before + scale * oldActual[channel.Key],current.after + scale * value);
                 }
             }
             var changes = new List<(SkinnedMeshRenderer skin,string name,float weight)>();
@@ -176,15 +214,17 @@ namespace SceneReplay.Unity.Editor
                 var (skin,index) = pair.Key;
                 float before = skin.GetBlendShapeWeight(index);
                 if (!float.IsFinite(before)) throw Invalid("Invalid current morph weight.");
-                if (pair.Value == before) continue;
+                if (pair.Value.after == before) continue;
+                if (!requested.Contains(pair.Key) && !Mathf.Approximately(pair.Value.before,before))
+                    throw Invalid("Unrelated raw override on " + skin.name + " at index " + index + ". Resolve it first.");
                 var mesh = skin.sharedMesh;
                 string name = mesh.GetBlendShapeName(index);
-                if (!float.IsFinite(pair.Value) || pair.Value < 0 || pair.Value > 100 ||
-                    (pair.Value > 0 && !Enumerable.Range(0,mesh.GetBlendShapeFrameCount(index))
-                        .Any(i => mesh.GetBlendShapeFrameWeight(index,i) >= pair.Value)))
+                if (!float.IsFinite(pair.Value.after) || pair.Value.after < 0 || pair.Value.after > 100 ||
+                    (pair.Value.after > 0 && !Enumerable.Range(0,mesh.GetBlendShapeFrameCount(index))
+                        .Any(i => mesh.GetBlendShapeFrameWeight(index,i) >= pair.Value.after)))
                     throw Invalid("Combined weights exceed the authored range for " + name);
                 claim(skin,name);
-                changes.Add((skin,name,pair.Value));
+                changes.Add((skin,name,pair.Value.after));
             }
 
             return () =>
@@ -199,7 +239,8 @@ namespace SceneReplay.Unity.Editor
                 var linked = new JArray();
                 foreach (var (skin,name,weight) in changes)
                     linked.Add(UnityCharacterEdits.Blend(root,skin,name,weight));
-                return new JObject { ["kind"]="expression", ["weights"]=weights.DeepClone(), ["linked"]=linked };
+                return new JObject { ["kind"]="expression", ["weights"]=weights.DeepClone(),
+                    ["actualWeights"]=effective, ["linked"]=linked };
             };
         }
     }
