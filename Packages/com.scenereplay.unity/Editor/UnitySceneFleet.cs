@@ -321,7 +321,7 @@ namespace SceneReplay.Unity.Editor
                     float end=boxes[0].max[axis];
                     for (int i=1;i<parts.Length;i++)
                     {
-                        Undo.RecordObject(parts[i],"Arrange scene assets");
+                        Undo.RegisterCompleteObjectUndo(parts[i],"Arrange scene assets");
                         parts[i].position=next[i];
                         PrefabUtility.RecordPrefabInstancePropertyModifications(parts[i]);
                         var current=Measure(parts[i]);
