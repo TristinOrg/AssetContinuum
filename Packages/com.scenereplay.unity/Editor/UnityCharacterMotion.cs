@@ -3,6 +3,9 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
+using UnityEditor.SceneManagement;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 
 namespace SceneReplay.Unity.Editor
 {
@@ -30,6 +33,137 @@ namespace SceneReplay.Unity.Editor
                 });
             }
             if (rows.Count!=0) analysis["animators"]=rows;
+        }
+
+        private static ArgumentException Invalid(string reason)=>new("shape.character.motion: "+reason);
+
+        private static (Animator animator,AnimationClip clip) Resolve(GameObject root,JToken options)
+        {
+            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "seconds" or "requireRetained")) ||
+                obj["clip"]?.Type!=JTokenType.String || string.IsNullOrWhiteSpace((string)obj["clip"]) ||
+                obj["seconds"]?.Type is not (JTokenType.Float or JTokenType.Integer) ||
+                obj["requireRetained"]!=null && obj["requireRetained"].Type!=JTokenType.Boolean)
+                throw Invalid("supply clip, seconds and optional boolean requireRetained.");
+            var controllers=root.GetComponentsInChildren<Animator>(true).Where(a=>a.runtimeAnimatorController).ToArray();
+            if (controllers.Length!=1 || !controllers[0].enabled)
+                throw Invalid("select a character with one enabled controller.");
+            var animator=controllers[0];
+            var matches=animator.runtimeAnimatorController.animationClips
+                .Where(c=>c && c.name==(string)obj["clip"]).Distinct().ToArray();
+            if (matches.Length!=1) throw Invalid("expected a unique controller clip.");
+            var clip=matches[0];
+            double time=(double)obj["seconds"];
+            if (clip.legacy || clip.length<=0 || !double.IsFinite(time) || time<0 || time>clip.length)
+                throw Invalid("use a non-legacy clip and a time within its duration.");
+            if (clip.humanMotion && !(animator.avatar && animator.avatar.isValid && animator.avatar.isHuman))
+                throw Invalid("a humanoid clip requires a valid Humanoid avatar.");
+            return (animator,clip);
+        }
+
+        internal static string Stamp(GameObject source,JObject request)
+        {
+            var stamp=UnityCharacterExpressions.Stamp(source);
+            if (request["motionCheck"] is not JToken options) return stamp;
+            try { return stamp+"|"+UnitySelectionStamp.MotionContent(Resolve(source,options).clip); }
+            catch (ArgumentException ex)
+            {
+                throw new InvalidOperationException("shape.character.changed: preview the updated controller.",ex);
+            }
+        }
+
+        private readonly struct Pose
+        {
+            internal readonly Vector3 position,scale;
+            internal readonly Quaternion rotation;
+            internal Pose(Transform node)
+            {
+                position=node.localPosition;
+                scale=node.localScale;
+                rotation=node.localRotation;
+            }
+        }
+
+        private static Pose[] Sample(Animator source,AnimationClip clip,float seconds,Transform[] joints)
+        {
+            var scene=EditorSceneManager.NewPreviewScene();
+            var graph=default(PlayableGraph);
+            try
+            {
+                var copies=UnityCharacterSkeleton.Copy(source.transform,scene);
+                var target=copies[source.transform].gameObject.AddComponent<Animator>();
+                target.fireEvents=false;
+                target.applyRootMotion=false;
+                target.cullingMode=AnimatorCullingMode.AlwaysAnimate;
+                target.avatar=source.avatar;
+                foreach (var (original,copy) in copies)
+                    UnityCharacterSkeleton.CopyLocal(original,copy);
+                graph=PlayableGraph.Create("SceneReplay single clip");
+                graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                var player=AnimationClipPlayable.Create(graph,clip);
+                player.SetApplyFootIK(false);
+                player.SetApplyPlayableIK(false);
+                AnimationPlayableOutput.Create(graph,"Probe",target).SetSourcePlayable(player);
+                graph.Play();
+                player.SetTime(seconds);
+                graph.Evaluate(0);
+                if (!player.IsValid() || !(Math.Abs(player.GetTime()-seconds)<.0001))
+                    throw new InvalidOperationException("shape.character.motion: cannot evaluate the selected time.");
+                return joints.Select(t=>new Pose(copies[t])).ToArray();
+            }
+            finally
+            {
+                if (graph.IsValid()) graph.Destroy();
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        // Compare two versions of the same pose at the same clip time. Motion of
+        // an otherwise untouched bone is not evidence that an edit was preserved.
+        internal static Func<JObject> Prepare(GameObject root,JToken options,JArray edits)
+        {
+            var (animator,clip)=Resolve(root,options);
+            if (!animator.isActiveAndEnabled || edits.OfType<JObject>().Any(e=>
+                    (string)e["kind"] is "tint" or "expression" or "blendShape" or "wardrobe"))
+                throw Invalid("use an active Animator and skeletal edits only.");
+            float seconds=(float)options["seconds"];
+            var roles=UnityCharacterRig.Resolve(root).ToDictionary(p=>p.Value,p=>p.Key.ToString());
+            if (roles.Keys.Any(t=>!t.IsChildOf(animator.transform)))
+                throw Invalid("the controller must own the selected skeleton.");
+            // Limb lengths can also move intermediate twist joints with no Humanoid role.
+            var joints=animator.GetComponentsInChildren<Transform>(true);
+            var original=joints.Select(t=>new Pose(t)).ToArray();
+            var baseline=Sample(animator,clip,seconds,joints);
+            return () =>
+            {
+                var rows=new JArray();
+                var sampled=Sample(animator,clip,seconds,joints);
+                for(int i=0;i<joints.Length;i++)
+                {
+                    var current=new Pose(joints[i]);
+                    void Report(string property,float edit,float observed,float error,float tolerance)
+                    {
+                        if (!float.IsFinite(edit) || !float.IsFinite(observed) || !float.IsFinite(error))
+                            throw Invalid("invalid sampled transform.");
+                        if (edit<=tolerance) return;
+                        string status=observed<=tolerance ? "overwritten" : error<=tolerance ? "retained" : "altered";
+                        roles.TryGetValue(joints[i],out var role);
+                        rows.Add(new JObject { ["bone"]=role,["property"]=property,
+                            ["path"]=AnimationUtility.CalculateTransformPath(joints[i],animator.transform),
+                            ["editDelta"]=edit,["sampleDelta"]=observed,["status"]=status });
+                    }
+                    void Vector(string prop,Vector3 requested,Vector3 actual)=>
+                        Report(prop,requested.magnitude,actual.magnitude,(actual-requested).magnitude,.00001f);
+                    Vector("localPosition",current.position-original[i].position,sampled[i].position-baseline[i].position);
+                    Vector("localScale",current.scale-original[i].scale,sampled[i].scale-baseline[i].scale);
+                    var a=Quaternion.Inverse(original[i].rotation)*current.rotation;
+                    var b=Quaternion.Inverse(baseline[i].rotation)*sampled[i].rotation;
+                    Report("localRotation",Quaternion.Angle(a,Quaternion.identity),Quaternion.Angle(b,Quaternion.identity),
+                        Quaternion.Angle(a,b),.08f);
+                }
+                if (rows.Count==0) throw Invalid("no measurable joint edits to compare.");
+                return new JObject { ["clip"]=clip.name,["seconds"]=seconds,["joints"]=rows,
+                    ["scope"]="singleClip",["retained"]=rows.All(row=>(string)row["status"]=="retained") };
+            };
         }
     }
 }

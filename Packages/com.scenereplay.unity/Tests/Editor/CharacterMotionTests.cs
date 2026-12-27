@@ -1,0 +1,171 @@
+using System;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using SceneReplay.Unity.Editor;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+namespace SceneReplay.Unity.Tests
+{
+    public sealed class CharacterMotionTests
+    {
+        [TestCase("Hips/Head","Pose",0.1f,"overwritten")]
+        [TestCase("Hips","Pose",0.1f,"retained")]
+        [TestCase("Hips/Head","Missing",0.1f,"reject")]
+        [TestCase("Hips/Head","Pose",-0.1f,"reject")]
+        [TestCase("Hips/Head","Pose",0.3f,"reject")]
+        public void PreviewChecksLocalRotationWithoutChangingTheActor(string path,string name,float seconds,string expected)
+        {
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","MotionFixture"));
+            Assert.IsNotEmpty(folder);
+            try
+            {
+                using var actor=new SkinnedSample();
+                var clip=new AnimationClip { name="Pose" };
+                AssetDatabase.CreateAsset(clip,folder+"/Pose.anim");
+                var turn=Quaternion.Euler(0,0,50);
+                for (int i=0;i<4;i++)
+                    AnimationUtility.SetEditorCurve(clip,EditorCurveBinding.FloatCurve(path,typeof(Transform),
+                        "m_LocalRotation."+"xyzw"[i]),AnimationCurve.Linear(0,Quaternion.identity[i],0.2f,turn[i]));
+                clip.EnsureQuaternionContinuity();
+                var controller=AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Pose.controller",clip);
+                var animator=actor.Root.AddComponent<Animator>();
+                animator.runtimeAnimatorController=controller;
+                var before=actor.Head.localRotation=Quaternion.Euler(8,7,-13);
+                var request=JObject.Parse("{'mode':'character','action':'preview','edits':[{'kind':'pose','bone':'Head','euler':[0,0,20]}]}");
+                request["motionCheck"]=new JObject { ["clip"]=name,["seconds"]=seconds };
+                JObject Preview()=>UnityModelAgent.Run(actor.Root,request.ToString());
+                if (expected=="reject")
+                    Assert.Throws<ArgumentException>(()=>Preview());
+                else
+                {
+                    // Establish the expected same-time delta independently on a second hierarchy.
+                    using var probe=new SkinnedSample();
+                    Quaternion Sample(Quaternion start)
+                    {
+                        probe.Head.localRotation=start;
+                        clip.SampleAnimation(probe.Root,seconds);
+                        return probe.Head.localRotation;
+                    }
+                    float delta=Quaternion.Angle(Sample(before),Sample(before*Quaternion.Euler(0,0,20)));
+                    Assert.AreEqual(expected=="retained" ? 20f : 0f,delta,.08f);
+                    var result=Preview();
+                    Assert.IsFalse((bool)result["applied"]);
+                    var check=result["motionCheck"];
+                    Assert.AreEqual(name,(string)check["clip"]);
+                    Assert.AreEqual(seconds,(float)check["seconds"],1e-5f);
+                    var joint=check["joints"].Single();
+                    Assert.AreEqual("Head",(string)joint["bone"]);
+                    Assert.AreEqual("localRotation",(string)joint["property"]);
+                    Assert.AreEqual(expected,(string)joint["status"]);
+                }
+                Assert.Less(Quaternion.Angle(actor.Head.localRotation,before),.08f);
+                Assert.Less(Quaternion.Angle(actor.Hips.localRotation,Quaternion.identity),.08f);
+                Assert.IsTrue(animator.enabled);
+                Assert.AreSame(controller,animator.runtimeAnimatorController);
+                Assert.AreSame(clip,controller.animationClips.Single());
+            }
+            finally { AssetDatabase.DeleteAsset(folder); }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void StrictProbeRejectsOverwritesAndProtectsTicketsFromClipEdits(bool controlled)
+        {
+            var previous=Selection.objects;
+            int scenes=UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount;
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","MotionGuard"));
+            Assert.IsNotEmpty(folder);
+            using var actor=new SkinnedSample();
+            try
+            {
+                Selection.activeGameObject=actor.Root;
+                var clip=new AnimationClip { name="Lean" };
+                AssetDatabase.CreateAsset(clip,folder+"/Lean.anim");
+                var binding=EditorCurveBinding.FloatCurve(controlled?"Hips/Head":"Hips",typeof(Transform),"m_LocalScale.x");
+                void Set(float middle)=>AnimationUtility.SetEditorCurve(clip,binding,new AnimationCurve(
+                    new Keyframe(0,1),new Keyframe(.5f,middle),new Keyframe(1,1)));
+                Set(1.2f);
+                actor.Root.AddComponent<Animator>().runtimeAnimatorController=
+                    AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Lean.controller",clip);
+                var q=JObject.Parse("{'mode':'character','action':'preview','edits':[{'kind':'headRatio','heads':5}],"+
+                    "'motionCheck':{'clip':'Lean','seconds':0.5,'requireRetained':true}}");
+                JObject Call()=>UnityModelAgent.Run(actor.Root,q.ToString());
+                JObject Apply(JToken ticket)=>UnityModelAgent.Run(actor.Root,
+                    "{'mode':'character','action':'apply','ticket':'"+ticket+"'}");
+                var preview=Call();
+                Assert.AreEqual(!controlled,(bool)preview["motionCheck"]["retained"]);
+                if (controlled)
+                {
+                    Assert.IsNull(preview["ticket"]);
+                    Assert.IsFalse((bool)preview["ready"]);
+                    q["action"]="edit";
+                    StringAssert.Contains("shape.character.motion",Assert.Throws<InvalidOperationException>(()=>Call()).Message);
+                }
+                else
+                {
+                    Assert.IsNotNull(preview["ticket"]);
+                    Set(1.6f);
+                    StringAssert.Contains("shape.character.changed",Assert.Throws<InvalidOperationException>(()=>
+                        Apply(preview["ticket"])).Message);
+                    Assert.AreEqual(Vector3.one,actor.Head.localScale);
+                    var applied=Apply(Call()["ticket"]);
+                    Assert.IsTrue((bool)applied["motionCheck"]["retained"]);
+                    Undo.PerformUndo();
+                }
+                Assert.AreEqual(Vector3.one,actor.Head.localScale);
+                Assert.AreEqual(scenes,UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount);
+            }
+            finally
+            {
+                Selection.objects=previous;
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [Test]
+        public void StrictProbeChecksTwistHelpersWithoutHumanoidNames()
+        {
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","TwistFixture"));
+            Assert.IsNotEmpty(folder);
+            var root=new GameObject("Actor");
+            try
+            {
+                Transform Joint(string label,Transform parent,float x)
+                {
+                    var node=new GameObject(label).transform;
+                    node.SetParent(parent,false);
+                    node.localPosition=Vector3.right*x;
+                    return node;
+                }
+                foreach (var side in new[]{"Left","Right"})
+                {
+                    float sign=side=="Left" ? -1 : 1;
+                    var arm=Joint(side+"UpperArm",root.transform,sign*.2f);
+                    var twist=Joint("Twist",arm,sign*.1f);
+                    var lower=Joint(side+"LowerArm",twist,sign*.2f);
+                    Joint(side+"Hand",lower,sign*.25f);
+                }
+                var clip=new AnimationClip { name="Stretch" };
+                AssetDatabase.CreateAsset(clip,folder+"/Stretch.anim");
+                AnimationUtility.SetEditorCurve(clip,EditorCurveBinding.FloatCurve("LeftUpperArm/Twist",typeof(Transform),
+                    "m_LocalPosition.x"),AnimationCurve.Linear(0,-.1f,1,-.11f));
+                root.AddComponent<Animator>().runtimeAnimatorController=
+                    AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Stretch.controller",clip);
+                var check=UnityModelAgent.Run(root,"{'mode':'character','action':'preview','edits':["+
+                    "{'kind':'armLength','factor':1.2}],'motionCheck':{'clip':'Stretch','seconds':0.5,'requireRetained':true}}");
+                Assert.IsNull(check["ticket"]);
+                var twistRow=check["motionCheck"]["joints"].Single(row=>(string)row["path"]=="LeftUpperArm/Twist");
+                Assert.AreEqual("overwritten",(string)twistRow["status"]);
+                Assert.AreEqual(-.1f,root.transform.Find("LeftUpperArm/Twist").localPosition.x);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+    }
+}

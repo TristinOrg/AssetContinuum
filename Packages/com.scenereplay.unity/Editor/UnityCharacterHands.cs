@@ -5,7 +5,6 @@ using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using Bone = UnityEngine.HumanBodyBones;
 
 namespace SceneReplay.Unity.Editor
@@ -87,20 +86,7 @@ namespace SceneReplay.Unity.Editor
                     var node=animator.GetBoneTransform(key);
                     while (node && required.Add(node)) node=node.parent;
                 }
-                var copies=new Dictionary<Transform,Transform>();
-                foreach(var node in animator.GetComponentsInChildren<Transform>(true))
-                {
-                    if (!required.Contains(node)) continue;
-                    var clone=EditorUtility.CreateGameObjectWithHideFlags(node.name,HideFlags.HideAndDontSave);
-                    SceneManager.MoveGameObjectToScene(clone,scene);
-                    var t=clone.transform;
-                    copies.Add(node,t);
-                    if (node==animator.transform) continue;
-                    t.SetParent(copies[node.parent],false);
-                    t.localPosition=node.localPosition;
-                    t.localRotation=node.localRotation;
-                    t.localScale=node.localScale;
-                }
+                var copies=UnityCharacterSkeleton.Copy(animator.transform,scene,required);
                 var digits=bones.Select(b=>copies[rig[b]]).ToArray();
                 foreach(var digit in digits)
                 {

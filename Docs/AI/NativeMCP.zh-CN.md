@@ -251,6 +251,20 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 若有 Animator 控制器，`analysis.animators` 会列出路径、启用情况、人形绑定、片段数量和前 64 个片段的名称、时长（秒）与类型。关闭的控制器启用后也可能重写姿势。`verification.animation=editorPoseOnly` 表示当前结果仅验证了编辑器姿势。不能据此断定运行时动作保留姿势、关节偏移或形变。工具不会为无骨骼网格自动绑骨，不保证服装在所有动作中都无穿插，也不生成动画片段。使用 `review:true` 时受几何四视图 20 万三角形预算限制。跨会话验收使用原生 Prefab，现有静态 GLB 导出不用于保存蒙皮人物。
 
+当编辑必须在某个已有动作中保留时，用选中角色自身的控制器片段做对照。核对 `analysis.animators[].clips` 中的唯一名称和时长，取片段内的时间（秒）。例子假设存在名为 `Stance` 的片段。
+
+```json
+{"mode":"character","action":"preview","compact":true,
+ "edits":[{"kind":"armLength","factor":1.13}],
+ "motionCheck":{"clip":"Stance","seconds":0.015,"requireRetained":true}}
+```
+
+`motionCheck.joints` 比较两个独立骨架在同一时刻的局部变换差值。查看 `path`、`bone`、`property` 和 `status`。辅助关节可能没有标准骨骼名。`editDelta` 表示静态修改幅度，`sampleDelta` 表示同一动画分别作用于修改前后骨架时的差异幅度。旋转单位为度，位置按父空间的 Unity 单位，缩放用局部向量差的长度。旋转容差 0.08°，位置和缩放容差 0.00001。
+
+- `retained` 表示差值在容差内保留，`overwritten` 表示动画采样后差异消失，`altered` 表示效果发生改变。
+- 指定 `requireRetained:true` 时，有变化未保留的预览将返回 `ready:false` 且不发票据，直接编辑也会回滚。默认仅报告结果。改动片段后重新预览。
+- 仅支持一个启用的 Animator 和纯骨骼编辑。只采样指定片段的单一时刻，不执行用户脚本、动画事件或 IK，不模拟控制器过渡、混合层、物理和整个时序。预览图片仍显示编辑器姿势。检查不会改写片段，也不会强制接管动画。
+
 核对脸和衣服时，可在 `character` 的分析、预览、编辑或保存请求里使用 `"review":"portrait"` 或 `"review":"full"`。预览会在回滚前拍摄，凭票应用会沿用预览请求。返回 `review.renderer=material` 和 `review.imageBase64`，将其解码成 512 × 512 PNG 即可查看。图片只存在于响应内。示例只读取当前角色的头像。
 
 ```json

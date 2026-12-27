@@ -26,6 +26,13 @@ namespace SceneReplay.Unity.Editor
             return state.Result;
         }
 
+        internal static string MotionContent(AnimationClip clip)
+        {
+            var state=new State();
+            state.Motion(clip);
+            return state.Result;
+        }
+
         // Reacquisition compares mesh data across imports. Preview stamps still include live instance IDs.
         internal static string MeshContent(Mesh mesh)
         {
@@ -98,6 +105,38 @@ namespace SceneReplay.Unity.Editor
                 Text(obj.name);
                 if (EditorUtility.IsPersistent(obj)) Asset(AssetDatabase.GetAssetPath(obj));
                 return true;
+            }
+
+            internal void Motion(AnimationClip clip)
+            {
+                First(clip);
+                Value(clip.length);
+                Value(clip.frameRate);
+                Value(EditorUtility.GetDirtyCount(clip));
+                var bindings=AnimationUtility.GetCurveBindings(clip);
+                if (bindings.Length>8192) throw Limit();
+                int keys=1000000;
+                foreach (var binding in bindings)
+                {
+                    Text(binding.path);
+                    Text(binding.type.FullName);
+                    Text(binding.propertyName);
+                    var curve=AnimationUtility.GetEditorCurve(clip,binding);
+                    if (curve==null || (keys-=curve.length)<0) throw Limit();
+                    Value((int)curve.preWrapMode);
+                    Value((int)curve.postWrapMode);
+                    Value(curve.length);
+                    foreach (var key in curve.keys)
+                    {
+                        Value(key.time);
+                        Value(key.value);
+                        Value(key.inTangent);
+                        Value(key.outTangent);
+                        Value(key.inWeight);
+                        Value(key.outWeight);
+                        Value((int)key.weightedMode);
+                    }
+                }
             }
 
             internal void Visit(Transform t,bool hierarchy)

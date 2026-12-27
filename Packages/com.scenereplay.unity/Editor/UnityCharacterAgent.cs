@@ -79,7 +79,7 @@ namespace SceneReplay.Unity.Editor
                 request=pending;
                 pending=null;
                 selection=null;
-                if (stamp!=UnityCharacterExpressions.Stamp(source))
+                if (stamp!=UnityCharacterMotion.Stamp(source,request))
                     throw new InvalidOperationException("shape.character.changed: preview the updated selection.");
             }
             else if (action=="analyze")
@@ -90,7 +90,7 @@ namespace SceneReplay.Unity.Editor
             }
             else if (action=="edit" || action=="preview")
             {
-                Fields(request,"edits","review","maxDisplacement","compact");
+                Fields(request,"edits","review","maxDisplacement","compact","motionCheck");
                 ticket=null;
                 pending=null;
             }
@@ -143,6 +143,7 @@ namespace SceneReplay.Unity.Editor
                     if (skeletal && !(bool)analysis["rig"]["valid"])
                         throw new ArgumentException("shape.character.rig: resolve conflicting or missing bone mappings first.");
                     var geometry=new UnityCharacterGeometry(root);
+                    var check=request["motionCheck"] is JToken options ? UnityCharacterMotion.Prepare(root,options,edits) : null;
                     result["changes"]=UnityCharacterEdits.Apply(root,edits,()=>
                     {
                         if (!asset) pose=new UnityCharacterPoseState(root,trial);
@@ -150,6 +151,17 @@ namespace SceneReplay.Unity.Editor
                     result["verification"]=geometry.Verify(maximum,edits.All(e=>(string)e["kind"]=="tint"));
                     if (analysis["animators"]!=null)
                         result["verification"]["animation"]="editorPoseOnly";
+                    if (check!=null)
+                    {
+                        var outcome=check();
+                        result["motionCheck"]=outcome;
+                        if ((bool?)request["motionCheck"]["requireRetained"]==true && !(bool)outcome["retained"])
+                        {
+                            if (!trial)
+                                throw new InvalidOperationException("shape.character.motion: the clip changes or overwrites the edit.");
+                            result["ready"]=false;
+                        }
+                    }
                     var after=Inspect(root);
                     if (skeletal && !(bool)after["rig"]["valid"])
                         throw new InvalidOperationException("shape.character.rig: edit introduced a skeleton conflict.");
@@ -190,9 +202,9 @@ namespace SceneReplay.Unity.Editor
                     Undo.IncrementCurrentGroup();
                 }
             }
-            if (trial)
+            if (trial && (bool?)result["ready"]!=false)
             {
-                stamp=UnityCharacterExpressions.Stamp(source);
+                stamp=UnityCharacterMotion.Stamp(source,request);
                 pending=(JObject)request.DeepClone();
                 selection=source;
                 result["ticket"]=ticket=Guid.NewGuid().ToString("N");
