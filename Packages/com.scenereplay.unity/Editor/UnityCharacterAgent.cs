@@ -27,6 +27,7 @@ namespace SceneReplay.Unity.Editor
             var rig=UnityCharacterRig.Analyze(root);
             var skin=UnityCharacterSkin.Analyze(root,includeBindings);
             var analysis=new JObject { ["rig"]=rig,["skin"]=skin };
+            UnityCharacterMotion.Inspect(root,analysis);
             var expressions=UnityCharacterExpressions.For(root);
             if (expressions!=null) analysis["expressions"]=expressions.Inspect(root);
             return analysis;
@@ -147,6 +148,8 @@ namespace SceneReplay.Unity.Editor
                         if (!asset) pose=new UnityCharacterPoseState(root,trial);
                     });
                     result["verification"]=geometry.Verify(maximum,edits.All(e=>(string)e["kind"]=="tint"));
+                    if (analysis["animators"]!=null)
+                        result["verification"]["animation"]="editorPoseOnly";
                     var after=Inspect(root);
                     if (skeletal && !(bool)after["rig"]["valid"])
                         throw new InvalidOperationException("shape.character.rig: edit introduced a skeleton conflict.");
