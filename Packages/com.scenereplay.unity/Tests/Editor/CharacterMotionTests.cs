@@ -217,6 +217,12 @@ namespace SceneReplay.Unity.Tests
                     Assert.AreEqual(count,((JArray)Call(Batch(count))["motionCheck"]).Count);
                 foreach (var invalid in new[]{Batch(0),Batch(9),new JArray(Batch(1)[0],false)})
                     Assert.Throws<ArgumentException>(()=>Call(invalid));
+                var pair=Batch(2);
+                pair[0]["review"]=pair[1]["review"]=true;
+                Assert.Throws<ArgumentException>(()=>Call(pair));
+                pair[1]["review"]=false;
+                pair[0]["review"]="full";
+                Assert.Throws<ArgumentException>(()=>Call(pair));
                 Unchanged();
 
                 var checks=JArray.Parse("[{'clip':'Carry','seconds':0.2,'requireRetained':true},"+

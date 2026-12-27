@@ -7,6 +7,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using Pose=SceneReplay.Unity.Editor.UnityCharacterMotion.Pose;
 using Bone=UnityEngine.HumanBodyBones;
 using Object=UnityEngine.Object;
 
@@ -28,7 +29,8 @@ namespace SceneReplay.Unity.Editor
         private static InvalidOperationException Error(string reason) =>
             new("shape.character.review: "+reason);
 
-        private static JObject Capture(GameObject root,string view)
+        internal static JObject Capture(GameObject root,string view,Transform[] joints=null,
+            Pose[] before=null,Pose[] after=null)
         {
             var rig=UnityCharacterRig.Resolve(root);
             Transform Joint(Bone key)=>rig.TryGetValue(key,out var t) ? t : null;
@@ -64,70 +66,95 @@ namespace SceneReplay.Unity.Editor
                     return go;
                 }
 
-                var proxies=new Dictionary<Transform,Transform>();
-                Transform Proxy(Transform source)
-                {
-                    if (!source) return null;
-                    if (proxies.TryGetValue(source,out var t)) return t;
-                    t=New("Joint").transform;
-                    t.SetParent(Proxy(source.parent),false);
-                    t.localPosition=source.localPosition;
-                    t.localRotation=source.localRotation;
-                    t.localScale=source.localScale;
-                    proxies.Add(source,t);
-                    return t;
-                }
-
+                var indices=joints?.Select((joint,index)=>(joint,index)).ToDictionary(p=>p.joint,p=>p.index);
                 bool found=false;
                 var box=new Bounds();
-                int remaining=1000000,limit=256;
-                var block=new MaterialPropertyBlock();
-                foreach (var source in root.GetComponentsInChildren<Renderer>())
+                GameObject Surfaces(Pose[] pose)
                 {
-                    if (!source.enabled || source.forceRenderingOff) continue;
-                    var skin=source as SkinnedMeshRenderer;
-                    var mesh=skin ? skin.sharedMesh : source is MeshRenderer ? source.GetComponent<MeshFilter>()?.sharedMesh : null;
-                    if (!mesh || mesh.vertexCount==0) continue;
-                    remaining-=mesh.vertexCount;
-                    if (remaining<0 || --limit<0) throw Error("select at most 1M vertices across 256 renderers.");
-                    var materials=source.sharedMaterials;
-                    if (materials.Length==0 || materials.Any(m=>!m || !m.shader || !m.shader.isSupported))
-                        throw Error("missing or unsupported material on "+source.name);
-                    if (skin)
+                    var group=New("Surfaces");
+                    var proxies=new Dictionary<Transform,Transform>();
+                    Transform Proxy(Transform source)
                     {
-                        mesh=new Mesh();
-                        baked.Add(mesh);
-                        skin.BakeMesh(mesh,true);
-                        mesh.RecalculateBounds();
-                    }
-                    var go=New("Posed surface");
-                    go.transform.SetParent(Proxy(source.transform),false);
-                    go.AddComponent<MeshFilter>().sharedMesh=mesh;
-                    var renderer=go.AddComponent<MeshRenderer>();
-                    renderer.sharedMaterials=materials;
-                    renderer.shadowCastingMode=ShadowCastingMode.Off;
-                    renderer.receiveShadows=false;
-                    if (source.HasPropertyBlock())
-                    {
-                        source.GetPropertyBlock(block);
-                        if (!block.isEmpty) renderer.SetPropertyBlock(block);
-                        for(int i=0;i<materials.Length;i++)
+                        if (!source) return group.transform;
+                        if (proxies.TryGetValue(source,out var t)) return t;
+                        t=New("Joint").transform;
+                        t.SetParent(Proxy(source.parent),false);
+                        if (pose!=null && indices.TryGetValue(source,out int index))
                         {
-                            source.GetPropertyBlock(block,i);
-                            if (!block.isEmpty) renderer.SetPropertyBlock(block,i);
+                            t.localPosition=pose[index].position;
+                            t.localRotation=pose[index].rotation;
+                            t.localScale=pose[index].scale;
+                        }
+                        else UnityCharacterSkeleton.CopyLocal(source,t);
+                        proxies.Add(source,t);
+                        return t;
+                    }
+
+                    int remaining=1000000,limit=256;
+                    var block=new MaterialPropertyBlock();
+                    foreach (var source in root.GetComponentsInChildren<Renderer>())
+                    {
+                        if (!source.enabled || source.forceRenderingOff) continue;
+                        var skin=source as SkinnedMeshRenderer;
+                        var mesh=skin ? skin.sharedMesh : source is MeshRenderer ? source.GetComponent<MeshFilter>()?.sharedMesh : null;
+                        if (!mesh || mesh.vertexCount==0) continue;
+                        remaining-=mesh.vertexCount;
+                        if (remaining<0 || --limit<0) throw Error("select at most 1M vertices across 256 renderers.");
+                        var materials=source.sharedMaterials;
+                        if (materials.Length==0 || materials.Any(m=>!m || !m.shader || !m.shader.isSupported))
+                            throw Error("missing or unsupported material on "+source.name);
+                        if (skin)
+                        {
+                            if (pose!=null)
+                            {
+                                // Bake the isolated skeleton, never apply a sampled pose to the live character.
+                                var copy=New("Skin").AddComponent<SkinnedMeshRenderer>();
+                                copy.enabled=false;
+                                copy.transform.SetParent(Proxy(skin.transform),false);
+                                copy.sharedMesh=mesh;
+                                copy.rootBone=skin.rootBone ? Proxy(skin.rootBone) : null;
+                                copy.bones=skin.bones.Select(b=>b ? Proxy(b) : null).ToArray();
+                                copy.quality=skin.quality;
+                                for (int k=0;k<mesh.blendShapeCount;k++)
+                                    copy.SetBlendShapeWeight(k,skin.GetBlendShapeWeight(k));
+                                skin=copy;
+                            }
+                            mesh=new Mesh();
+                            baked.Add(mesh);
+                            skin.BakeMesh(mesh,true);
+                            mesh.RecalculateBounds();
+                        }
+                        var go=New("Posed surface");
+                        go.transform.SetParent(Proxy(source.transform),false);
+                        go.AddComponent<MeshFilter>().sharedMesh=mesh;
+                        var renderer=go.AddComponent<MeshRenderer>();
+                        renderer.sharedMaterials=materials;
+                        renderer.shadowCastingMode=ShadowCastingMode.Off;
+                        renderer.receiveShadows=false;
+                        if (source.HasPropertyBlock())
+                        {
+                            source.GetPropertyBlock(block);
+                            if (!block.isEmpty) renderer.SetPropertyBlock(block);
+                            for(int i=0;i<materials.Length;i++)
+                            {
+                                source.GetPropertyBlock(block,i);
+                                if (!block.isEmpty) renderer.SetPropertyBlock(block,i);
+                            }
+                        }
+                        var bounds=mesh.bounds;
+                        for(int i=0;i<8;i++)
+                        {
+                            var signs=new Vector3((i&1)==0 ? -1 : 1,(i&2)==0 ? -1 : 1,(i&4)==0 ? -1 : 1);
+                            var point=InFrame(go.transform.TransformPoint(bounds.center+Vector3.Scale(bounds.extents,signs)));
+                            if (!float.IsFinite(point.sqrMagnitude)) throw Error("invalid surface bounds.");
+                            if (!found) box=new Bounds(point,Vector3.zero);
+                            else box.Encapsulate(point);
+                            found=true;
                         }
                     }
-                    var bounds=mesh.bounds;
-                    for(int i=0;i<8;i++)
-                    {
-                        var signs=new Vector3((i&1)==0 ? -1 : 1,(i&2)==0 ? -1 : 1,(i&4)==0 ? -1 : 1);
-                        var point=InFrame(go.transform.TransformPoint(bounds.center+Vector3.Scale(bounds.extents,signs)));
-                        if (!float.IsFinite(point.sqrMagnitude)) throw Error("invalid surface bounds.");
-                        if (!found) box=new Bounds(point,Vector3.zero);
-                        else box.Encapsulate(point);
-                        found=true;
-                    }
+                    return group;
                 }
+                var groups=joints==null ? new[]{Surfaces(null)} : new[]{Surfaces(before),Surfaces(after)};
                 if (!found || box.size.y<1e-5f) throw Error("no visible character surfaces.");
                 float span=Mathf.Max(box.size.x,box.size.y)*1.075f;
                 var center=box.center;
@@ -171,16 +198,22 @@ namespace SceneReplay.Unity.Editor
                 LightAt(new Vector3(-.3f,-.75f,-1),new Color(.88f,.937f,1),.22f);
                 rt=RenderTexture.GetTemporary(Size,Size,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,4);
                 cam.targetTexture=rt;
-                cam.Render();
-                RenderTexture.active=rt;
-                pixels=new Texture2D(Size,Size,TextureFormat.RGB24,false);
-                pixels.ReadPixels(new Rect(0,0,Size,Size),0,0);
+                // Render each pose from the same camera fitted to the union of both bounds.
+                pixels=new Texture2D(Size*groups.Length,Size,TextureFormat.RGB24,false);
+                for (int i=0;i<groups.Length;i++)
+                {
+                    foreach (var group in groups) group.SetActive(group==groups[i]);
+                    cam.Render();
+                    RenderTexture.active=rt;
+                    pixels.ReadPixels(new Rect(0,0,Size,Size),i*Size,0);
+                }
                 pixels.Apply(false,false);
                 cam.targetTexture=null;
                 var data=pixels.GetPixels32();
                 if (data.All(p=>p.Equals(data[0]))) throw Error("empty material render.");
                 return new JObject { ["mimeType"]="image/png",["imageBase64"]=Convert.ToBase64String(pixels.EncodeToPNG()),
-                    ["views"]=new JArray(view),["renderer"]="material",["width"]=Size,["height"]=Size };
+                    ["views"]=joints==null ? new JArray(view) : new JArray("before","after"),
+                    ["renderer"]="material",["width"]=pixels.width,["height"]=Size };
             }
             finally
             {

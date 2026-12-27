@@ -39,11 +39,12 @@ namespace SceneReplay.Unity.Editor
 
         private static (Animator animator,AnimationClip clip) Resolve(GameObject root,JToken options)
         {
-            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "seconds" or "requireRetained" or "maxOtherDisplacement")) ||
+            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "seconds" or "requireRetained" or "maxOtherDisplacement" or "review")) ||
+                obj["review"]!=null && obj["review"].Type!=JTokenType.Boolean ||
                 obj["clip"]?.Type!=JTokenType.String || string.IsNullOrWhiteSpace((string)obj["clip"]) ||
                 obj["seconds"]?.Type is not (JTokenType.Float or JTokenType.Integer) ||
                 obj["requireRetained"]!=null && obj["requireRetained"].Type!=JTokenType.Boolean)
-                throw Invalid("supply clip, seconds and optional boolean requireRetained.");
+                throw Invalid("supply clip and seconds, with optional booleans requireRetained and review.");
             var controllers=root.GetComponentsInChildren<Animator>(true).Where(a=>a.runtimeAnimatorController).ToArray();
             if (controllers.Length!=1 || !controllers[0].enabled)
                 throw Invalid("select a character with one enabled controller.");
@@ -82,7 +83,7 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
-        private readonly struct Pose
+        internal readonly struct Pose
         {
             internal readonly Vector3 position,scale,inRoot;
             internal readonly Quaternion rotation;
@@ -134,6 +135,8 @@ namespace SceneReplay.Unity.Editor
         internal static Func<(JToken result,bool passed)> Prepare(GameObject root,JToken options,JArray edits,bool retarget)
         {
             var samples=Samples(options);
+            if (samples.OfType<JObject>().Count(o=>o["review"]?.Type==JTokenType.Boolean && (bool)o["review"])>1)
+                throw Invalid("choose at most one sample for material review.");
             var checks=samples.Select(o=>PrepareOne(root,o,edits,retarget)).ToArray();
             return ()=>
             {
@@ -218,6 +221,8 @@ namespace SceneReplay.Unity.Editor
                     if (options["maxOtherDisplacement"]!=null)
                         result["withinLimit"]=max<=(float)options["maxOtherDisplacement"];
                 }
+                if ((bool?)options["review"]==true)
+                    result["review"]=UnityCharacterReview.Capture(root,"full",joints,baseline,sampled);
                 return result;
             };
         }

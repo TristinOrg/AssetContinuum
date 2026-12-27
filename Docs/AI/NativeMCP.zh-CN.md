@@ -263,7 +263,7 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 - `retained` 表示差值在容差内保留，`overwritten` 表示动画采样后差异消失，`altered` 表示效果发生改变。
 - 指定 `requireRetained:true` 时，有变化未保留的预览将返回 `ready:false` 且不发票据，直接编辑也会回滚。默认仅报告结果。改动片段后重新预览。
-- 仅支持一个启用的 Animator 和纯骨骼编辑。只采样指定片段与时刻，不执行用户脚本、动画事件或 IK，不模拟控制器过渡、混合层、物理和整个时序。预览图片仍显示编辑器姿势。检查不会改写片段，也不会强制接管动画。
+- 仅支持一个启用的 Animator 和纯骨骼编辑。只采样指定片段与时刻，不执行用户脚本、动画事件或 IK，不模拟控制器过渡、混合层、物理和整个时序。顶层的 `review` 仍显示编辑器姿势。检查不会改写片段，也不会强制接管动画。
 
 若 Humanoid 在动作中复原了臂长，可以明确选择“同时重定向臂长”。以下请求只改变该角色实例的两侧臂长，并要求在指定时刻保留修改。这里还要求手臂之外的受测关节移动不超过角色本地坐标的 0.0005 个 Unity 单位。
 
@@ -286,6 +286,14 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
    {"clip":"Stance","seconds":0.015,"requireRetained":true,"maxOtherDisplacement":0.0005},
    {"clip":"Run_SideFlip","seconds":0.25,"requireRetained":true,"maxOtherDisplacement":0.0005}
  ]}
+```
+
+要看同帧衣袖、手腕和躯干，在一个动作样本内加 `"review":true`。解码该样本的 `review.imageBase64`，得到 1024 × 512 材质 PNG。左侧为编辑前，右侧为编辑后，共用同一取景范围。即使被严格检查拦截，也可以在预览响应里看到结果。每次请求最多一个样本出图。需要图形设备。只在副本上采样骨骼，沿用编辑器的材质和表情权重，无法显示运行时脚本、布料、物理或其他动画通道的效果。
+
+```json
+{"mode":"character","action":"preview","compact":true,"retargetArms":true,
+ "edits":[{"kind":"armLength","factor":1.13}],
+ "motionCheck":{"clip":"Run_SideFlip","seconds":0.884,"review":true,"requireRetained":true}}
 ```
 
 核对脸和衣服时，可在 `character` 的分析、预览、编辑或保存请求里使用 `"review":"portrait"` 或 `"review":"full"`。预览会在回滚前拍摄，凭票应用会沿用预览请求。返回 `review.renderer=material` 和 `review.imageBase64`，将其解码成 512 × 512 PNG 即可查看。图片只存在于响应内。示例只读取当前角色的头像。

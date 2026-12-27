@@ -73,5 +73,89 @@ namespace SceneReplay.Unity.Tests
             }
             finally { Object.DestroyImmediate(original); Object.DestroyImmediate(tex); }
         }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void MotionReviewComparesTheSameFrameWithOriginalMaterials(bool controlsHead)
+        {
+            using var sample=new SkinnedSample();
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","MotionImage"));
+            Assert.IsNotEmpty(folder);
+            var body=new Material(Shader.Find("Unlit/Color")) { color=Color.blue };
+            var head=new Material(Shader.Find("Unlit/Color")) { color=Color.green };
+            var tex=new Texture2D(2,2);
+            try
+            {
+                sample.Mesh.subMeshCount=2;
+                sample.Mesh.SetTriangles(new[]{0,1,2},0);
+                sample.Mesh.SetTriangles(new[]{3,4,5},1);
+                sample.Skin.sharedMaterials=new[]{body,head};
+                var clip=new AnimationClip { name="Reach" };
+                AssetDatabase.CreateAsset(clip,folder+"/Reach.anim");
+                string path=controlsHead ? "Hips/Head" : "Hips";
+                void Curve(string property,float start,float end)=>AnimationUtility.SetEditorCurve(clip,
+                    EditorCurveBinding.FloatCurve(path,typeof(Transform),property),AnimationCurve.Linear(0,start,1,end));
+                // headRatio changes both scale and the head's vertical anchor.
+                foreach (char axis in "xyz") Curve("m_LocalScale."+axis,1,1.2f);
+                float y=(controlsHead ? sample.Head : sample.Hips).localPosition.y;
+                Curve("m_LocalPosition.y",y,y+.04f);
+                var controller=UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPathWithClip(
+                    folder+"/Reach.controller",clip);
+                var animator=sample.Root.AddComponent<Animator>();
+                animator.runtimeAnimatorController=controller;
+                var position=sample.Head.localPosition;
+                int scenes=EditorSceneManager.previewSceneCount;
+                var rt=RenderTexture.active;
+                bool asyncShaders=ShaderUtil.allowAsyncCompilation;
+                const string request="{'mode':'character','action':'preview','edits':[{'kind':'headRatio','heads':5}],"+
+                    "'motionCheck':{'clip':'Reach','seconds':0.5,'requireRetained':true,'review':true}}";
+                if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)
+                    StringAssert.Contains("graphics device",Assert.Throws<InvalidOperationException>(()=>
+                        UnityModelAgent.Run(sample.Root,request)).Message);
+                else
+                {
+                    var result=UnityModelAgent.Run(sample.Root,request);
+                    var motion=result["motionCheck"];
+                    Assert.AreEqual(!controlsHead,(bool)motion["retained"]);
+                    Assert.AreEqual(controlsHead,result["ticket"]==null);
+                    Assert.IsTrue(tex.LoadImage(Convert.FromBase64String((string)motion["review"]["imageBase64"])));
+                    Assert.AreEqual(1024,tex.width);
+                    Assert.AreEqual(512,tex.height);
+                    var pixels=tex.GetPixels32();
+                    bool Green(Color32 c)=>c.g>200 && c.b<55 && c.r<55;
+                    int left=0,right=0,changed=0;
+                    for (int row=0;row<512;row++)
+                    for (int x=0;x<512;x++)
+                    {
+                        int i=row*1024+x;
+                        var a=pixels[i];
+                        var b=pixels[i+512];
+                        if (Green(a)) left++;
+                        if (Green(b)) right++;
+                        if (a.r!=b.r || a.g!=b.g || a.b!=b.b) changed++;
+                    }
+                    Assert.Greater(left,200,"Missing head material");
+                    Assert.Greater(pixels.Count(c=>c.b>200 && c.r<55 && c.g<55),1000,"Missing body material");
+                    if (controlsHead) Assert.LessOrEqual(changed,16,"Overwritten edit still visible");
+                    else Assert.Greater(right,left*1.5f,"Retained head enlargement missing from right panel");
+                }
+                Assert.AreEqual(position,sample.Head.localPosition);
+                Assert.AreEqual(Vector3.one,sample.Head.localScale);
+                Assert.AreEqual(Vector3.up,sample.Hips.localPosition);
+                Assert.AreEqual(Vector3.one,sample.Hips.localScale);
+                Assert.AreSame(controller,animator.runtimeAnimatorController);
+                CollectionAssert.AreEqual(new[]{body,head},sample.Skin.sharedMaterials);
+                Assert.AreEqual(scenes,EditorSceneManager.previewSceneCount);
+                Assert.AreSame(rt,RenderTexture.active);
+                Assert.AreEqual(asyncShaders,ShaderUtil.allowAsyncCompilation);
+            }
+            finally
+            {
+                Object.DestroyImmediate(tex);
+                Object.DestroyImmediate(head);
+                Object.DestroyImmediate(body);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
     }
 }
