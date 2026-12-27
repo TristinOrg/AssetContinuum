@@ -276,19 +276,24 @@ public static class SceneReplayAgentSmoke
         if (!UnityEditor.SceneManagement.EditorSceneManager.SaveScene(
             UnityEngine.SceneManagement.SceneManager.GetActiveScene(), "Assets/Hybrid.unity"))
             throw new Exception("Could not save hybrid.");
-        var person=Character("{'mode':'character','action':'create','options':{'height':1.82,'build':1.08}}");
-        if (!(bool)person["analysis"]["rig"]["complete"]) throw new Exception("Incomplete character.");
-        var preview=Character("{'mode':'character','action':'preview','edits':["+
-            "{'kind':'legLength','factor':1.08},{'kind':'pose','bone':'LeftUpperArm','euler':[0,0,43],'mirror':true},"+
-            "{'kind':'blendShape','name':'Smile','weight':80}]}");
-        var applied=Character("{'mode':'character','action':'apply','ticket':'"+preview["ticket"]+"'}");
-        if (!(bool)applied["applied"] || (int)applied["verification"]["movedVertices"]<100)
-            throw new Exception("Character preview did not deform the skin.");
-        var variant=Character("{'mode':'character','action':'save'}");
-        File.WriteAllText("person.json",new JObject {
-            ["prefab"]=variant["prefab"],["original"]=person["prefab"],
-            ["leg"]=applied["after"]["rig"]["measurements"]["leftLegLength"]
-        }.ToString());
+        // Two triangles and an existing morph exercise the same selection-bound path as a model asset.
+        using (var sample=new SceneReplay.Unity.Tests.SkinnedSample())
+        {
+            AssetDatabase.CreateAsset(sample.Mesh,"Assets/WeightedSample.asset");
+            Selection.activeGameObject=sample.Root;
+            var originalCharacter=Character("{'mode':'character','action':'save'}");
+            Selection.activeObject=AssetDatabase.LoadAssetAtPath<GameObject>((string)originalCharacter["prefab"]);
+            var preview=Character("{'mode':'character','action':'preview','edits':["+
+                "{'kind':'pose','bone':'Head','euler':[0,24,0]},"+
+                "{'kind':'blendShape','name':'Smile','weight':80},{'kind':'headRatio','heads':5}]}");
+            var applied=Character("{'mode':'character','action':'apply','ticket':'"+preview["ticket"]+"'}");
+            if (!(bool)applied["applied"] || (int)applied["verification"]["movedVertices"]!=3)
+                throw new Exception("Character edit did not move the head triangle.");
+            var variant=Character("{'mode':'character','action':'save'}");
+            File.WriteAllText("person.json",new JObject {
+                ["prefab"]=variant["prefab"],["original"]=originalCharacter["prefab"]
+            }.ToString());
+        }
         SaveBookmark();
         ResumeTrial.Save();
         Debug.Log("AGENT_PASS Save");
@@ -358,18 +363,17 @@ public static class SceneReplayAgentSmoke
             var actor=(GameObject)PrefabUtility.InstantiatePrefab(prefab);
             Selection.activeGameObject=actor;
             var info=Character("{'mode':'character','action':'analyze'}")["analysis"];
-            var animator=actor.GetComponent<Animator>();
-            if (!(bool)info["skin"]["valid"] || !(bool)info["rig"]["complete"] ||
-                !animator.avatar.isValid || !animator.avatar.isHuman || !animator.GetBoneTransform(HumanBodyBones.Head))
-                throw new Exception("Character skin or avatar lost on reload.");
-            var mouth=actor.GetComponentsInChildren<SkinnedMeshRenderer>().Single(r=>r.name=="Mouth");
-            float smile=mouth.GetBlendShapeWeight(mouth.sharedMesh.GetBlendShapeIndex("Smile"));
-            float leg=(float)info["rig"]["measurements"]["leftLegLength"];
-            float pose=Quaternion.Angle(Quaternion.identity,animator.GetBoneTransform(HumanBodyBones.LeftUpperArm).localRotation);
+            var skin=actor.GetComponent<SkinnedMeshRenderer>();
+            var head=actor.transform.Find("Hips/Head");
+            if (!(bool)info["skin"]["valid"] || !(bool)info["rig"]["valid"] ||
+                !head || !skin || skin.bones[1]!=head || AssetDatabase.GetAssetPath(skin.sharedMesh)!="Assets/WeightedSample.asset")
+                throw new Exception("Character skin or head binding lost on reload.");
+            int channel=skin.sharedMesh.GetBlendShapeIndex("Smile");
             bool edited=key=="prefab";
-            if (smile!=(edited?80:0) || Mathf.Abs(pose-(edited?43:0))>0.005f ||
-                Mathf.Abs(leg*(edited?1:1.08f)-(float)person["leg"])>1e-4f)
-                throw new Exception($"Character state changed on reload: {key} {smile} {pose} {leg}");
+            if (channel<0 || skin.GetBlendShapeWeight(channel)!=(edited?80:0) ||
+                Quaternion.Angle(head.localRotation,Quaternion.Euler(0,edited?24:0,0))>0.05f ||
+                Vector3.Distance(head.localScale,Vector3.one*(edited?1.5f:1))>1e-4f)
+                throw new Exception($"Character state changed on reload: {key}");
             UnityEngine.Object.DestroyImmediate(actor);
         }
         Debug.Log("CHARACTER_PASS Restore");

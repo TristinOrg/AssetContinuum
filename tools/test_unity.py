@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SKINNED_SAMPLE = ROOT / "Packages/com.scenereplay.unity/Tests/Editor/SkinnedSample.cs"
 SUITES = {"SceneReplay.Core.Tests.Editor", "SceneReplay.LowPoly.Tests.Editor", "SceneReplay.Unity.Tests.Editor"}
 
 
@@ -60,6 +61,7 @@ def exercise_agent(project: Path, run: Path, editor: Path, timeout: int) -> None
     editor_dir = project / "Assets/Editor"
     editor_dir.mkdir(exist_ok=True)
     shutil.copy2(ROOT / "tools/SceneReplayAgentSmoke.cs", editor_dir)
+    shutil.copy2(SKINNED_SAMPLE, editor_dir)
     for script in ("DirectStretch", "NativeResume", "CheckedResume", "ResumeTrial",
                    "NativeStretchTask", "CheckedStretchTask"):
         shutil.copy2(ROOT / "tools/fixtures" / (script + ".cs"), editor_dir)
@@ -83,7 +85,7 @@ def exercise_agent(project: Path, run: Path, editor: Path, timeout: int) -> None
         raise SystemExit(f"Missing or failed saved-part comparison. See {log}")
     if "CHARACTER_PASS Restore" not in log.read_text(encoding="utf-8", errors="replace"):
         raise SystemExit(f"Character prefab reload not verified. See {log}")
-    print("Character source and edited variant reloaded with skin, avatar, pose, proportions and expression.")
+    print("Character source and edited variant reloaded with skin, head pose, proportions and expression.")
     shutil.copy2(project / "town.png", run / "edited-town.png")
     for name in ("house.json", "house.png", "house.glb"):
         shutil.copy2(project / name, run / name)

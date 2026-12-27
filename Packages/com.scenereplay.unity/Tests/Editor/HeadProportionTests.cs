@@ -14,11 +14,12 @@ namespace SceneReplay.Unity.Tests
         [TestCase(5f)]
         public void FitsBakedHeadAndPreservesCollar(float heads)
         {
-            var root=UnityCharacterBuilder.Create(null);
+            using var sample=new SkinnedSample();
+            var root=sample.Root;
             var selection=Selection.objects;
             try
             {
-                var head=root.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
+                var head=sample.Head;
                 var initial=head.localScale;
                 var position=head.position;
                 var command=new JObject { ["mode"]="character",["action"]="preview",
@@ -28,12 +29,14 @@ namespace SceneReplay.Unity.Tests
                 var result=UnityModelAgent.Run(root,"{'mode':'character','action':'apply','ticket':'"+plan["ticket"]+"'}");
                 Assert.AreEqual(heads,(float)result["changes"][0]["after"],.02);
                 Assert.Less(Mathf.Abs((float)result["changes"][0]["chinDrift"]),.002);
-                Assert.Greater((int)result["verification"]["movedVertices"],40);
+                Assert.AreEqual(3,(int)result["verification"]["movedVertices"]);
+                Assert.AreEqual(0,(float)result["changes"][0]["floorDrift"],.0001f);
+                Assert.AreSame(sample.Mesh,sample.Skin.sharedMesh);
                 Undo.PerformUndo();
                 Assert.AreEqual(initial,head.localScale);
                 Assert.AreEqual(position,head.position);
             }
-            finally { Selection.objects=selection; UnityCharacterBuilder.Dispose(root); }
+            finally { Selection.objects=selection; }
         }
 
         [Test]

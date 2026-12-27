@@ -10,7 +10,9 @@
 
 处理自由曲面时，可用 `{"mode":"patch","action":"discover"}` 寻找可重建的二次或三次曲面片，或用 `lattice` 做体积形变。工业直段可用 `span` 调长并保留端部。多部件纠错可使用 `visualLoop`，让系统逐轮复测，在未参与搜索的视角通过验收后返回一张编辑票据。
 
-用 `scenereplay_agent` 的 `{"mode":"character","action":"analyze"}` 检查人物骨骼、权重和表情。可以直接创建着装 Humanoid，也可对选中人物预览身材比例、镜像姿势和表情变化，另存为 Prefab 变体。[人物建模示例与限制](Docs/AI/NativeMCP.zh-CN.md#人物建模与蒙皮编辑)
+选中已有蒙皮模型，用 `scenereplay_agent` 的 `{"mode":"character","action":"analyze"}` 检查骨骼、权重和已有 BlendShape 通道，再预览身材比例、姿势或形变权重。应用后可将实例另存为新 Prefab 或变体。[角色编辑示例与限制](Docs/AI/NativeMCP.zh-CN.md#编辑已有蒙皮角色)
+
+人物模式已移除 `design` 和 `create`，形变编辑仅支持模型已有的通道。VRM 文件需用外部工具导入 Unity，SceneReplay 尚无 VRM 专用适配。
 
 选中普通 Unity 层级后执行 `scene-bind`，或用 `scene-bind --asset Assets/Chair.fbx` 创建关联实例。用 `scene-recognize` 获取部件 ID 和识别依据，再用 `scene-annotate roles.json` 纠正角色。保存场景即可保留标注。
 

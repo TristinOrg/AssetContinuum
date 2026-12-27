@@ -12,7 +12,9 @@ For a static FBX, start with `{"mode":"semantics"}` to see candidate roles and e
 
 For freeform surfaces, use `{"mode":"patch","action":"discover"}` to recover a local quadratic or cubic patch, or `lattice` for volume deformation. Use `span` to change a straight section while retaining its end fittings. `visualLoop` remeasures and replans multiple changes, then checks an optional withheld view before returning one Undo ticket.
 
-For a skinned character, use `{"mode":"character","action":"analyze"}` to inspect bones, skin weights and expressions. Use `design` or `create` for the original clothed Humanoid, then preview proportions, mirror a pose and save a new Prefab variant. [Character workflow](Docs/AI/NativeMCP.zh-CN.md#人物建模与蒙皮编辑)
+Select an existing skinned model and send `{"mode":"character","action":"analyze"}` to `scenereplay_agent`. Inspect the rig, weights and available BlendShapes before previewing proportions, poses or morph weights. Apply the preview and save the instance as a new Prefab or variant. [Character editing and limits](Docs/AI/NativeMCP.zh-CN.md#编辑已有蒙皮角色)
+
+Character actions `design` and `create` have been removed. Morph edits require existing channels. VRM files need an external Unity importer. SceneReplay has no VRM-specific adapter.
 
 Run `scene-bind` on a selected Unity hierarchy or `scene-bind --asset Assets/Chair.fbx` to create a linked instance. Use `scene-recognize` to inspect part IDs and evidence, then `scene-annotate roles.json` to correct roles. Save the scene to retain annotations.
 

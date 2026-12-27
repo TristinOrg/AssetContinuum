@@ -152,7 +152,7 @@ namespace SceneReplay.Unity.Editor
                     return UnityMeshEdit.Run(selection,request);
             }
             if ((string)request["mode"]=="character")
-                return (string)request["action"] is "design" or "create" or "save"
+                return (string)request["action"]=="save"
                     ? UnityCharacterAssets.Run(selection,request) : UnityCharacterAgent.Run(selection,request);
             if (((string)request["mode"]??"analyze")=="analyze" && selection!=null &&
                 selection.GetComponentInChildren<SkinnedMeshRenderer>(true)!=null)

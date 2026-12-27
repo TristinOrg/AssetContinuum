@@ -4,6 +4,10 @@ All notable repository-level changes are documented here. Package-specific detai
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the procedural character builder, hair and outfit generators, and character design and create commands. Use an existing model for character editing. Previously saved materials retain their shader.
+
 ### Added
 
 - Bernstein lattice deformation, local Bézier patch discovery and editable straight runs with rigid end fittings.
@@ -18,7 +22,7 @@ All notable repository-level changes are documented here. Package-specific detai
 - Scene inventory, layout and rendering budget tools, an async MCP client, optional Meshy integration and setup diagnostics.
 
 - Character inspection, mirrored posing, bilateral body proportions and expression editing through the same Unity agent.
-- An original parameterized skinned Humanoid with outfit and facial morphs, native Prefab creation, variant saving and cross-session verification.
+- Save existing skinned instances as separate Prefab variants and verify them across Editor sessions.
 
 - Static FBX recovery for capped and polar surfaces, stepped sections, offset shafts and bent tubes with measured ends.
 - Agent goals `latheRadius` and `tubeRadius` with full profile readback, plus per-asset displacement and undo checks.

@@ -59,7 +59,7 @@ namespace SceneReplay.Unity.Editor
                 ticket=null;
                 pending=null;
             }
-            else throw new ArgumentException("shape.character.action: expected analyze, preview, edit or apply.");
+            else throw new ArgumentException("shape.character.action: expected analyze, preview, edit, apply or save on an existing character.");
             bool edit=action!="analyze",trial=action=="preview";
             if (edit && AnimationMode.InAnimationMode())
                 throw new InvalidOperationException("shape.character.animation: exit animation preview before editing.");

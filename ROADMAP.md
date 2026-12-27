@@ -6,7 +6,7 @@
 
 ## Product direction
 
-**让 Unity 开发者和技术美术把已有模型交给 AI，准确改到指定部件，保留其余资产，能验收、能撤销、下次还能接着改。** 新增角色路线优先服务真实项目，凭参考图和可重复调节的参数生成、试穿、查看和修正角色。保留项目里的静态 FBX、Prefab 和场景组合。支持用已有部件创建变体或组合新对象。
+**让 AI 接手已有的 Unity 资产，按部件修改参数，核对结果，保护未选中的内容，并能撤销、保存和继续编辑。** 外部建模工具负责创建角色，SceneReplay 聚焦导入之后的识别、变体编辑和验证。第一批角色来自 VRoid Studio，先验证黑制服男主，再用运动服对手和长发女主验证复用。其他任务继续支持现有静态 FBX、Prefab 和场景组合。
 
 用一件事判断投入值不值得。用户选中一个合并网格，要求“把这段传送带中间加长 20%，左端固定，右端整体平移，电机和接口形状保持不变”。AI 应能指出将改哪里和依据，预览差异，在授权范围内应用，量出结果，出错时恢复。重开项目后再说“只把上一段的护栏加高”，它应能重新确认目标。这是验收目标，尚未完整验证。
 
@@ -32,11 +32,11 @@
 
 - **Unity 版本兼容维护**　2022.3 保留带符号的会话 ID。Unity 6000.5 及以后使用完整的 EntityId 生成和解析选择器。该修改覆盖临时场景寻址、预览校验和资源去重，持久书签与 Shape 格式保持不变。2022.3.62f3 和 6000.7.1f1 各通过 582 项 SceneReplay.Unity.Tests.Editor 测试，包括会话选择器往返与无效目标检查。复测时在测试工程的 manifest 中将 com.scenereplay.unity 列入 testables，运行 EditMode 的 SceneReplay.Unity.Tests.Editor 程序集。其他编辑器版本和独立播放器尚未验证。
 
-**参考图驱动的角色编辑。** 仅在 SceneReplay 工程内新建和验证，使用用户提供的两张角色设计图。不得修改 Unfixed 模型、场景、依赖和生成脚本。使用本项目的 Humanoid 和预制体导出，让 AI 和人编辑同一份可复现数据。100% 是追求方向。图片缺失的侧面、背面与表情不能验证，不用轮廓分数代替人物身份相似度。
+**外部角色资产。** 只在隔离的 SceneReplay 工程验证。不得改动 Unfixed，用户角色、参考图、模型和临时工程不入库。VRoid Studio 负责创作，VRM 交给外部导入器。先读取模型确实具有的绑定和通道，外部格式不能承诺恢复原软件的全部滑杆。保留现有资产使用的着色器和 GUID。
 
 **保留已验证的局部编辑与共享保护。首写计时较短，一次维护实测也较快，但没有证明总人时、返工轮次或人工确认成本下降。**
 
-- **下一步**　让 Studio 读取完整配方，校准正面与侧面站姿。
+- **下一步**　验证 VRoid 导出与 Unity 导入的闭环，优先记录黑制服男主的实际编辑阻塞点。
 
 | 同一 GridWorld 墙体变更 | 首次交付 | 失败修正 | 两段合计 | 返工 | 按题面要求复核 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -52,20 +52,16 @@
 
 本轮各项验收目标如下，实测结果与限制见 [Task evidence](#task-evidence)。已执行评估与达到商业化条件是两个不同的判断。
 
-### P71–P100 参考图与角色塑形
+### P102 起 · 编辑外部角色
 
-本轮合并验证相互依赖的项目，按可独立复验的功能提交。P70 的用户工时研究等待真实工单，保留原结论。
-
-| 开发项 | 可追溯的交付和检验 |
+| 阶段 | 可验证任务 |
 | --- | --- |
-| P71–73 | 固定两张原稿和旧版正侧面，记录相机与坐标。建立连续头部曲面，控制下颌、颧部和眼窝 |
-| P74–79 | 独立眼形、眉形、眼睑、虹膜、鼻口、唇形和脸部着色。按正面标记拟合，支持眨眼与笑，检查表情顶点对应 |
-| P80–82 | 校验标记误差和侧面。身材变形保留肩、四肢和手足连接，不破坏原来格斗姿势 |
-| P83–90 | 发型、衣服和鞋沿用项目造型，适配体型，验证发际线、服装层次、肤色、骨架、运动和近景表现 |
-| P91–95 | 从参考图提取可观察的比例，用受限搜索校正，预览后人工确认，保留更优解。遮挡和不可测区域不猜测 |
-| P96–100 | 可复用参数、局部重建、编辑器和 AI 入口，跨参数组合复验，生成和重载项目资产，记录尚未验证的目标 |
+| P102 精简 | 移除自研角色从零生成和专用参数，拒绝过期命令。用最小蒙皮样本验证已有角色的分析、姿势、表情、比例和变体保存 |
+| P103 真实导入 | 在独立环境用 VRoid 创建三位角色。黑制服男主先走一遍导出、导入和只读分析。分别记录可用与缺失的骨骼、通道、材质和附件 |
+| P104 安全编辑 | 依据实测失败修复编辑流程。用男主预览一处变更，验证未选区域、源文件、撤销和重新加载后的结果 |
+| P105 迁移验证 | 相同编辑意图在另外两位角色上独立解析。遇到不支持或不明确的部位时停止写入，记录需要人确认的环节 |
 
-不为编号制造接口。对照片级皮肤、自动全身拓扑、换装与布料物理、逐指动作、任意品类生成和未见人物泛化，分别列为待验证问题。现有证据来自两张风格化设计图，不能用针对同一人物的调参结果声称盲测通过。
+P71–P100 的生成实验已结束，试验数据仅作为历史记录。保留独立的参考轮廓测量。头发、服装和面部生成交给创作工具，角色编辑限于有验证依据的部件和参数。未验证实时表现、自动蒙皮、布料模拟或任意网格的通用捏脸。
 
 ### P63–P67 独立工程计时
 
@@ -310,6 +306,8 @@ Every milestone should include, where applicable:
 
 - **P96 角色配方**　创建新预设时把身高、体格、覆盖配色和展开参数写进本地资源子对象 CharacterDesign。设计预览只返回参数。Unity 2022.3 的资产与新预设测试 8/8 通过，包括重新导入、绑定、表情和重复创建后的面部颜色与尺寸。只保存生成时参数，后续手工编辑不反写。
 
+- **P102**　移除角色、发型、衣装几何生成和创建入口。保留已有蒙皮、绑定、表情、衣物同名形变联动、头身比与变体另存。两片三角形验证源与变体，不能当作 VRM 实测。Unity 2022.3 全部 EditMode 726/726，Unity 6000.7.1f1 的 Unity 编辑器程序集 595/595。跨进程首轮脚本变量重名，修复后两次会话重载及 GLB 校验通过。旧模型的资源继续归原项目所有。
+
 ## Delivery history
 
 The sections below record earlier scope, acceptance tests and integration constraints. Use [Current work](#current-work) for the next task.
@@ -330,7 +328,7 @@ The following stages target editable static Unity hierarchies and FBX assets. Th
 
 The stopping criterion is a verified and reversible editor workflow for this bounded set of model classes. Record unsupported regions and report source-triangle coverage separately from visual fidelity. Future expansion should be driven by failing representative models or measured workflow gaps. Assembly suggestions require mechanical review. No claim of arbitrary CAD or skinned-mesh reconstruction is made.
 
-### Character modeling in the Unity Editor
+### Character modeling in the Unity Editor (historical)
 
 | Stage | Scope | Verification |
 | --- | --- | --- |
@@ -339,7 +337,7 @@ The stopping criterion is a verified and reversible editor workflow for this bou
 | P16 | Original clothed Humanoid with adjustable size and colors, weighted limbs, face and outfit, persistent Prefabs | Validate Avatar, joint motion, expression deltas, saved meshes and materials |
 | P17 | Agent and native MCP integration, optional external rigged FBX and independent Editor reload | Compare source and edited Prefabs, limb lengths, joint rotations, morph weights and skin bindings |
 
-This workflow targets an existing biped rig or the supplied procedural character. Animation retargeting, automatic skinning of arbitrary meshes and cloth simulation remain outside the verified scope.
+P102 retired the P16 generator. The current workflow targets existing models. Animation retargeting, automatic skinning of arbitrary meshes and cloth simulation remain outside the verified scope.
 
 ### General Unity editing and visual feedback
 

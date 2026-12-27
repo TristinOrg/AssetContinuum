@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import time
 
-from test_unity import ROOT, prepare
+from test_unity import ROOT, SKINNED_SAMPLE, prepare
 from scenereplay_sdk import SceneReplay
 
 BOOT = """
@@ -136,8 +136,15 @@ public static class SmokeBridge
             }
             if (File.Exists("character.request") && !File.Exists("character.done"))
             {
-                Selection.activeObject = AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/CharacterFixture.fbx");
+                var sample = new SceneReplay.Unity.Tests.SkinnedSample();
+                AssetDatabase.CreateAsset(sample.Mesh,"Assets/WeightedSample.asset");
+                Selection.activeGameObject = sample.Root;
                 File.WriteAllText("character.done","ok");
+            }
+            if (File.Exists("import.request") && !File.Exists("import.done"))
+            {
+                Selection.activeObject = AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/CharacterFixture.fbx");
+                File.WriteAllText("import.done","ok");
             }
             if (File.Exists("stop.txt") || EditorApplication.timeSinceStartup > deadline)
             {
@@ -362,35 +369,33 @@ async def exercise(project, env, server):
                             raise TimeoutError(f"Selection failed for {tag}")
                         await check(project, call)
                 await check_visual_loop(project, call)
-                await check_character(project, call, imported=False)
-                if (project / "Assets/CharacterFixture.fbx").is_file():
-                    (project / "character.request").touch()
+                for label in ("character", "import"):
+                    if label == "import" and not (project / "Assets/CharacterFixture.fbx").is_file():
+                        continue
+                    (project / f"{label}.request").touch()
                     for _ in range(120):
-                        if (project / "character.done").exists():
+                        if (project / f"{label}.done").exists():
                             break
                         await asyncio.sleep(0.25)
                     else:
-                        raise TimeoutError("Character selection failed")
-                    await check_character(project, call, imported=True)
+                        raise TimeoutError(f"Character selection failed for {label}")
+                    await check_character(project, call, label)
                 if set(names) != called:
                     raise RuntimeError(f"Tool coverage mismatch: {set(names) ^ called}")
                 print("All native tools passed including scene reload, goal search and mixed FBX editing", flush=True)
 
 
-async def check_character(project, call, imported):
-    """Probe a generated character and an optional independently exported T-pose FBX."""
+async def check_character(project, call, label):
+    """Probe a minimal scene skin and an optional independently exported T-pose FBX."""
+    imported = label == "import"
+
     async def character(action, **fields):
         return await call("agent", json=json.dumps(dict(mode="character", action=action, **fields)))
 
-    label = "import" if imported else "character"
-    if not imported:
-        created = await character("create", options={"height": 1.76, "build": 1.0})
-        if not created["applied"] or not (project / created["prefab"]).is_file():
-            raise RuntimeError("Missing generated character prefab")
     source = await call("agent", json='{"mode":"analyze","review":true}')
     info = source["analysis"]
     if (source["mode"] != "character" or not info["skin"]["valid"] or not info["rig"]["valid"]
-            or not info["rig"]["complete"] or source["asset"] != imported):
+            or (imported and not info["rig"]["complete"]) or source["asset"] != imported):
         raise RuntimeError(f"Character analysis failed: {info['rig']['risks']}")
     if info["skin"]["bindingsIncluded"] or any("bones" in row for row in info["skin"]["skins"]):
         raise RuntimeError("A compact query included repeated bind matrices")
@@ -400,13 +405,19 @@ async def check_character(project, call, imported):
         raise RuntimeError("Missing bind pose detail on request")
     print("Skin report bytes", label, len(json.dumps(info["skin"])), len(json.dumps(full)), flush=True)
     before = info["rig"]["measurements"]
-    edits = [{"kind": "armLength", "factor": 1.06}, {"kind": "legLength", "factor": 1.08},
-             {"kind": "pose", "bone": "LeftUpperArm", "euler": [0, 0, 42], "mirror": True},
-             {"kind": "blendShape", "name": "Smile", "weight": 75}]
+    edits = [{"kind": "blendShape", "name": "Smile", "weight": 75}]
+    if imported:
+        edits += [{"kind": "armLength", "factor": 1.06}, {"kind": "legLength", "factor": 1.08},
+                  {"kind": "pose", "bone": "LeftUpperArm", "euler": [0, 0, 42], "mirror": True}]
+    else:
+        edits.append({"kind": "headRatio", "heads": 5})
     preview = await character("preview", edits=edits, maxDisplacement=0.9)
-    if preview["applied"] or preview["verification"]["movedVertices"] < 10:
+    if preview["applied"] or preview["verification"]["movedVertices"] < (10 if imported else 3):
         raise RuntimeError("Character preview must prove a visible deformation without committing it")
-    if (await character("analyze"))["analysis"]["rig"]["measurements"] != before:
+    restored = (await character("analyze"))["analysis"]
+    if (restored["rig"]["measurements"] != before
+            or restored["rig"]["bones"]["Head"]["worldPosition"] != info["rig"]["bones"]["Head"]["worldPosition"]
+            or [s["blendShapes"] for s in restored["skin"]["skins"]] != [s["blendShapes"] for s in info["skin"]["skins"]]):
         raise RuntimeError("Character preview changed the source")
     result = await character("apply", ticket=preview["ticket"])
     edited = await character("analyze", review=True)
@@ -416,20 +427,22 @@ async def check_character(project, call, imported):
             or after != preview["after"]["rig"]["measurements"] or not current["skin"]["valid"]
             or abs(result["verification"]["maxDisplacement"] - preview["verification"]["maxDisplacement"]) > 1e-5):
         raise RuntimeError("Character apply differed from preview")
-    for side in ("left", "right"):
-        for field, factor in (("ArmLength", 1.06), ("LegLength", 1.08)):
-            key = side + field
-            if abs(before[key] * factor - after[key]) > 1e-4:
-                raise RuntimeError(f"Incorrect limb length: {key}")
+    if imported:
+        for side in ("left", "right"):
+            for field, factor in (("ArmLength", 1.06), ("LegLength", 1.08)):
+                key = side + field
+                if abs(before[key] * factor - after[key]) > 1e-4:
+                    raise RuntimeError(f"Incorrect limb length: {key}")
+    elif abs(result["changes"][-1]["after"] - 5) > 0.02:
+        raise RuntimeError("Incorrect head proportion")
     if not any(shape["name"] == "Smile" and shape["weight"] == 75
                for skin in current["skin"]["skins"] for shape in skin["blendShapes"]):
         raise RuntimeError("Facial expression not preserved")
     for suffix, row in (("before", source), ("after", edited)):
         (project / f"{label}-{suffix}.png").write_bytes(base64.b64decode(row["review"]["imageBase64"], validate=True))
-    if not imported:
-        variant = await character("save")
-        if created["prefab"] == variant["prefab"] or not (project / variant["prefab"]).is_file():
-            raise RuntimeError("Missing separate character variant")
+    variant = await character("save")
+    if not variant["applied"] or not variant["prefab"].endswith(".prefab") or not (project / variant["prefab"]).is_file():
+        raise RuntimeError("Missing separate character variant")
     print("Character", label, result["verification"], flush=True)
 
 
@@ -623,6 +636,7 @@ def main():
     shutil.copy2(ROOT / "Samples/agent/merged-chair.fbx", project / "Assets")
     shutil.copy2(ROOT / "Samples/agent/hybrid-lamp.fbx", project / "Assets")
     shutil.copytree(ROOT / "Assets/Editor", project / "Assets/Editor")
+    shutil.copy2(SKINNED_SAMPLE, project / "Assets/Editor")
     (project / "Assets/Editor/SmokeBridge.cs").write_text(BOOT, encoding="utf-8")
     manifest = project / "Packages/manifest.json"
     doc = json.loads(manifest.read_text())
