@@ -206,9 +206,9 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 }
 ```
 
-4. 检查 `changes`、`after`、`review` 和 `verification`。`movedVertices` 和 `maxDisplacement` 使用当前姿势的烘焙网格，单位为世界空间 Unity 单位。可选的位移上限不适用于纯骨架。出现无实际变形、非有限坐标、三角形塌陷或超限时撤销整组操作。预览不保留修改。
+4. 检查 `changes`、`after`、`review` 和 `verification`。`movedVertices` 和 `maxDisplacement` 使用当前姿势的烘焙网格，单位为世界空间 Unity 单位。纯骨架无法测量顶点，若指定了位移上限会拒绝。纯调色必须保持所有顶点不动，其他有网格的修改需要实际变形。出现非有限坐标、三角形塌陷或超限时撤销整组操作。预览不保留修改。
 5. 用 `{"mode":"character","action":"apply","ticket":"返回的票据"}` 应用一次。更改骨骼、权重、表情或源资源后要重新预览。也可用 `edit` 直接提交一组编辑。场景对象原地修改，选中 FBX 或 Prefab 资源时创建场景实例，保留源文件。Unity Undo 可以一次撤销整组编辑。
-6. 选中有效蒙皮角色的场景实例，已有 Prefab 实例需选最外层根对象。通过 `{"mode":"character","action":"save"}` 另存为新 Prefab 或变体。返回值中的 `prefab` 提供路径，资产保存在新建的 `Assets/SceneReplayCharacter*` 文件夹。场景 Undo 不会移除已保存的资产。另存要求所用网格、材质和 Avatar 已持久化。
+6. 选中有效蒙皮角色的场景实例，已有 Prefab 实例需选最外层根对象。通过 `{"mode":"character","action":"save"}` 另存为新 Prefab 或变体。返回值中的 `prefab` 提供路径，资产保存在新建的 `Assets/SceneReplayCharacter*` 文件夹。场景 Undo 不会移除已保存的资产。另存会复制工具创建的调色材质及独立臂长 Avatar。其他网格、材质、Avatar 和动画控制器需要预先保存为资产。
 
 **VRM 1.0 启动表情**
 
@@ -301,6 +301,8 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 ```json
 {"mode":"character","action":"analyze","compact":true,"review":"portrait"}
 ```
+
+需要检查手腕、发型、裙摆和衣装背面时，用 `"review":"turnaround"`。响应里的 2048 × 512 PNG 按角色正面、相机旋转 90°、背面、相机旋转 270° 排列，角色保持原位。四格共用同一取景尺度，若有空白视图则提示具体视图并拒绝该次操作。可改用单一全身图检查平面模型。
 
 真实材质视图通过独立预览相机拍摄当前蒙皮姿势，使用各槽原材质和固定灯光，不复制角色脚本。限制为 100 万顶点、256 个渲染器，需启用图形设备。头像还需要可识别的头骨。已在内置管线验证，场景灯光、后处理和自定义渲染管线效果可能不同。无图形设备时继续用 `"review":true`，几何四视图只适合核对形状和可见性，不代表贴图或逐槽颜色。
 

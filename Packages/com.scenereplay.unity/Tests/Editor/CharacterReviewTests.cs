@@ -74,6 +74,69 @@ namespace SceneReplay.Unity.Tests
             finally { Object.DestroyImmediate(original); Object.DestroyImmediate(tex); }
         }
 
+        [Test]
+        public void TurnaroundUsesTheCharacterAxesAndFramesDepthWithoutMovingLiveObjects()
+        {
+            using var sample=new SkinnedSample();
+            var root=sample.Root.transform;
+            root.SetPositionAndRotation(new Vector3(17,3,-9),Quaternion.Euler(12,58,7));
+            root.localScale=Vector3.one*1.7f;
+            sample.Skin.enabled=false;
+            var front=new Material(Shader.Find("Unlit/Color")) { color=Color.blue };
+            var rear=new Material(front) { color=Color.green };
+            var tex=new Texture2D(2,2);
+            int scenes=EditorSceneManager.previewSceneCount;
+            void Marker(float z,Material material)
+            {
+                var cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                cube.transform.SetParent(root,false);
+                cube.transform.localPosition=Vector3.forward*z;
+                cube.GetComponent<MeshRenderer>().sharedMaterial=material;
+            }
+            try
+            {
+                if (SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null)
+                {
+                    // The flat skin has nonempty front geometry but no side silhouette.
+                    sample.Skin.enabled=true;
+                    sample.Skin.sharedMaterial=front;
+                    root.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+                    StringAssert.Contains("empty material view",Assert.Throws<InvalidOperationException>(()=>View()).Message);
+                    root.SetPositionAndRotation(new Vector3(17,3,-9),Quaternion.Euler(12,58,7));
+                    sample.Skin.enabled=false;
+                }
+                Marker(2,front);
+                Marker(-2,rear);
+                var stamp=UnitySelectionStamp.Capture(sample.Root);
+                JObject View()=>UnityModelAgent.Run(sample.Root,"{'mode':'character','review':'turnaround'}");
+                if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)
+                    StringAssert.Contains("graphics device",Assert.Throws<InvalidOperationException>(()=>View()).Message);
+                else
+                {
+                    var image=View()["review"];
+                    CollectionAssert.AreEqual(new[]{"front","yaw90","back","yaw270"},image["views"].Values<string>());
+                    Assert.IsTrue(tex.LoadImage(Convert.FromBase64String((string)image["imageBase64"])));
+                    Assert.AreEqual(2048,tex.width);
+                    Assert.AreEqual(512,tex.height);
+                    bool Blue(int pane,int x)
+                    {
+                        var c=tex.GetPixel(pane*512+x,256);
+                        Assert.Less(c.r,.15f);
+                        Assert.Greater(Mathf.Max(c.b,c.g),.8f);
+                        return c.b>c.g;
+                    }
+                    Assert.IsTrue(Blue(0,256));
+                    Assert.IsFalse(Blue(2,256));
+                    Assert.AreNotEqual(Blue(1,65),Blue(1,447));
+                    Assert.AreEqual(Blue(1,65),Blue(3,447));
+                    Assert.AreEqual(Blue(1,447),Blue(3,65));
+                }
+                Assert.AreEqual(stamp,UnitySelectionStamp.Capture(sample.Root));
+                Assert.AreEqual(scenes,EditorSceneManager.previewSceneCount);
+            }
+            finally { Object.DestroyImmediate(front); Object.DestroyImmediate(rear); Object.DestroyImmediate(tex); }
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void MotionReviewComparesTheSameFrameWithOriginalMaterials(bool controlsHead)

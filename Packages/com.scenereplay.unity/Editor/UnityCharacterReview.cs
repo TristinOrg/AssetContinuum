@@ -156,7 +156,9 @@ namespace SceneReplay.Unity.Editor
                 }
                 var groups=joints==null ? new[]{Surfaces(null)} : new[]{Surfaces(before),Surfaces(after)};
                 if (!found || box.size.y<1e-5f) throw Error("no visible character surfaces.");
+                bool turn=view=="turnaround";
                 float span=Mathf.Max(box.size.x,box.size.y)*1.075f;
+                if (turn) span=Mathf.Max(span,box.size.z*1.075f);
                 var center=box.center;
                 if (view=="portrait")
                 {
@@ -182,7 +184,7 @@ namespace SceneReplay.Unity.Editor
                 float distance=Mathf.Max(1,box.size.magnitude*2);
                 cam.nearClipPlane=.01f;
                 cam.farClipPlane=distance*2;
-                cam.transform.SetPositionAndRotation(origin+frame*(center-Vector3.forward*distance),frame);
+                var pivot=origin+frame*center;
                 void LightAt(Vector3 direction,Color color,float intensity)
                 {
                     var light=New("Studio light").AddComponent<Light>();
@@ -191,18 +193,24 @@ namespace SceneReplay.Unity.Editor
                     light.renderMode=LightRenderMode.ForcePixel;
                     light.color=color;
                     light.intensity=intensity;
-                    light.transform.rotation=frame*Quaternion.LookRotation(direction);
+                    light.transform.SetParent(cam.transform,false);
+                    light.transform.localRotation=Quaternion.LookRotation(direction);
                 }
                 LightAt(new Vector3(.58f,-.56f,1),new Color(1,.974f,.947f),.84f);
                 LightAt(new Vector3(-.85f,-.08f,.6f),new Color(.85f,.89f,1),.14f);
                 LightAt(new Vector3(-.3f,-.75f,-1),new Color(.88f,.937f,1),.22f);
                 rt=RenderTexture.GetTemporary(Size,Size,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,4);
                 cam.targetTexture=rt;
-                // Render each pose from the same camera fitted to the union of both bounds.
-                pixels=new Texture2D(Size*groups.Length,Size,TextureFormat.RGB24,false);
-                for (int i=0;i<groups.Length;i++)
+                // Share one scale across projections and one frame across both animation samples.
+                var views=turn ? new JArray("front","yaw90","back","yaw270") :
+                    joints==null ? new JArray(view) : new JArray("before","after");
+                pixels=new Texture2D(Size*views.Count,Size,TextureFormat.RGB24,false);
+                for (int i=0;i<views.Count;i++)
                 {
-                    foreach (var group in groups) group.SetActive(group==groups[i]);
+                    if (groups.Length>1)
+                        foreach (var group in groups) group.SetActive(group==groups[i]);
+                    var angle=turn ? Quaternion.AngleAxis(i*90,up)*frame : frame;
+                    cam.transform.SetPositionAndRotation(pivot-angle*Vector3.forward*distance,angle);
                     cam.Render();
                     RenderTexture.active=rt;
                     pixels.ReadPixels(new Rect(0,0,Size,Size),i*Size,0);
@@ -210,9 +218,21 @@ namespace SceneReplay.Unity.Editor
                 pixels.Apply(false,false);
                 cam.targetTexture=null;
                 var data=pixels.GetPixels32();
-                if (data.All(p=>p.Equals(data[0]))) throw Error("empty material render.");
+                for (int pane=0;pane<views.Count;pane++)
+                {
+                    int first=pane*Size;
+                    bool visible=false;
+                    for (int y=0;y<Size && !visible;y++)
+                    for (int x=0;x<Size;x++)
+                        if (!data[y*pixels.width+first+x].Equals(data[first]))
+                        {
+                            visible=true;
+                            break;
+                        }
+                    if (!visible) throw Error("empty material view: "+views[pane]);
+                }
                 return new JObject { ["mimeType"]="image/png",["imageBase64"]=Convert.ToBase64String(pixels.EncodeToPNG()),
-                    ["views"]=joints==null ? new JArray(view) : new JArray("before","after"),
+                    ["views"]=views,
                     ["renderer"]="material",["width"]=pixels.width,["height"]=Size };
             }
             finally

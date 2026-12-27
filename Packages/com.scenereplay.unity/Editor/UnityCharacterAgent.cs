@@ -18,7 +18,7 @@ namespace SceneReplay.Unity.Editor
             if ((string)request["mode"]!="character" ||
                 request.Properties().Any(p=>p.Name is not ("mode" or "action") && !names.Contains(p.Name)) ||
                 request["review"] is JToken review && review.Type!=JTokenType.Boolean &&
-                (review.Type!=JTokenType.String || (string)review is not ("full" or "portrait")))
+                (review.Type!=JTokenType.String || (string)review is not ("full" or "portrait" or "turnaround")))
                 throw new ArgumentException("shape.character.request: unsupported character field.");
         }
 
