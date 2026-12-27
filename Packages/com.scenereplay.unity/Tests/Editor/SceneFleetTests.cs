@@ -176,6 +176,116 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(new Vector3(3.5f,2,0),c.position);
         }
 
+        private JObject GuardedLayout()
+        {
+            var request=Layout();
+            request["ids"][2].Remove();
+            request["avoidIds"]=new JArray(UnitySessionId.Selector(c));
+            return request;
+        }
+
+        [TestCase(0f,0f,0f)]       // Fixed first box.
+        [TestCase(1.75f,0f,0f)]    // Second box contains the obstacle after spacing.
+        [TestCase(1.75f,1.75f,0f)] // Only the transverse alignment introduces the collision.
+        [TestCase(3.5f,0f,0.3f)]   // No overlap, but only 0.25 units of clearance.
+        public void ChecksFirstAndFinalAlignedBoxesBeforeIssuingTicket(float x,float y,float clearance)
+        {
+            c.position=new Vector3(x,y,0);
+            var request=GuardedLayout();
+            request["align"]=JObject.Parse("{'y':'min'}");
+            if (clearance>0) request["clearance"]=clearance;
+            var error=Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+            StringAssert.Contains("shape.scene.clearance",error.Message);
+            Assert.AreEqual(Vector3.zero,b.position);
+            Assert.AreEqual(new Vector3(x,y,0),c.position);
+        }
+
+        [TestCase(3.25f,0f,0f)]     // Face contact.
+        [TestCase(3.55f,1.9f,0.5f)] // Diagonal clearance across gaps of 0.3 and 0.4.
+        public void AcceptsExactClearanceAndKeepsObstacleReadOnly(float x,float y,float clearance)
+        {
+            c.position=new Vector3(x,y,0);
+            var before=UnitySelectionStamp.Capture(c.gameObject);
+            var request=GuardedLayout();
+            request["clearance"]=clearance;
+            var plan=UnitySceneFleet.Run(root,request);
+            Assert.AreEqual(1,(int)plan["affectedTransforms"]);
+            Assert.AreEqual(1,((JArray)plan["changes"]).Count);
+            Assert.AreEqual(1,UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(1.75f,b.position.x);
+            Assert.AreEqual(before,UnitySelectionStamp.Capture(c.gameObject));
+            Undo.PerformUndo();
+            Assert.AreEqual(Vector3.zero,b.position);
+            Assert.AreEqual(before,UnitySelectionStamp.Capture(c.gameObject));
+        }
+
+        [Test]
+        public void RejectsObstacleMovedIntoDestinationAfterPreview()
+        {
+            c.position=Vector3.right*4;
+            var plan=UnitySceneFleet.Run(root,GuardedLayout());
+            c.position=Vector3.right*1.75f;
+            Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(Vector3.zero,b.position);
+            Assert.AreEqual(Vector3.right*1.75f,c.position);
+        }
+
+        [Test]
+        public void RollsBackWhenActualBoundsDoNotClearObstacle()
+        {
+            b.position=c.position=Vector3.right*4;
+            // The predicted destination clears C, but this custom world box will not move with B.
+            b.GetComponent<Renderer>().bounds=new Bounds(b.position,Vector3.one*2);
+            var plan=UnitySceneFleet.Run(root,GuardedLayout());
+            var error=Assert.Throws<ArgumentException>(()=>UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            StringAssert.Contains("shape.scene.clearance",error.Message);
+            Assert.AreEqual(Vector3.right*4,b.position);
+            Assert.AreEqual(Vector3.right*4,c.position);
+        }
+
+        [Test]
+        public void ObstaclesMustBeDisjointAndInsideSelection()
+        {
+            var request=GuardedLayout();
+            void Reject(string code) => StringAssert.Contains(code,
+                Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request)).Message);
+            string bin=UnitySessionId.Selector(c);
+            request["avoidIds"]=new JArray(bin,bin);
+            Reject("shape.scene.overlap");
+            request["avoidIds"]=new JArray(UnitySessionId.Selector(b));
+            Reject("shape.scene.overlap");
+            request["avoidIds"]=new JArray(bin);
+            c.SetParent(b);
+            Reject("shape.scene.overlap");
+            c.SetParent(root.transform);
+            b.SetParent(c);
+            Reject("shape.scene.overlap");
+            b.SetParent(root.transform);
+            c.SetParent(null);
+            try { Reject("shape.target.missing"); }
+            finally { c.SetParent(root.transform); }
+        }
+
+        [Test]
+        public void RejectsMalformedObstacleAndClearanceOptions()
+        {
+            c.position=Vector3.right*4;
+            var request=GuardedLayout();
+            foreach (var value in new[]{"null","-1","10001","'0.2'","true"})
+            {
+                request["clearance"]=JToken.Parse(value);
+                Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+            }
+            request["clearance"]=0.1;
+            request.Remove("avoidIds");
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+            foreach (var value in new[]{"null","{}","[]","[42]","[' ']"})
+            {
+                request["avoidIds"]=JToken.Parse(value);
+                Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+            }
+        }
+
         [Test]
         public void RejectsInactiveSkinReferencingASiblingBone()
         {

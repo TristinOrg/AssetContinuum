@@ -247,19 +247,41 @@ namespace SceneReplay.Unity.Editor
         private static JObject Layout(GameObject root,JObject request)
         {
             UnityEditPreview.Clear();
-            UnityMeshEdit.Fields(request,"action","ids","axis","gap","maxDistance","align");
+            UnityMeshEdit.Fields(request,"action","ids","axis","gap","maxDistance","align","avoidIds","clearance");
             int axis=Axis((string)request["axis"]);
             if (axis<0 || request["ids"] is not JArray ids || ids.Count is <2 or >128 || ids.Any(i=>i.Type!=JTokenType.String))
                 throw new ArgumentException("shape.scene.layout: use axis x/y/z and 2 to 128 disjoint transform IDs.");
             var align=Alignment(request["align"],axis);
+            var avoid=request["avoidIds"] as JArray;
+            if ((request["avoidIds"]!=null || request["clearance"]!=null) &&
+                (avoid==null || avoid.Count is <1 or >128 ||
+                 avoid.Any(id=>id.Type!=JTokenType.String || string.IsNullOrWhiteSpace((string)id))))
+                throw new ArgumentException("shape.scene.avoid: supply 1 to 128 obstacle IDs when requesting clearance.");
+            float clearance=request["clearance"]==null?0:UnityMeshEdit.Number(request["clearance"],0,10000);
             var model=root.GetComponent<UnityShapeModel>();
-            var parts=ids.Select(id=>UnityModelEdit.Resolve(root,model,(string)id)).ToArray();
-            if (parts.Distinct().Count()!=parts.Length || parts.Any(p=>parts.Any(q=>q!=p && p.IsChildOf(q))))
-                throw new ArgumentException("shape.scene.overlap: expected independent targets.");
+            Transform Resolve(JToken id)=>UnityModelEdit.Resolve(root,model,(string)id);
+            var parts=ids.Select(Resolve).ToArray();
+            var scope=avoid==null?parts:parts.Concat(avoid.Select(Resolve)).ToArray();
+            if (scope.Distinct().Count()!=scope.Length || scope.Any(p=>scope.Any(q=>q!=p && p.IsChildOf(q))))
+                throw new ArgumentException("shape.scene.overlap: expected independent targets and obstacles.");
             float gap=UnityMeshEdit.Number(request["gap"],0,10000);
             float limit=request["maxDistance"]==null?100:UnityMeshEdit.Number(request["maxDistance"],0,100000);
-            RequireStatic(root,parts);
-            var boxes=parts.Select(Measure).ToArray();
+            RequireStatic(root,scope);
+            var boxes=scope.Select(Measure).ToArray();
+            // Test final world AABBs only. Contact is allowed at zero clearance, penetration never is.
+            void RequireClear(int i,Bounds box)
+            {
+                for (int j=parts.Length;j<scope.Length;j++)
+                {
+                    var separation=UnitySpatialRelations.SignedGap(box,boxes[j]);
+                    float distance=Vector3.Max(Vector3.zero,separation).magnitude;
+                    if ((separation.x<0 && separation.y<0 && separation.z<0) ||
+                        (distance<clearance && !Mathf.Approximately(distance,clearance)))
+                        throw new ArgumentException(FormattableString.Invariant(
+                            $"shape.scene.clearance: {Id(parts[i])} too close to {Id(scope[j])}. Gap {distance:R}, required {clearance:R}, overlaps={separation.x<0 && separation.y<0 && separation.z<0}."));
+                }
+            }
+            RequireClear(0,boxes[0]);
             // Match the first world-space box on requested axes. Keep other transverse coordinates fixed.
             float Correction(int i,Bounds current,int d) => align[d] switch
             {
@@ -268,7 +290,7 @@ namespace SceneReplay.Unity.Editor
                 "max"=>boxes[0].max[d]-current.max[d],
                 _=>boxes[i].center[d]-current.center[d]
             };
-            var stamps=parts.Select(p=>UnitySelectionStamp.Capture(p.gameObject)).ToArray();
+            var stamps=scope.Select(p=>UnitySelectionStamp.Capture(p.gameObject)).ToArray();
             var next=parts.Select(p=>p.position).ToArray();
             float edge=boxes[0].max[axis];
             var changes=new JArray();
@@ -279,6 +301,9 @@ namespace SceneReplay.Unity.Editor
                     delta[d]=d==axis?edge+gap-boxes[i].min[d]:Correction(i,boxes[i],d);
                 if (!float.IsFinite(delta.sqrMagnitude) || delta.magnitude>limit)
                     throw new ArgumentException("shape.scene.travel: layout exceeds maxDistance.");
+                var destination=boxes[i];
+                destination.center+=delta;
+                RequireClear(i,destination);
                 next[i]+=delta;
                 changes.Add(new JObject { ["id"]=Id(parts[i]),["offset"]=delta[axis],["to"]=UnityMeshRegions.Vec(next[i]) });
                 edge=boxes[i].max[axis]+delta[axis];
@@ -286,10 +311,10 @@ namespace SceneReplay.Unity.Editor
             return JObject.Parse(UnityEditPreview.Stage(root,changes,parts.Length-1,()=>
             {
                 UnityModelEdit.RequireScene(root);
-                RequireStatic(root,parts);
-                for (int i=0;i<parts.Length;i++)
-                    if (parts[i]==null || !parts[i].IsChildOf(root.transform) ||
-                        stamps[i]!=UnitySelectionStamp.Capture(parts[i].gameObject) || !boxes[i].Equals(Measure(parts[i])))
+                RequireStatic(root,scope);
+                for (int i=0;i<scope.Length;i++)
+                    if (scope[i]==null || !scope[i].IsChildOf(root.transform) ||
+                        stamps[i]!=UnitySelectionStamp.Capture(scope[i].gameObject) || !boxes[i].Equals(Measure(scope[i])))
                         throw new InvalidOperationException("shape.scene.stale: layout source changed.");
                 UnityModelEdit.Commit(()=>
                 {
@@ -300,6 +325,7 @@ namespace SceneReplay.Unity.Editor
                         parts[i].position=next[i];
                         PrefabUtility.RecordPrefabInstancePropertyModifications(parts[i]);
                         var current=Measure(parts[i]);
+                        RequireClear(i,current);
                         if (Mathf.Abs(current.min[axis]-end-gap)>1e-4f)
                             throw new InvalidOperationException("shape.scene.layout: requested gap could not be verified.");
                         for (int d=0;d<3;d++)
