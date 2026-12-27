@@ -117,6 +117,7 @@ namespace SceneReplay.Unity.Editor
             var result=new JObject { ["mode"]="character",["action"]=action,["source"]=source.name,
                 ["asset"]=asset,["accepted"]=true,["applied"]=false };
             bool keep=false;
+            UnityCharacterPoseState pose=null;
             Undo.IncrementCurrentGroup();
             int group=Undo.GetCurrentGroup();
             try
@@ -140,7 +141,10 @@ namespace SceneReplay.Unity.Editor
                     if (skeletal && !(bool)analysis["rig"]["valid"])
                         throw new ArgumentException("shape.character.rig: resolve conflicting or missing bone mappings first.");
                     var geometry=new UnityCharacterGeometry(root);
-                    result["changes"]=UnityCharacterEdits.Apply(root,edits);
+                    result["changes"]=UnityCharacterEdits.Apply(root,edits,()=>
+                    {
+                        if (!asset) pose=new UnityCharacterPoseState(root,trial);
+                    });
                     result["verification"]=geometry.Verify(maximum,edits.All(e=>(string)e["kind"]=="tint"));
                     var after=Inspect(root);
                     if (skeletal && !(bool)after["rig"]["valid"])
@@ -166,14 +170,21 @@ namespace SceneReplay.Unity.Editor
             }
             finally
             {
-                Undo.FlushUndoRecordObjects();
-                if (keep) Undo.CollapseUndoOperations(group);
-                else
+                try
                 {
-                    Undo.RevertAllDownToGroup(group);
-                    if (!Selection.objects.SequenceEqual(oldSelection)) Selection.objects=oldSelection;
+                    Undo.FlushUndoRecordObjects();
+                    if (keep) Undo.CollapseUndoOperations(group);
+                    else
+                    {
+                        Undo.RevertAllDownToGroup(group);
+                        pose?.Restore();
+                    }
                 }
-                Undo.IncrementCurrentGroup();
+                finally
+                {
+                    if (!keep && !Selection.objects.SequenceEqual(oldSelection)) Selection.objects=oldSelection;
+                    Undo.IncrementCurrentGroup();
+                }
             }
             if (trial)
             {

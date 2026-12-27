@@ -12,7 +12,9 @@ namespace SceneReplay.Unity.Editor
     public static class UnityCharacterEdits
     {
         /// <summary>Check all requests, then write and measure in order. The caller owns the Undo group and rollback.</summary>
-        public static JArray Apply(GameObject root, JArray edits)
+        public static JArray Apply(GameObject root, JArray edits) => Apply(root,edits,null);
+
+        internal static JArray Apply(GameObject root,JArray edits,Action beforeWrite)
         {
             UnityModelEdit.RequireScene(root);
             if (edits == null || edits.Count < 1 || edits.Count > 32)
@@ -187,6 +189,7 @@ namespace SceneReplay.Unity.Editor
                 if (poses.Any(p => p.IsChildOf(aim.Joint) || aim.Joint.IsChildOf(p)))
                     throw new ArgumentException("shape.character.aim: separate pose and aim on the same chain.");
             var changes = new JArray();
+            beforeWrite?.Invoke();
             foreach (var write in operations) changes.Add(write());
             foreach (var aim in aims) aim.Verify(root.transform);
             return changes;

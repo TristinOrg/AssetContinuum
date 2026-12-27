@@ -1,0 +1,70 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace SceneReplay.Unity.Editor
+{
+    // Undo can re-apply the entire Prefab even when only one bone was edited.
+    // A script may have set live pose values without recording overrides yet.
+    internal sealed class UnityCharacterPoseState
+    {
+        private readonly List<(GameObject owner,PropertyModification[] overrides)> instances=new();
+        private readonly List<(Transform bone,Vector3 position,Quaternion rotation,Vector3 scale)> bones=new();
+        private readonly List<(SkinnedMeshRenderer skin,Mesh mesh,Material[] slots,float[] weights)> skins=new();
+
+        internal UnityCharacterPoseState(GameObject root,bool preview)
+        {
+            var outer=PrefabUtility.GetOutermostPrefabInstanceRoot(root);
+            if (outer && outer!=root)
+                throw new System.ArgumentException("shape.character.scope: select an independent character Prefab instance.");
+            var transforms=root.GetComponentsInChildren<Transform>(true);
+            foreach (var t in transforms)
+                if (PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject))
+                    instances.Add((t.gameObject,Overrides(t.gameObject)));
+            if (instances.Count==0) return;
+            foreach (var t in transforms)
+                bones.Add((t,t.localPosition,t.localRotation,t.localScale));
+            foreach (var s in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var weights=new float[s.sharedMesh ? s.sharedMesh.blendShapeCount : 0];
+                for (int i=0;i<weights.Length;i++) weights[i]=s.GetBlendShapeWeight(i);
+                skins.Add((s,s.sharedMesh,s.sharedMaterials,weights));
+            }
+            if (!preview)
+                Undo.RegisterCompleteObjectUndo(bones.Select(p=>(Object)p.bone).Concat(skins.Select(p=>p.skin)).ToArray(),
+                    "Preserve character pose");
+        }
+
+        private static PropertyModification[] Overrides(GameObject owner) =>
+            PrefabUtility.GetPropertyModifications(owner) ?? System.Array.Empty<PropertyModification>();
+
+        internal void Restore()
+        {
+            // Keep the original override set on preview and rejected edits. Resetting
+            // it also refreshes the Prefab, so restore unrecorded values afterwards.
+            static bool Same(PropertyModification a,PropertyModification b)=>a.target==b.target &&
+                a.propertyPath==b.propertyPath && a.value==b.value && a.objectReference==b.objectReference;
+            foreach (var (owner,overrides) in instances)
+            {
+                var current=Overrides(owner);
+                if (current.Length!=overrides.Length || !current.Zip(overrides,Same).All(equal=>equal))
+                    PrefabUtility.SetPropertyModifications(owner,overrides);
+            }
+            foreach (var (t,position,rotation,scale) in bones)
+            {
+                if (!t.localPosition.Equals(position)) t.localPosition=position;
+                if (!t.localRotation.Equals(rotation)) t.localRotation=rotation;
+                if (!t.localScale.Equals(scale)) t.localScale=scale;
+            }
+            foreach (var (s,mesh,slots,weights) in skins)
+            {
+                if (s.sharedMesh!=mesh) s.sharedMesh=mesh;
+                if (!s.sharedMaterials.SequenceEqual(slots)) s.sharedMaterials=slots;
+                for (int i=0;i<weights.Length;i++)
+                    if (s.GetBlendShapeWeight(i)!=weights[i]) s.SetBlendShapeWeight(i,weights[i]);
+            }
+        }
+    }
+}
