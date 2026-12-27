@@ -136,12 +136,12 @@ namespace SceneReplay.Unity.Editor
                         throw new ArgumentException("shape.character.skin: inspect invalid bone bindings or weights first.");
                     if (request["edits"] is not JArray edits || edits.Count<1 || edits.Count>32)
                         throw new ArgumentException("shape.character.limit: supply 1 to 32 character edits.");
-                    bool skeletal=edits.Any(e=>e is not JObject || (string)e["kind"] is not ("blendShape" or "wardrobe" or "expression"));
+                    bool skeletal=edits.Any(e=>e is not JObject || (string)e["kind"] is not ("blendShape" or "wardrobe" or "expression" or "tint"));
                     if (skeletal && !(bool)analysis["rig"]["valid"])
                         throw new ArgumentException("shape.character.rig: resolve conflicting or missing bone mappings first.");
                     var geometry=new UnityCharacterGeometry(root);
                     result["changes"]=UnityCharacterEdits.Apply(root,edits);
-                    result["verification"]=geometry.Verify(maximum);
+                    result["verification"]=geometry.Verify(maximum,edits.All(e=>(string)e["kind"]=="tint"));
                     var after=Inspect(root);
                     if (skeletal && !(bool)after["rig"]["valid"])
                         throw new InvalidOperationException("shape.character.rig: edit introduced a skeleton conflict.");

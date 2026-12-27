@@ -56,7 +56,7 @@ namespace SceneReplay.Unity.Editor
             finally { if (temporary!=null) Object.DestroyImmediate(temporary); }
         }
 
-        internal JObject Verify(float? maximum)
+        internal JObject Verify(float? maximum,bool materialOnly=false)
         {
             float peak=0;
             int moved=0,vertices=0;
@@ -91,7 +91,9 @@ namespace SceneReplay.Unity.Editor
                     }
                 }
             }
-            if (vertices>0 && moved==0)
+            if (materialOnly && moved!=0)
+                throw new InvalidOperationException("shape.character.tint: geometry changed during a material-only edit.");
+            if (!materialOnly && vertices>0 && moved==0)
                 throw new InvalidOperationException("shape.character.noChange: no rendered vertex moved.");
             if (maximum.HasValue && (vertices==0 || peak>maximum.Value))
                 throw new InvalidOperationException("shape.character.displacement: vertex movement exceeds the requested limit or cannot be measured.");

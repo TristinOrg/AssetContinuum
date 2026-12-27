@@ -29,6 +29,18 @@ namespace SceneReplay.Unity.Editor
             return Hash128.Compute(data.ToString()).ToString();
         }
 
+        public void RequireTint(SkinnedMeshRenderer skin,string material)
+        {
+            foreach (var instance in skin.GetComponentsInParent<Vrm10Instance>(true))
+            {
+                if (!Supports(instance.gameObject)) continue;
+                foreach (var (_,clip) in instance.Vrm.Expression.Clips)
+                    if (clip.MaterialColorBindings.Any(b=>b.MaterialName==material) ||
+                        clip.MaterialUVBindings.Any(b=>b.MaterialName==material))
+                        throw Invalid("A VRM expression controls material "+material+".");
+            }
+        }
+
         public void RequireRawEdit(SkinnedMeshRenderer skin,int index)
         {
             // A child selection can be driven by a VRM ancestor outside the selected root.

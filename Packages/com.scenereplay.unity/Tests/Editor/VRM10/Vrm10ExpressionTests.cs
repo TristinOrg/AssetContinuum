@@ -58,6 +58,24 @@ namespace SceneReplay.Unity.Tests
                 if (item) Object.DestroyImmediate(item);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TintRejectsExpressionDrivenColorAndUv(bool color)
+        {
+            var cloth=new Material(Shader.Find("Standard")) { name="Coat" };
+            try
+            {
+                face.sharedMaterial=cloth;
+                if (color) clip.MaterialColorBindings=new[]{new MaterialColorBinding { MaterialName="Coat" }};
+                else clip.MaterialUVBindings=new[]{new MaterialUVBinding { MaterialName="Coat" }};
+                const string edit="{'kind':'tint','renderer':'Detail/Surface','slot':0,'material':'Coat','color':'#334455'}";
+                StringAssert.Contains("controls material",Assert.Throws<ArgumentException>(()=>
+                    UnityModelAgent.Run(root,"{'mode':'character','action':'preview','edits':["+edit+"]}")).Message);
+                Assert.AreSame(cloth,face.sharedMaterial);
+            }
+            finally { face.sharedMaterials=Array.Empty<Material>(); Object.DestroyImmediate(cloth); }
+        }
+
         private const string Preview="{'mode':'character','action':'preview','edits':[{'kind':'expression','weights':{'preset:happy':0.6}}]}";
         private JObject Apply(JToken ticket)=>UnityModelAgent.Run(root,
             new JObject { ["mode"]="character", ["action"]="apply", ["ticket"]=ticket }.ToString());

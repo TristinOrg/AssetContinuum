@@ -13,6 +13,7 @@ namespace SceneReplay.Unity.Editor
         bool Supports(GameObject root);
         JObject Inspect(GameObject root);
         string Stamp(GameObject root);
+        void RequireTint(SkinnedMeshRenderer skin,string material);
         void RequireRawEdit(SkinnedMeshRenderer skin,int index);
         Func<JObject> Prepare(GameObject root,JObject edit,Action<SkinnedMeshRenderer,string> claim);
     }
@@ -25,6 +26,9 @@ namespace SceneReplay.Unity.Editor
 
         internal static ICharacterExpressionProvider For(GameObject root) =>
             provider?.Supports(root)==true ? provider : null;
+
+        internal static void RequireTint(SkinnedMeshRenderer skin,string material) =>
+            provider?.RequireTint(skin,material);
 
         internal static void RequireRawEdit(SkinnedMeshRenderer skin,int index) =>
             provider?.RequireRawEdit(skin,index);

@@ -13,17 +13,11 @@ namespace SceneReplay.Unity.Editor
     /// </summary>
     public static class UnityGeneratedModelAssetStore
     {
-        /// <summary>Persist mesh edits and split parts without writing the scene or replacing source assets.</summary>
-        public static JObject PersistSelection(GameObject root)
+        internal static bool Styled(Material material) => material!=null && !AssetDatabase.Contains(material) &&
+            material.GetTag(UnitySurfaceStyle.StyleTag,false,"")=="1";
+
+        internal static void ValidateTextures(Material[] materials)
         {
-            UnityModelEdit.RequireScene(root);
-            var filters = root.GetComponentsInChildren<MeshFilter>(true)
-                .Where(f => f.sharedMesh != null && !AssetDatabase.Contains(f.sharedMesh)).ToArray();
-            bool Styled(Material material) => material!=null && !AssetDatabase.Contains(material) &&
-                material.GetTag(UnitySurfaceStyle.StyleTag,false,"")=="1";
-            var renderers=root.GetComponentsInChildren<MeshRenderer>(true)
-                .Where(r=>r.sharedMaterials.Any(Styled)).ToArray();
-            var materials=renderers.SelectMany(r=>r.sharedMaterials).Where(Styled).Distinct().ToArray();
             foreach (var material in materials)
             foreach (int key in material.GetTexturePropertyNameIDs())
             {
@@ -31,6 +25,47 @@ namespace SceneReplay.Unity.Editor
                 if (image!=null && !AssetDatabase.Contains(image))
                     throw new ArgumentException("Persist transient texture assets before saving styled materials.");
             }
+        }
+
+        internal static Dictionary<Material,Material> CopyMaterials(Material[] materials,string key,ref string materialPath)
+        {
+            var copies=new Dictionary<Material,Material>();
+            foreach (var source in materials)
+            {
+                var copy=UnityEngine.Object.Instantiate(source);
+                copy.name=source.name;
+                copy.hideFlags=HideFlags.None;
+                try
+                {
+                    if (materialPath==null)
+                    {
+                        AssetDatabase.CreateAsset(copy,key);
+                        materialPath=key;
+                    }
+                    else AssetDatabase.AddObjectToAsset(copy,key);
+                }
+                catch
+                {
+                    if (!AssetDatabase.Contains(copy)) UnityEngine.Object.DestroyImmediate(copy);
+                    throw;
+                }
+                copies.Add(source,copy);
+            }
+            AssetDatabase.SaveAssetIfDirty(copies[materials[0]]);
+            AssetDatabase.ImportAsset(materialPath,ImportAssetOptions.ForceSynchronousImport);
+            return copies;
+        }
+
+        /// <summary>Persist mesh edits and split parts without writing the scene or replacing source assets.</summary>
+        public static JObject PersistSelection(GameObject root)
+        {
+            UnityModelEdit.RequireScene(root);
+            var filters = root.GetComponentsInChildren<MeshFilter>(true)
+                .Where(f => f.sharedMesh != null && !AssetDatabase.Contains(f.sharedMesh)).ToArray();
+            var renderers=root.GetComponentsInChildren<MeshRenderer>(true)
+                .Where(r=>r.sharedMaterials.Any(Styled)).ToArray();
+            var materials=renderers.SelectMany(r=>r.sharedMaterials).Where(Styled).Distinct().ToArray();
+            ValidateTextures(materials);
             if (filters.Length==0 && materials.Length==0) return new JObject { ["changed"] = 0 };
             var sources = filters.Select(f => f.sharedMesh).ToArray();
             var colliders = root.GetComponentsInChildren<MeshCollider>(true)
@@ -47,30 +82,7 @@ namespace SceneReplay.Unity.Editor
                         EnsureFolder(DefaultFolder);
                         string key=AssetDatabase.GenerateUniqueAssetPath(
                             $"{DefaultFolder}/{SanitizeFileName(root.name)} Materials.mat");
-                        var copies=new Dictionary<Material,Material>();
-                        foreach (var source in materials)
-                        {
-                            var copy=UnityEngine.Object.Instantiate(source);
-                            copy.name=source.name;
-                            copy.hideFlags=HideFlags.None;
-                            try
-                            {
-                                if (materialPath==null)
-                                {
-                                    AssetDatabase.CreateAsset(copy,key);
-                                    materialPath=key;
-                                }
-                                else AssetDatabase.AddObjectToAsset(copy,key);
-                            }
-                            catch
-                            {
-                                if (!AssetDatabase.Contains(copy)) UnityEngine.Object.DestroyImmediate(copy);
-                                throw;
-                            }
-                            copies.Add(source,copy);
-                        }
-                        AssetDatabase.SaveAssetIfDirty(copies[materials[0]]);
-                        AssetDatabase.ImportAsset(materialPath,ImportAssetOptions.ForceSynchronousImport);
+                        var copies=CopyMaterials(materials,key,ref materialPath);
                         Undo.RegisterCompleteObjectUndo(renderers,"Persist styled materials");
                         foreach (var r in renderers)
                         {
@@ -193,7 +205,7 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
-        private static string SanitizeFileName(string value)
+        internal static string SanitizeFileName(string value)
         {
             char[] invalid = Path.GetInvalidFileNameChars();
             for (int index = 0; index < invalid.Length; index++)

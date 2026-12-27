@@ -1,0 +1,174 @@
+using System;
+using System.IO;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using SceneReplay.Unity.Editor;
+using UnityEditor;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace SceneReplay.Unity.Tests
+{
+    public sealed class CharacterTintTests
+    {
+        private SkinnedSample sample;
+        private Material cloth;
+        private GameObject instance;
+        private Object[] previous;
+        private string sourceFolder,variantFolder;
+        private static readonly Color Original=new(1,1,1,.25f);
+
+        [SetUp]
+        public void SetUp()
+        {
+            previous=Selection.objects;
+            sample=new SkinnedSample();
+            sample.Mesh.subMeshCount=2;
+            sample.Mesh.SetTriangles(new[]{0,1,2},0);
+            sample.Mesh.SetTriangles(new[]{3,4,5},1);
+            cloth=new Material(Shader.Find("Standard")) { name="Cloth",color=Original };
+            sample.Skin.sharedMaterials=new[]{cloth,cloth};
+            Selection.activeGameObject=sample.Root;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Selection.objects=previous;
+            foreach (var root in new[]{instance,sample.Root})
+            {
+                if (!root || EditorUtility.IsPersistent(root)) continue;
+                foreach (var material in root.GetComponent<SkinnedMeshRenderer>().sharedMaterials)
+                    if (material && material!=cloth && !EditorUtility.IsPersistent(material))
+                        Object.DestroyImmediate(material);
+            }
+            if (instance && !EditorUtility.IsPersistent(instance)) Object.DestroyImmediate(instance);
+            sample.Dispose();
+            if (cloth && !EditorUtility.IsPersistent(cloth)) Object.DestroyImmediate(cloth);
+            if (variantFolder?.StartsWith("Assets/SceneReplayCharacter",StringComparison.Ordinal)==true)
+                AssetDatabase.DeleteAsset(variantFolder);
+            if (!string.IsNullOrEmpty(sourceFolder)) AssetDatabase.DeleteAsset(sourceFolder);
+            variantFolder=sourceFolder=null;
+        }
+
+        private static JObject Tint(int slot,string color) => new()
+        {
+            ["kind"]="tint", ["renderer"]=".", ["slot"]=slot, ["material"]="Cloth", ["color"]=color
+        };
+
+        private static JObject Run(GameObject root,string action,params JObject[] edits) =>
+            UnityModelAgent.Run(root,new JObject
+            {
+                ["mode"]="character", ["action"]=action, ["edits"]=new JArray(edits)
+            }.ToString());
+
+        private JObject Apply(JToken ticket) => UnityModelAgent.Run(sample.Root,
+            new JObject { ["mode"]="character", ["action"]="apply", ["ticket"]=ticket }.ToString());
+
+        private void AssertShared()
+        {
+            CollectionAssert.AreEqual(new[]{cloth,cloth},sample.Skin.sharedMaterials);
+            Assert.AreEqual(Original,cloth.color);
+        }
+
+        [Test]
+        public void PreviewAndUndoLeaveTheSharedSourceAndOtherSlotAlone()
+        {
+            var preview=Run(sample.Root,"preview",Tint(1,"#00FF00"));
+            AssertShared();
+            Assert.AreEqual("#FFFFFF",(string)preview["analysis"]["skin"]["skins"][0]["baseColors"][1]);
+            Assert.AreEqual("#00FF00",(string)preview["after"]["skin"]["skins"][0]["baseColors"][1]);
+            Assert.AreEqual(0,(int)preview["verification"]["movedVertices"]);
+            Assert.IsTrue((bool)Apply(preview["ticket"])["applied"]);
+            var slots=sample.Skin.sharedMaterials;
+            Assert.AreSame(cloth,slots[0]);
+            Assert.AreNotSame(cloth,slots[1]);
+            Assert.AreEqual(new Color(0,1,0,.25f),slots[1].color);
+            Assert.AreEqual(Original,cloth.color);
+            Undo.PerformUndo();
+            AssertShared();
+        }
+
+        [Test]
+        public void AChangedSourceColorInvalidatesThePreview()
+        {
+            var preview=Run(sample.Root,"preview",Tint(1,"#00FF00"));
+            cloth.color=Color.blue;
+            Assert.Throws<InvalidOperationException>(()=>Apply(preview["ticket"]));
+            CollectionAssert.AreEqual(new[]{cloth,cloth},sample.Skin.sharedMaterials);
+            Assert.AreEqual(Color.blue,cloth.color);
+        }
+
+        [TestCase("material","Wrong")]
+        [TestCase("renderer","Missing/Coat")]
+        [TestCase("color","#FF000080")]
+        public void BadSecondEditLeavesBothSlotsUntouched(string field,string value)
+        {
+            var invalid=Tint(1,"#00FF00");
+            invalid[field]=value;
+            Assert.Throws<ArgumentException>(()=>Run(sample.Root,"edit",Tint(0,"#FF0000"),invalid));
+            AssertShared();
+        }
+
+        [Test]
+        public void PropertyBlocksAndDuplicateWritesAreRejected()
+        {
+            Assert.Throws<ArgumentException>(()=>Run(sample.Root,"preview",Tint(1,"#00FF00"),Tint(1,"#FF0000")));
+            var block=new MaterialPropertyBlock();
+            block.SetColor("_Color",Color.red);
+            sample.Skin.SetPropertyBlock(block,1);
+            Assert.Throws<ArgumentException>(()=>Run(sample.Root,"edit",Tint(1,"#00FF00")));
+            AssertShared();
+        }
+
+        [Test]
+        public void MixedEditKeepsGeometryVerificationAndSingleUndo()
+        {
+            var smile=new JObject { ["kind"]="blendShape",["name"]="Smile",["weight"]=50 };
+            var result=Run(sample.Root,"edit",Tint(1,"#00FF00"),smile);
+            Assert.AreEqual(1,(int)result["verification"]["movedVertices"]);
+            Assert.AreEqual(50,sample.Skin.GetBlendShapeWeight(0));
+            Assert.AreEqual(new Color(0,1,0,.25f),sample.Skin.sharedMaterials[1].color);
+            Undo.PerformUndo();
+            AssertShared();
+            Assert.AreEqual(0,sample.Skin.GetBlendShapeWeight(0));
+        }
+
+        [Test]
+        public void TwoSlotVariantReloadsWithIndependentColorsAndOriginalTexture()
+        {
+            sourceFolder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","TintFixture"));
+            Assert.IsNotEmpty(sourceFolder);
+            AssetDatabase.CreateAsset(sample.Mesh,sourceFolder+"/Weighted.asset");
+            var texture=new Texture2D(2,2);
+            AssetDatabase.CreateAsset(texture,sourceFolder+"/Cloth.asset");
+            Assert.IsTrue(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(texture,out string guid,out long fileId));
+            cloth.mainTexture=texture;
+            AssetDatabase.CreateAsset(cloth,sourceFolder+"/Cloth.mat");
+            var source=PrefabUtility.SaveAsPrefabAsset(sample.Root,sourceFolder+"/Original.prefab");
+            Run(source,"edit",Tint(0,"#FF0000"),Tint(1,"#00FF00"));
+            instance=Selection.activeGameObject;
+            var live=instance.GetComponent<SkinnedMeshRenderer>().sharedMaterials;
+            var saved=UnityModelAgent.Run(instance,"{'mode':'character','action':'save'}");
+            string path=(string)saved["prefab"];
+            variantFolder=Path.GetDirectoryName(path).Replace((char)92,'/');
+            StringAssert.StartsWith("Assets/SceneReplayCharacter",variantFolder);
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var slots=prefab.GetComponent<SkinnedMeshRenderer>().sharedMaterials;
+            CollectionAssert.AreEqual(live,instance.GetComponent<SkinnedMeshRenderer>().sharedMaterials);
+            Assert.AreEqual(new Color(1,0,0,.25f),slots[0].color);
+            Assert.AreEqual(new Color(0,1,0,.25f),slots[1].color);
+            foreach (var slot in slots)
+            {
+                Assert.IsTrue(EditorUtility.IsPersistent(slot));
+                Assert.IsTrue(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(slot.mainTexture,out string actualGuid,out long actualId));
+                Assert.AreEqual(guid,actualGuid);
+                Assert.AreEqual(fileId,actualId);
+                Assert.AreEqual("Cloth",slot.name);
+            }
+            CollectionAssert.AreEqual(new[]{cloth,cloth},source.GetComponent<SkinnedMeshRenderer>().sharedMaterials);
+            AssertShared();
+        }
+    }
+}

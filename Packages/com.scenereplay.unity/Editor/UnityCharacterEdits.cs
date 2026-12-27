@@ -33,6 +33,31 @@ namespace SceneReplay.Unity.Editor
             {
                 if (token is not JObject edit) throw new ArgumentException("shape.character.edit: expected an object.");
                 string kind = Text(edit,"kind");
+                if (kind == "tint")
+                {
+                    Fields(edit,"renderer","material","slot","color");
+                    string path=Text(edit,"renderer"),expected=Text(edit,"material");
+                    Text(edit,"color");
+                    var matches=root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                        .Where(s=>path=="." ? s.transform==root.transform :
+                            AnimationUtility.CalculateTransformPath(s.transform,root.transform)==path).ToArray();
+                    if (matches.Length!=1 || !matches[0].sharedMesh || edit["slot"]?.Type!=JTokenType.Integer)
+                        throw new ArgumentException("shape.character.tint: specify a unique renderer path and integer slot.");
+                    var target=matches[0];
+                    var materials=target.sharedMaterials;
+                    if ((double)edit["slot"]<0 || (double)edit["slot"]>=materials.Length ||
+                        materials.Length!=target.sharedMesh.subMeshCount)
+                        throw new ArgumentException("shape.character.tint: expected one material slot per submesh.");
+                    int slot=(int)edit["slot"];
+                    if (!materials[slot] || materials[slot].name!=expected)
+                        throw new ArgumentException("shape.character.tint: expected material does not match the slot.");
+                    UnityCharacterExpressions.RequireTint(target,expected);
+                    Claim("tint:"+UnitySessionId.Of(target)+":"+slot);
+                    var report=new JObject { ["kind"]="tint",["renderer"]=path,["material"]=expected,["slot"]=slot };
+                    var apply=UnitySurfaceStyle.PrepareStyle(target,edit,slot,report,true);
+                    operations.Add(()=> { apply(); return report; });
+                    continue;
+                }
                 if (kind == "expression")
                 {
                     Claim("expression");

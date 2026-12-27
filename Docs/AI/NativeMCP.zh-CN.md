@@ -235,6 +235,16 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 带有完整手指映射和唯一初始旋转的 Humanoid 可先查 `analysis.rig.hands`。例如 `{"kind":"hand","bone":"LeftHand","curl":0.2,"mirror":true}` 会在副本上使用 Unity 的肌肉控制求解，再单独写入两手指节。0 恢复 Avatar 的手指初始旋转，0.2 和 0.45 可作为放松和半握的试调起点，1 为最大预设弯曲。参数按初始姿势计算，重复设置不会累加。镜像要求双手均可用，可同批用 `aim` 调手臂，单独用 `pose` 调手腕。请勿在同一批中再指定相同指节的角度。此操作不检查抓取接触。
 
+服装调色先看 `analysis.skin.skins[]` 的 `path`、同序的 `materials` 和 `baseColors`。路径为空时传 `.`，槽号从 0 开始。按实际材质名逐字填写。以下数值仅示例。
+
+```json
+{"mode":"character","action":"preview","compact":true,"edits":[
+  {"kind":"tint","renderer":"Body","slot":1,"material":"Cloth","color":"#A398E4"}
+]}
+```
+
+预览查看 `changes[].previousColor`、`color` 和 `after`。修改私有副本的底色，保留透明度和贴图，原材质与其他槽保持不变。纯调色验证顶点不动。底色与贴图相乘，同槽的徽章、纽扣等也会受影响。若只想改变衣身，先确定它有独立槽。材质名不匹配、路径重名、槽与子网格数不符、属性块覆盖或 VRM 表情绑定时拒绝。应用后使用 `character/save` 持久化副本及变体，结果中有 `materialAsset`。未保存的临时材质不能保证跨会话保留。
+
 一次最多 32 项。比例目标另有 `shoulderWidth`、`torsoLength`，系数为 0.5–2。腿长调整会补偿髋关节位置以保持脚踝位置。`pose` 是局部欧拉角增量，各轴范围为 ±180°，镜像按人物根节点的左右平面计算。`blendShape` 接受 0–100 范围内且不超过通道最大帧的权重。
 
 工具只检查当前编辑姿势。运行时 Animator 可能覆盖姿势或关节位移。工具不会为无骨骼网格自动绑骨，不保证服装在所有动作中都无穿插，也不生成动画片段。使用 `review` 时受四视图 20 万三角形预算限制。跨会话验收使用原生 Prefab，现有静态 GLB 导出不用于保存蒙皮人物。

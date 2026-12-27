@@ -91,9 +91,16 @@ namespace SceneReplay.Unity.Editor
             names.FirstOrDefault(k=>material.HasProperty(k)) ??
                 throw new ArgumentException("shape.style.shader: shader lacks a supported albedo property.");
 
-        private static Action PrepareStyle(Target target,JObject request,int slot,JObject report)
+        internal static string Albedo(Material material)
         {
-            var renderer=target.Filter.GetComponent<MeshRenderer>();
+            if (!material || !material.shader) return null;
+            string property=material.HasColor("_BaseColor") ? "_BaseColor" :
+                material.HasColor("_Color") ? "_Color" : null;
+            return property==null ? null : "#"+ColorUtility.ToHtmlStringRGB(material.GetColor(property));
+        }
+
+        internal static Action PrepareStyle(Renderer renderer,JObject request,int slot,JObject report,bool keepName=false)
+        {
             if (renderer==null || renderer.HasPropertyBlock())
                 throw new ArgumentException("shape.style.renderer: select a renderer without overriding property blocks.");
             var materials=renderer.sharedMaterials;
@@ -106,6 +113,8 @@ namespace SceneReplay.Unity.Editor
             if (request["color"]!=null)
             {
                 tint=Property(source,"_BaseColor","_Color");
+                if (!source.HasColor(tint))
+                    throw new ArgumentException("shape.style.shader: expected a color property.");
                 if (request["color"].Type!=JTokenType.String || (string)request["color"] is not {Length:7} text ||
                     text[0]!='#' || !ColorUtility.TryParseHtmlString(text,out color))
                     throw new ArgumentException("shape.style.color: use #RRGGBB.");
@@ -142,7 +151,11 @@ namespace SceneReplay.Unity.Editor
             report["materialSlot"]=slot;
             return ()=>
             {
-                var copy=new Material(source) { name=source.name+" Styled",hideFlags=HideFlags.None };
+                // Another edit in this transaction may already have replaced a different slot.
+                var current=renderer.sharedMaterials;
+                if (current.Length!=materials.Length || current[slot]!=source)
+                    throw new InvalidOperationException("shape.style.changed: material assignment changed.");
+                var copy=new Material(source) { name=keepName ? source.name : source.name+" Styled",hideFlags=HideFlags.None };
                 Undo.RegisterCreatedObjectUndo(copy,"Create styled material");
                 copy.SetOverrideTag(StyleTag,"1");
                 if (tint!=null) copy.SetColor(tint,color);
@@ -152,10 +165,12 @@ namespace SceneReplay.Unity.Editor
                     copy.SetTextureScale(map,tiling);
                     copy.SetTextureOffset(map,offset);
                 }
-                materials[slot]=copy;
+                current[slot]=copy;
                 Undo.RegisterCompleteObjectUndo(renderer,"Assign styled material");
-                renderer.sharedMaterials=materials;
+                renderer.sharedMaterials=current;
                 PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+                if (renderer.sharedMaterials[slot]!=copy || tint!=null && copy.GetColor(tint)!=color)
+                    throw new InvalidOperationException("shape.style.changed: material verification failed.");
             };
         }
 
@@ -168,7 +183,7 @@ namespace SceneReplay.Unity.Editor
             int? slot=request["slot"]==null ? null : Index(request["slot"],target.Mesh.subMeshCount-1);
             var uv=request["uv"]==null ? null : PrepareUV(target,request["uv"] as JObject,slot,report);
             var style=request["color"]==null && request["texture"]==null ? null :
-                PrepareStyle(target,request,slot??0,report);
+                PrepareStyle(target.Filter.GetComponent<MeshRenderer>(),request,slot??0,report);
             if (uv==null && style==null) throw new ArgumentException("shape.style.empty: choose uv, color or texture.");
             return target.Stage(report,uv,style);
         }
