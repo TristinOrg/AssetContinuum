@@ -27,7 +27,7 @@ namespace SceneReplay.Unity.Editor
                     throw new ArgumentException("shape.character.asset: a valid skinned model is required.");
                 var response=new JObject { ["mode"]="character",["action"]="save",["analysis"]=info,
                     ["accepted"]=true,["applied"]=false };
-                if ((bool?)request["review"]==true) response["review"]=UnityVisualReview.Snapshot(selected);
+                UnityCharacterReview.Attach(selected,request["review"],response);
                 var skins=selected.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 var styled=skins.SelectMany(s=>s.sharedMaterials).Where(Styled).Distinct().ToArray();
                 ValidateTextures(styled);

@@ -17,7 +17,8 @@ namespace SceneReplay.Unity.Editor
         {
             if ((string)request["mode"]!="character" ||
                 request.Properties().Any(p=>p.Name is not ("mode" or "action") && !names.Contains(p.Name)) ||
-                request["review"]!=null && request["review"].Type!=JTokenType.Boolean)
+                request["review"] is JToken review && review.Type!=JTokenType.Boolean &&
+                (review.Type!=JTokenType.String || (string)review is not ("full" or "portrait")))
                 throw new ArgumentException("shape.character.request: unsupported character field.");
         }
 
@@ -159,7 +160,7 @@ namespace SceneReplay.Unity.Editor
                     Compact(analysis);
                     if (result["after"] is JObject updated) Compact(updated);
                 }
-                if ((bool?)request["review"]==true) result["review"]=UnityVisualReview.Snapshot(root);
+                UnityCharacterReview.Attach(root,request["review"],result);
                 if (edit && !trial)
                 {
                     Undo.SetCurrentGroupName("SceneReplay character edit");
