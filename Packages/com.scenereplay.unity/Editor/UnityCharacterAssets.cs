@@ -30,6 +30,15 @@ namespace SceneReplay.Unity.Editor
                 var response=new JObject { ["mode"]="character",["action"]=action,["analysis"]=info,
                     ["accepted"]=true,["applied"]=false };
                 if ((bool?)request["review"]==true) response["review"]=UnityVisualReview.Snapshot(root);
+                if (!save && request["options"]?["preset"]!=null)
+                {
+                    var options=(JObject)request["options"].DeepClone();
+                    var draft=UnityCharacterBuilder.ReadOptions(options,out float height,out float build,out _);
+                    options["height"]=height;
+                    options["build"]=build;
+                    options["controls"]=JObject.Parse(draft.Export());
+                    response["options"]=options;
+                }
                 if (design) return response;
                 var skins=root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 var objects=skins.Select(s=>(Object)s.sharedMesh)
@@ -49,6 +58,12 @@ namespace SceneReplay.Unity.Editor
                     string data=folder+"/Resources.asset";
                     AssetDatabase.CreateAsset(objects[0],data);
                     foreach (var resource in objects.Skip(1)) AssetDatabase.AddObjectToAsset(resource,data);
+                    if (response["options"]!=null)
+                    {
+                        var recipe=new TextAsset(response["options"].ToString()) { name="CharacterDesign" };
+                        AssetDatabase.AddObjectToAsset(recipe,data);
+                        response["designAsset"]=data;
+                    }
                     AssetDatabase.SaveAssetIfDirty(objects[0]);
                     AssetDatabase.ImportAsset(data,ImportAssetOptions.ForceSynchronousImport);
                 }

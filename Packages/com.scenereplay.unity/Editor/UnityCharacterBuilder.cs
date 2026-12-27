@@ -14,9 +14,8 @@ namespace SceneReplay.Unity.Editor
     {
         private static readonly Dictionary<GameObject,List<Object>> Owned = new();
 
-        public static GameObject Create(JObject options)
+        internal static CharacterDesign ReadOptions(JObject options, out float height, out float build, out string preset)
         {
-            options ??= new JObject();
             var allowed=new[] {"height","build","jacketColor","trouserColor","skinColor","hairColor","accentColor","preset","controls"};
             if (options.Properties().Any(p=>!allowed.Contains(p.Name)))
                 throw new ArgumentException("Unsupported character option.");
@@ -29,16 +28,29 @@ namespace SceneReplay.Unity.Editor
                     throw new ArgumentException($"Use {key} in [{min},{max}].");
                 return (float)token;
             }
-            float height=Read("height",1.76f,1.4f,2.2f);
-            float build=Read("build",1f,0.75f,1.4f);
+            height=Read("height",1.76f,1.4f,2.2f);
+            build=Read("build",1f,0.75f,1.4f);
             if (options["preset"] != null && options["preset"].Type != JTokenType.String)
                 throw new ArgumentException("Expected a character preset name.");
-            string preset = (string)options["preset"];
+            preset = (string)options["preset"];
             if (preset == null && options["controls"] != null)
                 throw new ArgumentException("Specify a preset before supplying controls.");
             var design = preset == null ? null : CharacterDesign.Preset(preset);
             if (design != null && options["controls"] != null)
                 design = design.With(options["controls"].ToString(Newtonsoft.Json.Formatting.None));
+            foreach (var prop in options.Properties().Where(p=>p.Name.EndsWith("Color",StringComparison.Ordinal)))
+            {
+                var hex=prop.Value.Type==JTokenType.String ? (string)prop.Value : null;
+                if (hex==null || hex.Length!=7 || hex[0]!='#' || !ColorUtility.TryParseHtmlString(hex,out _))
+                    throw new ArgumentException("Use #RRGGBB for "+prop.Name);
+            }
+            return design;
+        }
+
+        public static GameObject Create(JObject options)
+        {
+            options ??= new JObject();
+            var design=ReadOptions(options,out var height,out var build,out var preset);
             var root=new GameObject(preset ?? "Kestrel Courier");
             var owned=new List<Object>();
             Owned.Add(root,owned);
@@ -108,11 +120,8 @@ namespace SceneReplay.Unity.Editor
                 Color Swatch(string hex,string key=null)
                 {
                     if (key!=null && options[key]!=null)
-                    {
-                        if (options[key].Type!=JTokenType.String) throw new ArgumentException("Use #RRGGBB for "+key);
                         hex=(string)options[key];
-                    }
-                    if (hex.Length!=7 || hex[0]!='#' || !ColorUtility.TryParseHtmlString(hex,out var color))
+                    if (!ColorUtility.TryParseHtmlString(hex,out var color))
                         throw new ArgumentException("Use a six-digit #RRGGBB color.");
                     return color.linear;
                 }

@@ -39,6 +39,41 @@ namespace SceneReplay.Unity.Tests
             return path;
         }
 
+        [TestCase("uniform")]
+        [TestCase("track")]
+        public void PresetPersistsFaceAndReplayableOptions(string preset)
+        {
+            var result=UnityModelAgent.Run(null,"{'mode':'character','action':'create','options':{'preset':'"+
+                preset+"','height':1.77,'skinColor':'#FFD5AF','controls':{'face':{'eyeDepth':0.5}}}}");
+            instance=Selection.activeGameObject;
+            string path=(string)result["prefab"];
+            folders.Add(Path.GetDirectoryName(path).Replace((char)92,'/'));
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            Assert.True(prefab.GetComponent<Animator>().avatar.isHuman);
+            var face=prefab.transform.Find("Face").GetComponent<SkinnedMeshRenderer>();
+            Assert.AreEqual("SceneReplay/Character study",face.sharedMaterial.shader.name);
+            Assert.AreEqual(3,face.sharedMesh.blendShapeCount);
+            Assert.AreEqual(face.sharedMesh.vertexCount,face.sharedMesh.colors32.Length);
+            var recipe=AssetDatabase.LoadAllAssetsAtPath((string)result["designAsset"])
+                .OfType<TextAsset>().Single(a=>a.name=="CharacterDesign");
+            var options=JObject.Parse(recipe.text);
+            Assert.AreEqual(preset,(string)options["preset"]);
+            Assert.AreEqual("#FFD5AF",(string)options["skinColor"]);
+            Assert.AreEqual(1.77f,(float)options["height"]);
+            Assert.AreEqual(1f,(float)options["build"]);
+            Assert.AreEqual(.5f,(float)options["controls"]["face"]["eyeDepth"]);
+            Assert.NotNull(options["controls"]["body"]["waistWidth"]);
+            var copy=UnityCharacterBuilder.Create(options);
+            try
+            {
+                var twin=copy.transform.Find("Face").GetComponent<SkinnedMeshRenderer>();
+                CollectionAssert.AreEqual(face.sharedMesh.colors32,twin.sharedMesh.colors32);
+                Assert.Less(Vector3.Distance(face.sharedMesh.bounds.size,twin.sharedMesh.bounds.size),.0001f);
+            }
+            finally { UnityCharacterBuilder.Dispose(copy); }
+        }
+
         [Test]
         public void BindPoseDetailsAreOptInWithoutBypassingSkinAudit()
         {
