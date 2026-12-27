@@ -304,6 +304,22 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 需要检查手腕、发型、裙摆和衣装背面时，用 `"review":"turnaround"`。响应里的 2048 × 512 PNG 按角色正面、相机旋转 90°、背面、相机旋转 270° 排列，角色保持原位。四格共用同一取景尺度，若有空白视图则提示具体视图并拒绝该次操作。可改用单一全身图检查平面模型。
 
+使用 [Python SDK](../../tools/scenereplay_sdk.py) 时，先分离图片，再把摘要放进模型的文字上下文。 `split_reviews` 只处理顶层和动作样本中的截图，返回含票据的摘要及以字段路径为键的 PNG 字节。它不会改写原响应、写文件或重试调用，也不会改变 Coplay 传输。原始响应仍含完整 Base64，请不要把原文再发给模型。
+
+```python
+proposal = await sdk.agent(
+    "character", action="preview", compact=True, review="turnaround",
+    edits=[{"kind": "armLength", "factor": 1.06}], retargetArms=True,
+    motionCheck={"clip": "Stance", "seconds": 0.015, "requireRetained": True, "review": True},
+)
+summary, images = sdk.split_reviews(proposal)
+# 将 images["review"] 和 images["motionCheck.review"] 作为图片分别查看。
+# 样本数组的键示例为 images["motionCheck[1].review"]。
+# 确认符合任务且有有效票据后，用 await sdk.apply(summary, mode="character") 提交。
+```
+
+如果首次打开新工程时 UniVRM 提示 `Parameter name: Shader`，先确认项目的渲染管线和 MToon 资源可用。此次隔离测试在依赖包导入完成后重新导入该 VRM 即恢复。没有自动更改来源文件或切换项目渲染设置。
+
 真实材质视图通过独立预览相机拍摄当前蒙皮姿势，使用各槽原材质和固定灯光，不复制角色脚本。限制为 100 万顶点、256 个渲染器，需启用图形设备。头像还需要可识别的头骨。已在内置管线验证，场景灯光、后处理和自定义渲染管线效果可能不同。无图形设备时继续用 `"review":true`，几何四视图只适合核对形状和可见性，不代表贴图或逐槽颜色。
 
 人物预览的 `edits` 还支持 `{"kind":"headRatio","heads":3.5}` 和 `{"kind":"wardrobe","name":"Width","weight":30}`。前者要求直立蒙皮角色有独立头骨，目标为 3–10 头身，须放在最后一步。头高包含发顶。若唯一的表情网格同时有双眼和头部实际蒙皮权重，则按该网格上头骨或下颌主导的下缘定位下巴（`changes[].chinSource=face`），避免长发发梢拉低下缘。无此证据时以整个头骨子树的包络估计（`envelope`），这时长发、帽饰等可能影响比例。多个候选会拒绝自动调整。后者同步 2–64 个已有同名 BlendShape，权重必须在各自的有效范围内，不会自动创建衣物形变通道。

@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 - Inspect imported character controls with compact replies. Use the optional UniVRM 1.0 integration to preview and save startup expressions, preserve previous inputs and protect driven morphs.
+- Aim limbs, adjust hand curl, tint a private material slot and review character materials from multiple angles.
+- Check joint edits against animation samples, compare the same frame before and after editing, and optionally retarget arm length with an independent Humanoid Avatar.
 - Align static scene objects to the first object and check final clearance against selected neighbors before applying a layout.
 
 - Removed UnityCharacterBuilder and its character, clothing and hair presets. Character editing and variant saving now require an existing model. Kept the shader referenced by saved Prefabs.

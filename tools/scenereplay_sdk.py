@@ -3,6 +3,8 @@
 Accepts MCP CallToolResult, Coplay's JSON envelope or an unwrapped object.
 All actions run once. Explicitly discard stale tickets after a Unity edit.
 """
+import base64
+import binascii
 import json
 
 
@@ -34,6 +36,46 @@ class SceneReplay:
         if len(payload.encode("utf-16-le")) > 1000000:
             raise ValueError("MCP request exceeds 500000 UTF-16 code units")
         return await self._invoke("agent", json=payload)
+
+    @staticmethod
+    def split_reviews(response):
+        """Return a ticket-compatible summary and PNG bytes keyed by review path.
+
+        Keep the original MCP response intact. Only extract the top-level review
+        and character motion reviews, never interpret arbitrary user data as an image.
+        """
+        if not isinstance(response, dict):
+            raise SceneReplayError("Expected a SceneReplay response object")
+        images = {}
+
+        def extract(row, key):
+            if not isinstance(row, dict):
+                raise SceneReplayError("Expected a motion sample object")
+            result = row.copy()
+            review = row.get("review")
+            if isinstance(review, dict) and "imageBase64" in review:
+                meta = review.copy()
+                encoded = meta.pop("imageBase64")
+                if not isinstance(encoded, str) or meta.get("mimeType") != "image/png":
+                    raise SceneReplayError(f"Expected a PNG review at {key}")
+                try:
+                    data = base64.b64decode(encoded, validate=True)
+                except (ValueError, binascii.Error) as exc:
+                    raise SceneReplayError(f"Invalid base64 at {key}") from exc
+                if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    raise SceneReplayError(f"Missing PNG signature at {key}")
+                images[key] = data
+                result["review"] = meta
+            return result
+
+        summary = extract(response, "review")
+        checks = response.get("motionCheck")
+        if isinstance(checks, list):
+            summary["motionCheck"] = [extract(row, f"motionCheck[{i}].review")
+                                      for i, row in enumerate(checks)]
+        elif checks is not None:
+            summary["motionCheck"] = extract(checks, "motionCheck.review")
+        return summary, images
 
     async def inventory(self, *, limit=100, **filters):
         """Iterate rows on one revision. A hierarchy change requires a fresh iteration."""

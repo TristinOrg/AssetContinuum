@@ -19,6 +19,37 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.sdk.compare(ref))["score"], 1)
         self.assertEqual(json.loads(self.call.call_args.args[1]["json"])["reference"], {"views": {}})
 
+    async def test_split_reviews_keeps_ticket_and_motion_results_without_repeating_image_text(self):
+        frame = {"mimeType": "image/png", "imageBase64": "iVBORw0KGgo=", "views": ["full"]}
+        raw = {"ticket": "abc", "review": frame, "motionCheck": [
+            {"passed": True}, {"passed": False, "review": frame}], "other": {"imageBase64": "keep"}}
+        summary, images = SceneReplay.split_reviews(raw)
+        self.assertEqual(list(images), ["review", "motionCheck[1].review"])
+        self.assertEqual(images["review"], b"\x89PNG\r\n\x1a\n")
+        self.assertFalse(summary["motionCheck"][1]["passed"])
+        self.assertEqual(summary["review"]["views"], ["full"])
+        self.assertEqual(summary["other"]["imageBase64"], "keep")
+        self.assertNotIn("imageBase64", summary["motionCheck"][1]["review"])
+        self.assertIn("imageBase64", raw["review"])
+        self.call.return_value = {"applied": True}
+        await self.sdk.apply(summary, mode="character")
+        self.assertEqual(json.loads(self.call.call_args.args[1]["json"])["ticket"], "abc")
+        raw = {"ready": False, "motionCheck": {"review": frame}}
+        blocked, images = SceneReplay.split_reviews(raw)
+        self.assertEqual(list(images), ["motionCheck.review"])
+        with self.assertRaises(ValueError):
+            await self.sdk.apply(blocked, mode="character")
+        self.call.assert_awaited_once()
+
+    def test_split_reviews_handles_absent_and_malformed_inputs(self):
+        self.assertEqual(SceneReplay.split_reviews({"accepted": True}), ({"accepted": True}, {}))
+        for invalid in ["%", "YQ==", None, "🙂"]:
+            with self.assertRaises(SceneReplayError):
+                SceneReplay.split_reviews({"review": {"mimeType": "image/png", "imageBase64": invalid}})
+        for malformed in [None, {"motionCheck": [0]}, {"review": {"imageBase64": "iVBORw0KGgo="}}]:
+            with self.assertRaises(SceneReplayError):
+                SceneReplay.split_reviews(malformed)
+
     async def test_inventory_pins_revision(self):
         self.call.side_effect = [
             dict(revision="v", rows=[{"id": "a"}], next=1, matched=2),

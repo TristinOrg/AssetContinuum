@@ -10,7 +10,11 @@ All notable repository-level changes are documented here. Package-specific detai
 
 ### Added
 
+- Use the Python SDK to separate PNG reviews from character edit tickets without saving images to disk.
+
 - Inspect imported character controls with compact replies. Use the optional UniVRM 1.0 integration to preview and save startup expressions, preserve previous inputs and protect driven morphs.
+- Aim limbs, adjust hand curl, tint a private material slot and review character materials from multiple angles.
+- Check joint edits against animation samples, compare the same frame before and after editing, and optionally retarget arm length with an independent Humanoid Avatar.
 - Align static scene objects to the first object and check final clearance against selected neighbors before applying a layout.
 
 - Bernstein lattice deformation, local Bézier patch discovery and editable straight runs with rigid end fittings.

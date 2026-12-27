@@ -12,7 +12,7 @@
 
 处理自由曲面时，可用 `{"mode":"patch","action":"discover"}` 寻找可重建的二次或三次曲面片，或用 `lattice` 做体积形变。工业直段可用 `span` 调长并保留端部。多部件纠错可使用 `visualLoop`，让系统逐轮复测，在未参与搜索的视角通过验收后返回一张编辑票据。
 
-选中已有蒙皮模型，用 `scenereplay_agent` 的 `{"mode":"character","action":"analyze"}` 检查骨骼、权重和已有 BlendShape 通道，再预览头身比、四肢方向、手指弯曲、单槽调色或形变权重。用 `"review":"full"` 或 `"review":"portrait"` 获取显示当前材质的全身图或头像，需图形设备。应用后可将实例另存为新 Prefab 或变体。[角色编辑示例与限制](Docs/AI/NativeMCP.zh-CN.md#编辑已有蒙皮角色)
+选中已有蒙皮模型，用 `scenereplay_agent` 的 `{"mode":"character","action":"analyze"}` 检查骨骼、权重和已有 BlendShape 通道，再预览头身比、四肢方向、手指弯曲、单槽调色或形变权重。用 `"review":"full"`、`"review":"portrait"` 或 `"review":"turnaround"` 获取全身图、头像或四视图，需图形设备。用 `motionCheck` 检查骨骼修改是否被动作覆盖。一次最多核对八个采样点，可为其中一个返回同帧材质对照图。[Python SDK](tools/scenereplay_sdk.py) 的 `split_reviews` 可把图片和含票据的文字摘要分开。应用后可将实例另存为新 Prefab 或变体。[角色编辑示例与限制](Docs/AI/NativeMCP.zh-CN.md#编辑已有蒙皮角色)
 
 人物模式已移除 `design` 和 `create`，形变编辑仅支持模型已有的通道。VRM 1.0 由可选的 [UniVRM 0.131.5](https://github.com/vrm-c/UniVRM/releases/tag/v0.131.5) 导入。安装 com.vrmc.vrm 后，可按 `analysis.expressions` 提供的键设置角色启动表情。普通 FBX 和 Prefab 无需安装 UniVRM。
 
