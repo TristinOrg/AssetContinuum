@@ -279,12 +279,21 @@ public static class SceneReplayAgentSmoke
         // Two triangles and an existing morph exercise the same selection-bound path as a model asset.
         using (var sample=new SceneReplay.Unity.Tests.SkinnedSample())
         {
+            sample.Mesh.subMeshCount=2;
+            sample.Mesh.SetTriangles(new[]{0,1,2},0);
+            sample.Mesh.SetTriangles(new[]{3,4,5},1);
+            var texture=new Texture2D(2,2);
+            AssetDatabase.CreateAsset(texture,"Assets/SharedFabric.asset");
+            var fabric=new Material(Shader.Find("Standard")) { name="Fabric",color=new Color(1,1,1,.75f),mainTexture=texture };
+            AssetDatabase.CreateAsset(fabric,"Assets/Fabric.mat");
+            sample.Skin.sharedMaterials=new[]{fabric,fabric};
             AssetDatabase.CreateAsset(sample.Mesh,"Assets/WeightedSample.asset");
             Selection.activeGameObject=sample.Root;
             var originalCharacter=Character("{'mode':'character','action':'save'}");
             Selection.activeObject=AssetDatabase.LoadAssetAtPath<GameObject>((string)originalCharacter["prefab"]);
             var preview=Character("{'mode':'character','action':'preview','edits':["+
                 "{'kind':'pose','bone':'Head','euler':[0,24,0]},"+
+                "{'kind':'tint','renderer':'.','slot':1,'material':'Fabric','color':'#883345'},"+
                 "{'kind':'blendShape','name':'Smile','weight':80},{'kind':'headRatio','heads':5}]}");
             var applied=Character("{'mode':'character','action':'apply','ticket':'"+preview["ticket"]+"'}");
             if (!(bool)applied["applied"] || (int)applied["verification"]["movedVertices"]!=3)
@@ -374,6 +383,26 @@ public static class SceneReplayAgentSmoke
                 Quaternion.Angle(head.localRotation,Quaternion.Euler(0,edited?24:0,0))>0.05f ||
                 Vector3.Distance(head.localScale,Vector3.one*(edited?1.5f:1))>1e-4f)
                 throw new Exception($"Character state changed on reload: {key}");
+            var slots=skin.sharedMaterials;
+            var shared=AssetDatabase.LoadAssetAtPath<Material>("Assets/Fabric.mat");
+            if (slots.Length!=2 || slots[0]!=shared || !shared || (slots[1]!=shared)!=edited ||
+                !slots[1] || slots[1].name!="Fabric" || !EditorUtility.IsPersistent(slots[1]) ||
+                ColorUtility.ToHtmlStringRGB(slots[1].color)!=(edited?"883345":"FFFFFF") ||
+                !Mathf.Approximately(slots[1].color.a,.75f) || shared.mainTexture!=slots[1].mainTexture ||
+                AssetDatabase.GetAssetPath(slots[1].mainTexture)!="Assets/SharedFabric.asset")
+                throw new Exception($"Character shared material or tint lost on reload: {key}");
+            if (edited)
+            {
+                var plan=Character("{'mode':'character','action':'preview','edits':["+
+                    "{'kind':'tint','renderer':'.','slot':1,'material':'Fabric','color':'#245588'}]}");
+                Character("{'mode':'character','action':'apply','ticket':'"+plan["ticket"]+"'}");
+                if (ColorUtility.ToHtmlStringRGB(skin.sharedMaterials[1].color)!="245588" ||
+                    skin.sharedMaterials[0]!=shared || skin.GetBlendShapeWeight(channel)!=80)
+                    throw new Exception("Follow-up tint affected a protected channel.");
+                Undo.PerformUndo();
+                if (!skin.sharedMaterials.SequenceEqual(slots) || skin.GetBlendShapeWeight(channel)!=80)
+                    throw new Exception("Follow-up tint Undo lost the saved variant.");
+            }
             UnityEngine.Object.DestroyImmediate(actor);
         }
         Debug.Log("CHARACTER_PASS Restore");
