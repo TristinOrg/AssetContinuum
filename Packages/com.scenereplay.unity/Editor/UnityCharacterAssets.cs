@@ -19,6 +19,10 @@ namespace SceneReplay.Unity.Editor
             UnityCharacterAgent.Fields(request,"review");
             UnityModelEdit.RequireScene(selected);
             string folder=null;
+            bool complete=false;
+            UnityCharacterPoseState pose=null;
+            Animator owner=null;
+            Avatar originalAvatar=null,savedAvatar=null;
             var originals=new Dictionary<SkinnedMeshRenderer,Material[]>();
             try
             {
@@ -31,9 +35,15 @@ namespace SceneReplay.Unity.Editor
                 var skins=selected.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 var styled=skins.SelectMany(s=>s.sharedMaterials).Where(Styled).Distinct().ToArray();
                 ValidateTextures(styled);
+                var animators=selected.GetComponentsInChildren<Animator>(true);
+                if (animators.Any(a=>a.runtimeAnimatorController && !EditorUtility.IsPersistent(a.runtimeAnimatorController)))
+                    throw new ArgumentException("shape.character.asset: persist the animation controller before saving.");
+                if (animators.Count(UnityCharacterArms.Private)>1)
+                    throw new ArgumentException("shape.character.asset: save one retargeted character at a time.");
+                owner=animators.SingleOrDefault(UnityCharacterArms.Private);
                 if (skins.Select(s=>(Object)s.sharedMesh)
                     .Concat(skins.SelectMany(s=>s.sharedMaterials).Where(m=>!Styled(m)))
-                    .Concat(selected.GetComponentsInChildren<Animator>(true).Select(a=>(Object)a.avatar))
+                    .Concat(animators.Where(a=>a!=owner).Select(a=>(Object)a.avatar))
                     .Any(o=>o!=null && !EditorUtility.IsPersistent(o)))
                     throw new ArgumentException("shape.character.asset: persist transient skin, material and avatar resources before saving.");
                 if (PrefabUtility.IsPartOfPrefabInstance(selected) && !PrefabUtility.IsOutermostPrefabInstanceRoot(selected))
@@ -61,10 +71,31 @@ namespace SceneReplay.Unity.Editor
                     }
                     response["materialAsset"]=materialPath;
                 }
+                if (owner)
+                {
+                    pose=new UnityCharacterPoseState(selected,true,true);
+                    originalAvatar=owner.avatar;
+                    savedAvatar=Object.Instantiate(originalAvatar);
+                    savedAvatar.name=originalAvatar.name;
+                    string avatarPath=folder+"/Avatar.asset";
+                    AssetDatabase.CreateAsset(savedAvatar,avatarPath);
+                    if (!EditorUtility.IsPersistent(savedAvatar) || !savedAvatar.isValid || !savedAvatar.isHuman)
+                        throw new InvalidOperationException("shape.character.asset: could not persist the character Avatar.");
+                    owner.avatar=savedAvatar;
+                    pose.RestorePose();
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(owner);
+                    response["avatarAsset"]=avatarPath;
+                }
                 string path=folder+"/Character.prefab";
                 var prefab=PrefabUtility.SaveAsPrefabAsset(selected,path,out bool saved);
                 if (!saved || prefab==null)
                     throw new InvalidOperationException("shape.character.asset: prefab creation failed.");
+                var exported=prefab.GetComponentsInChildren<Animator>(true);
+                if (exported.Length!=animators.Length || !animators.Zip(exported,(a,b)=>
+                        a.avatar==b.avatar && a.runtimeAnimatorController==b.runtimeAnimatorController &&
+                        AnimationUtility.CalculateTransformPath(a.transform,selected.transform)==
+                        AnimationUtility.CalculateTransformPath(b.transform,prefab.transform)).All(same=>same))
+                    throw new InvalidOperationException("shape.character.asset: saved Avatar or controller binding changed.");
                 var check=prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 if (check.Length!=skins.Length || check.Any(r=>r.sharedMesh==null || !EditorUtility.IsPersistent(r.sharedMesh)) ||
                     !(bool)UnityCharacterSkin.Analyze(prefab,false)["valid"])
@@ -75,21 +106,31 @@ namespace SceneReplay.Unity.Editor
                             throw new InvalidOperationException("shape.character.asset: material slots changed during save.");
                 response["prefab"]=path;
                 response["applied"]=true;
+                complete=true;
                 return response;
-            }
-            catch
-            {
-                if (!string.IsNullOrEmpty(folder)) AssetDatabase.DeleteAsset(folder);
-                throw;
             }
             finally
             {
-                foreach (var item in originals)
-                    if (item.Key)
+                try
+                {
+                    if (owner && originalAvatar && owner.avatar!=originalAvatar)
                     {
-                        item.Key.sharedMaterials=item.Value;
-                        PrefabUtility.RecordPrefabInstancePropertyModifications(item.Key);
+                        owner.avatar=originalAvatar;
+                        pose.RestorePose();
+                        PrefabUtility.RecordPrefabInstancePropertyModifications(owner);
                     }
+                }
+                finally
+                {
+                    if (savedAvatar && !EditorUtility.IsPersistent(savedAvatar)) Object.DestroyImmediate(savedAvatar);
+                    foreach (var item in originals)
+                        if (item.Key)
+                        {
+                            item.Key.sharedMaterials=item.Value;
+                            PrefabUtility.RecordPrefabInstancePropertyModifications(item.Key);
+                        }
+                    if (!complete && !string.IsNullOrEmpty(folder)) AssetDatabase.DeleteAsset(folder);
+                }
             }
         }
     }

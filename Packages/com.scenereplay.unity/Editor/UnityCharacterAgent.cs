@@ -90,7 +90,7 @@ namespace SceneReplay.Unity.Editor
             }
             else if (action=="edit" || action=="preview")
             {
-                Fields(request,"edits","review","maxDisplacement","compact","motionCheck");
+                Fields(request,"edits","review","maxDisplacement","compact","motionCheck","retargetArms");
                 ticket=null;
                 pending=null;
             }
@@ -139,15 +139,19 @@ namespace SceneReplay.Unity.Editor
                         throw new ArgumentException("shape.character.skin: inspect invalid bone bindings or weights first.");
                     if (request["edits"] is not JArray edits || edits.Count<1 || edits.Count>32)
                         throw new ArgumentException("shape.character.limit: supply 1 to 32 character edits.");
+                    UnityCharacterArms.CheckRequest(request["retargetArms"],edits);
+                    bool retarget=(bool?)request["retargetArms"]==true;
                     bool skeletal=edits.Any(e=>e is not JObject || (string)e["kind"] is not ("blendShape" or "wardrobe" or "expression" or "tint"));
                     if (skeletal && !(bool)analysis["rig"]["valid"])
                         throw new ArgumentException("shape.character.rig: resolve conflicting or missing bone mappings first.");
                     var geometry=new UnityCharacterGeometry(root);
-                    var check=request["motionCheck"] is JToken options ? UnityCharacterMotion.Prepare(root,options,edits) : null;
+                    var check=request["motionCheck"] is JToken options ? UnityCharacterMotion.Prepare(root,options,edits,retarget) : null;
                     result["changes"]=UnityCharacterEdits.Apply(root,edits,()=>
                     {
-                        if (!asset) pose=new UnityCharacterPoseState(root,trial);
+                        if (!asset) pose=new UnityCharacterPoseState(root,trial,retarget);
                     });
+                    if (retarget)
+                        result["retargetArms"]=UnityCharacterArms.Apply(root,(float)edits[0]["factor"]);
                     result["verification"]=geometry.Verify(maximum,edits.All(e=>(string)e["kind"]=="tint"));
                     if (analysis["animators"]!=null)
                         result["verification"]["animation"]="editorPoseOnly";
@@ -155,10 +159,11 @@ namespace SceneReplay.Unity.Editor
                     {
                         var outcome=check();
                         result["motionCheck"]=outcome;
-                        if ((bool?)request["motionCheck"]["requireRetained"]==true && !(bool)outcome["retained"])
+                        if (((bool?)request["motionCheck"]["requireRetained"]==true && !(bool)outcome["retained"]) ||
+                            (bool?)outcome["withinLimit"]==false)
                         {
                             if (!trial)
-                                throw new InvalidOperationException("shape.character.motion: the clip changes or overwrites the edit.");
+                                throw new InvalidOperationException("shape.character.motion: failed retention or displacement check.");
                             result["ready"]=false;
                         }
                     }

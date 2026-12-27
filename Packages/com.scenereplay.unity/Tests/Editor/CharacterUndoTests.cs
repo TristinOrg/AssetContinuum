@@ -33,16 +33,21 @@ namespace SceneReplay.Unity.Tests
                 weights[0].boneIndex0=2;
                 sample.Mesh.boneWeights=weights;
                 AssetDatabase.CreateAsset(sample.Mesh,folder+"/Skin.asset");
+                sample.Root.AddComponent<Animator>();
                 var asset=PrefabUtility.SaveAsPrefabAsset(sample.Root,folder+"/Actor.prefab");
                 instance=(GameObject)PrefabUtility.InstantiatePrefab(asset);
                 Selection.activeGameObject=instance;
                 var head=instance.transform.Find("Hips/Head");
                 var sibling=instance.transform.Find("Hips/Sibling");
+                var animator=instance.GetComponent<Animator>();
+                var controller=UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(folder+"/Live.controller");
+                animator.runtimeAnimatorController=controller;
                 // A previous script posed both bones without recording prefab overrides.
                 var before=head.localRotation=Quaternion.Euler(8,7,-13);
                 var other=sibling.localRotation=Quaternion.Euler(3,7,-1);
                 void Check(Quaternion expected)
                 {
+                    Assert.AreSame(controller,animator.runtimeAnimatorController);
                     Assert.Less(Quaternion.Angle(expected,head.localRotation),.08f,"head");
                     Assert.Less(Quaternion.Angle(other,sibling.localRotation),.08f,"sibling");
                     Assert.AreEqual(Quaternion.identity,asset.transform.Find("Hips/Head").localRotation);

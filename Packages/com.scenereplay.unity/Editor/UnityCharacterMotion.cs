@@ -39,7 +39,7 @@ namespace SceneReplay.Unity.Editor
 
         private static (Animator animator,AnimationClip clip) Resolve(GameObject root,JToken options)
         {
-            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "seconds" or "requireRetained")) ||
+            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "seconds" or "requireRetained" or "maxOtherDisplacement")) ||
                 obj["clip"]?.Type!=JTokenType.String || string.IsNullOrWhiteSpace((string)obj["clip"]) ||
                 obj["seconds"]?.Type is not (JTokenType.Float or JTokenType.Integer) ||
                 obj["requireRetained"]!=null && obj["requireRetained"].Type!=JTokenType.Boolean)
@@ -73,10 +73,11 @@ namespace SceneReplay.Unity.Editor
 
         private readonly struct Pose
         {
-            internal readonly Vector3 position,scale;
+            internal readonly Vector3 position,scale,inRoot;
             internal readonly Quaternion rotation;
-            internal Pose(Transform node)
+            internal Pose(Transform node,Transform root=null)
             {
+                inRoot=root ? root.InverseTransformPoint(node.position) : default;
                 position=node.localPosition;
                 scale=node.localScale;
                 rotation=node.localRotation;
@@ -108,7 +109,7 @@ namespace SceneReplay.Unity.Editor
                 graph.Evaluate(0);
                 if (!player.IsValid() || !(Math.Abs(player.GetTime()-seconds)<.0001))
                     throw new InvalidOperationException("shape.character.motion: cannot evaluate the selected time.");
-                return joints.Select(t=>new Pose(copies[t])).ToArray();
+                return joints.Select(t=>new Pose(copies[t],target.transform)).ToArray();
             }
             finally
             {
@@ -119,9 +120,12 @@ namespace SceneReplay.Unity.Editor
 
         // Compare two versions of the same pose at the same clip time. Motion of
         // an otherwise untouched bone is not evidence that an edit was preserved.
-        internal static Func<JObject> Prepare(GameObject root,JToken options,JArray edits)
+        internal static Func<JObject> Prepare(GameObject root,JToken options,JArray edits,bool retarget=false)
         {
             var (animator,clip)=Resolve(root,options);
+            if (options["maxOtherDisplacement"] is JToken limit && (!retarget ||
+                limit.Type is not (JTokenType.Float or JTokenType.Integer) || !float.IsFinite((float)limit) || (float)limit<0))
+                throw Invalid("maxOtherDisplacement requires retargetArms and a non-negative finite distance.");
             if (!animator.isActiveAndEnabled || edits.OfType<JObject>().Any(e=>
                     (string)e["kind"] is "tint" or "expression" or "blendShape" or "wardrobe"))
                 throw Invalid("use an active Animator and skeletal edits only.");
@@ -161,8 +165,26 @@ namespace SceneReplay.Unity.Editor
                         Quaternion.Angle(a,b),.08f);
                 }
                 if (rows.Count==0) throw Invalid("no measurable joint edits to compare.");
-                return new JObject { ["clip"]=clip.name,["seconds"]=seconds,["joints"]=rows,
+                var result=new JObject { ["clip"]=clip.name,["seconds"]=seconds,["joints"]=rows,
                     ["scope"]="singleClip",["retained"]=rows.All(row=>(string)row["status"]=="retained") };
+                if (retarget)
+                {
+                    var left=animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                    var right=animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+                    float max=0;
+                    for (int i=0;i<joints.Length;i++)
+                    {
+                        var joint=joints[i];
+                        if (!roles.ContainsKey(joint) || joint.IsChildOf(left) || joint.IsChildOf(right)) continue;
+                        float moved=Vector3.Distance(baseline[i].inRoot,sampled[i].inRoot);
+                        if (!float.IsFinite(moved)) throw Invalid("invalid sampled position.");
+                        max=Mathf.Max(max,moved);
+                    }
+                    result["maxOtherDisplacement"]=max;
+                    if (options["maxOtherDisplacement"]!=null)
+                        result["withinLimit"]=max<=(float)options["maxOtherDisplacement"];
+                }
+                return result;
             };
         }
     }

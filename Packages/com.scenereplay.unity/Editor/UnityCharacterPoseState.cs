@@ -11,10 +11,11 @@ namespace SceneReplay.Unity.Editor
     internal sealed class UnityCharacterPoseState
     {
         private readonly List<(GameObject owner,PropertyModification[] overrides)> instances=new();
+        private readonly List<(Animator animator,Avatar avatar,RuntimeAnimatorController controller)> animators=new();
         private readonly List<(Transform bone,Vector3 position,Quaternion rotation,Vector3 scale)> bones=new();
         private readonly List<(SkinnedMeshRenderer skin,Mesh mesh,Material[] slots,float[] weights)> skins=new();
 
-        internal UnityCharacterPoseState(GameObject root,bool preview)
+        internal UnityCharacterPoseState(GameObject root,bool preview,bool rebinding=false)
         {
             var outer=PrefabUtility.GetOutermostPrefabInstanceRoot(root);
             if (outer && outer!=root)
@@ -23,7 +24,8 @@ namespace SceneReplay.Unity.Editor
             foreach (var t in transforms)
                 if (PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject))
                     instances.Add((t.gameObject,Overrides(t.gameObject)));
-            if (instances.Count==0) return;
+            if (instances.Count==0 && !rebinding) return;
+            foreach (var a in root.GetComponentsInChildren<Animator>(true)) animators.Add((a,a.avatar,a.runtimeAnimatorController));
             foreach (var t in transforms)
                 bones.Add((t,t.localPosition,t.localRotation,t.localScale));
             foreach (var s in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -33,7 +35,8 @@ namespace SceneReplay.Unity.Editor
                 skins.Add((s,s.sharedMesh,s.sharedMaterials,weights));
             }
             if (!preview)
-                Undo.RegisterCompleteObjectUndo(bones.Select(p=>(Object)p.bone).Concat(skins.Select(p=>p.skin)).ToArray(),
+                Undo.RegisterCompleteObjectUndo(bones.Select(p=>(Object)p.bone).Concat(skins.Select(p=>p.skin))
+                    .Concat(animators.Select(p=>p.animator)).ToArray(),
                     "Preserve character pose");
         }
 
@@ -52,6 +55,17 @@ namespace SceneReplay.Unity.Editor
                 if (current.Length!=overrides.Length || !current.Zip(overrides,Same).All(equal=>equal))
                     PrefabUtility.SetPropertyModifications(owner,overrides);
             }
+            foreach (var (a,avatar,controller) in animators)
+            {
+                if (a.avatar!=avatar) a.avatar=avatar;
+                if (a.runtimeAnimatorController!=controller) a.runtimeAnimatorController=controller;
+            }
+            RestorePose();
+        }
+
+        // Animator.avatar can reset arm, finger and expression values immediately.
+        internal void RestorePose()
+        {
             foreach (var (t,position,rotation,scale) in bones)
             {
                 if (!t.localPosition.Equals(position)) t.localPosition=position;

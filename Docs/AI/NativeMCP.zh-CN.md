@@ -265,6 +265,18 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 - 指定 `requireRetained:true` 时，有变化未保留的预览将返回 `ready:false` 且不发票据，直接编辑也会回滚。默认仅报告结果。改动片段后重新预览。
 - 仅支持一个启用的 Animator 和纯骨骼编辑。只采样指定片段的单一时刻，不执行用户脚本、动画事件或 IK，不模拟控制器过渡、混合层、物理和整个时序。预览图片仍显示编辑器姿势。检查不会改写片段，也不会强制接管动画。
 
+若 Humanoid 在动作中复原了臂长，可以明确选择“同时重定向臂长”。以下请求只改变该角色实例的两侧臂长，并要求在指定时刻保留修改。这里还要求手臂之外的受测关节移动不超过角色本地坐标的 0.0005 个 Unity 单位。
+
+```json
+{"mode":"character","action":"preview","compact":true,"retargetArms":true,
+ "edits":[{"kind":"armLength","factor":1.13}],
+ "motionCheck":{"clip":"Stance","seconds":0.015,"requireRetained":true,"maxOtherDisplacement":0.0005}}
+```
+
+- `retargetArms:true` 只接受一项 `armLength`。需要一个启用的 Humanoid、完整无歧义的原始静置骨架、左右手臂和手腕映射。手臂链的局部位置必须与当前 Avatar 的静置数据一致。已有手势不会被烘进新 Avatar。
+- Unity 重新计算人形动画时，头、髋和脚可能一起出现轻微位移。`motionCheck.maxOtherDisplacement` 返回同一时刻两套骨架在 Animator 根空间的最大位置差，范围为有角色映射且位于两侧上臂子树之外的关节。请求中指定上限后，超限会返回 `withinLimit:false`、拒发票据或回滚。没有检查辅助骨、旋转、服装碰撞或其他时刻。若未传 `motionCheck`，只核验编辑器状态和骨骼映射。
+- 应用后会在实例上引用独立的临时 Avatar，原导入文件不变。需要复用时在同一编辑器会话内执行 `character/save`，用返回的 `prefab` 与 `avatarAsset` 加载持久变体。不要把单独保存场景当作保存 Avatar。另存时需要已落盘的动画控制器。撤销编辑不会删除主动另存的文件。
+
 核对脸和衣服时，可在 `character` 的分析、预览、编辑或保存请求里使用 `"review":"portrait"` 或 `"review":"full"`。预览会在回滚前拍摄，凭票应用会沿用预览请求。返回 `review.renderer=material` 和 `review.imageBase64`，将其解码成 512 × 512 PNG 即可查看。图片只存在于响应内。示例只读取当前角色的头像。
 
 ```json

@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SceneReplay.Unity.Editor;
+using UnityEditor;
 using UnityEngine;
 using Bone = UnityEngine.HumanBodyBones;
 
@@ -153,7 +155,176 @@ namespace SceneReplay.Unity.Tests
             foreach(var p in rig) Assert.AreEqual(before[p.Key],p.Value.localRotation);
         }
 
-        private Dictionary<Bone,Transform> BuildHumanoid(bool fingers)
+        [Test]
+        public void RetargetArmsSavePersistsOnlyOurPrivateCopyAndLeavesSourcePosed()
+        {
+            var rig=BuildHumanoid(true,eyes:true);
+            var animator=root.GetComponent<Animator>();
+            var previous=Selection.objects;
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","ArmSource"));
+            Assert.IsNotEmpty(folder);
+            string variant=null;
+            using var sample=new SkinnedSample();
+            Avatar copy=null;
+            try
+            {
+                AssetDatabase.CreateAsset(sample.Mesh,folder+"/Skin.asset");
+                var skin=root.AddComponent<SkinnedMeshRenderer>();
+                skin.bones=new[]{rig[Bone.Hips],rig[Bone.LeftHand]};
+                skin.rootBone=rig[Bone.Hips];
+                skin.sharedMesh=sample.Mesh;
+                skin.SetBlendShapeWeight(0,36);
+                const string save="{'mode':'character','action':'save'}";
+                Assert.Throws<System.ArgumentException>(()=>UnityModelAgent.Run(root,save));
+                var hand=rig[Bone.LeftHand];
+                var pose=hand.localRotation=Quaternion.Euler(2,6,34);
+                var offset=hand.localPosition;
+                UnityModelAgent.Run(root,Retarget);
+                copy=animator.avatar;
+                var temporary=new UnityEditor.Animations.AnimatorController();
+                try
+                {
+                    animator.runtimeAnimatorController=temporary;
+                    Assert.AreSame(temporary,animator.runtimeAnimatorController);
+                    Assert.Throws<System.ArgumentException>(()=>UnityModelAgent.Run(root,save));
+                }
+                finally
+                {
+                    animator.runtimeAnimatorController=null;
+                    Object.DestroyImmediate(temporary);
+                }
+                hand.localRotation=pose;
+                skin.SetBlendShapeWeight(0,36);
+                var saved=UnityModelAgent.Run(root,save);
+                string path=(string)saved["prefab"];
+                variant=System.IO.Path.GetDirectoryName(path)?.Replace((char)92,'/');
+                var asset=AssetDatabase.LoadAssetAtPath<Avatar>((string)saved["avatarAsset"]);
+                Assert.IsTrue(asset && asset.isValid && asset.isHuman && asset!=avatar && asset!=copy);
+                Assert.AreSame(asset,AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponent<Animator>().avatar);
+                Assert.AreSame(copy,animator.avatar);
+                Assert.Less(Quaternion.Angle(pose,hand.localRotation),.08f);
+                Assert.AreEqual(36,skin.GetBlendShapeWeight(0));
+                Undo.PerformUndo();
+                Assert.AreSame(avatar,animator.avatar);
+                Assert.AreEqual(offset,hand.localPosition);
+                Assert.Less(Quaternion.Angle(pose,hand.localRotation),.08f);
+                Assert.IsTrue(asset && asset.isHuman);
+                Undo.PerformRedo();
+                Assert.AreNotSame(avatar,animator.avatar);
+                Assert.AreEqual(offset*1.1f,hand.localPosition);
+                Assert.Less(Quaternion.Angle(pose,hand.localRotation),.08f);
+                copy=animator.avatar;
+                var again=UnityModelAgent.Run(root,save);
+                AssetDatabase.DeleteAsset(((string)again["prefab"]).Replace("/Character.prefab",""));
+            }
+            finally
+            {
+                Selection.objects=previous;
+                if (copy && copy!=avatar && !EditorUtility.IsPersistent(copy)) Object.DestroyImmediate(copy);
+                if (!string.IsNullOrEmpty(variant)) AssetDatabase.DeleteAsset(variant);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        private const string Retarget="{'mode':'character','action':'edit','retargetArms':true,"+
+            "'edits':[{'kind':'armLength','factor':1.1}]}";
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void RetargetArmsUsesRestPoseAndPreservesOptionalMappingsThroughUndo(bool preview)
+        {
+            var rig=BuildHumanoid(true,eyes:true);
+            var animator=root.GetComponent<Animator>();
+            var rest=avatar.humanDescription.skeleton.ToDictionary(b=>b.name);
+            rig[Bone.LeftUpperArm].localRotation=Quaternion.Euler(18,7,-32);
+            rig[Bone.RightMiddleIntermediate].localRotation=Quaternion.Euler(0,0,24);
+            var pose=rig.ToDictionary(p=>p.Key,p=>(p.Value.localPosition,p.Value.localRotation));
+            var previous=Selection.objects;
+            var live=Resources.FindObjectsOfTypeAll<Avatar>().Where(a=>!EditorUtility.IsPersistent(a)).ToHashSet();
+            float Factor(Bone role)=>role is Bone.LeftLowerArm or Bone.RightLowerArm or Bone.LeftHand or Bone.RightHand ? 1.1f : 1;
+            void CheckPose(bool changed)
+            {
+                foreach (var (role,joint) in rig)
+                {
+                    float factor=changed ? Factor(role) : 1;
+                    Assert.Less(Vector3.Distance(pose[role].localPosition*factor,joint.localPosition),1e-5f,role.ToString());
+                    Assert.Less(Quaternion.Angle(pose[role].localRotation,joint.localRotation),.08f,role.ToString());
+                    Assert.AreSame(joint,animator.GetBoneTransform(role),role.ToString());
+                }
+                if (changed) return;
+                Assert.AreSame(avatar,animator.avatar);
+                Assert.IsFalse(Resources.FindObjectsOfTypeAll<Avatar>().Any(a=>!EditorUtility.IsPersistent(a) && !live.Contains(a)),
+                    "A temporary Avatar survived rollback.");
+            }
+
+            Avatar copy=null;
+            try
+            {
+                string request=Retarget;
+                if (preview)
+                {
+                    var plan=UnityModelAgent.Run(root,Retarget.Replace("'edit'","'preview'"));
+                    Assert.IsInstanceOf<JObject>(plan["retargetArms"]);
+                    CheckPose(false);
+                    request="{'mode':'character','action':'apply','ticket':'"+plan["ticket"]+"'}";
+                }
+                var result=UnityModelAgent.Run(root,request);
+                copy=animator.avatar;
+                Assert.IsTrue((bool)result["applied"]);
+                Assert.IsInstanceOf<JObject>(result["retargetArms"]);
+                Assert.AreNotSame(avatar,copy);
+                Assert.IsTrue(copy && copy.isHuman && copy.isValid && !EditorUtility.IsPersistent(copy));
+                CheckPose(true);
+                var updated=copy.humanDescription.skeleton.ToDictionary(b=>b.name);
+                foreach (var (role,joint) in rig)
+                {
+                    var bone=updated[joint.name];
+                    Assert.Less(Vector3.Distance(rest[joint.name].position*Factor(role),bone.position),1e-5f,joint.name);
+                    Assert.Less(Quaternion.Angle(rest[joint.name].rotation,bone.rotation),.08f,joint.name);
+                }
+                foreach (var bone in avatar.humanDescription.skeleton)
+                {
+                    Assert.AreEqual(rest[bone.name].position,bone.position);
+                    Assert.AreEqual(rest[bone.name].rotation,bone.rotation);
+                }
+                Undo.PerformUndo();
+                CheckPose(false);
+            }
+            finally
+            {
+                Selection.objects=previous;
+                if (copy && copy!=avatar && !EditorUtility.IsPersistent(copy)) Object.DestroyImmediate(copy);
+            }
+        }
+
+        [TestCase(true,"legLength",false)]
+        [TestCase(1,"armLength",false)]
+        [TestCase(true,"armLength",true)]
+        public void RetargetArmsRejectsInvalidRequestsBeforeEditing(object flag,string kind,bool extra)
+        {
+            var rig=BuildHumanoid(true,eyes:true);
+            var before=rig.ToDictionary(p=>p.Key,p=>p.Value.localPosition);
+            var request=JObject.Parse(Retarget);
+            request["retargetArms"]=JToken.FromObject(flag);
+            request["edits"][0]["kind"]=kind;
+            if (extra) ((JArray)request["edits"]).Add(JObject.Parse("{'kind':'legLength','factor':1.1}"));
+            Assert.Throws<System.ArgumentException>(()=>UnityModelAgent.Run(root,request.ToString()));
+            Assert.AreSame(avatar,root.GetComponent<Animator>().avatar);
+            foreach (var (role,joint) in rig) Assert.AreEqual(before[role],joint.localPosition);
+        }
+
+        [Test]
+        public void RetargetArmsRejectsAnAlreadyDisplacedElbowWithoutResettingIt()
+        {
+            var rig=BuildHumanoid(true,eyes:true);
+            rig[Bone.LeftLowerArm].localPosition+=Vector3.up*.04f;
+            var before=rig.ToDictionary(p=>p.Key,p=>p.Value.localPosition);
+            Assert.Throws<System.ArgumentException>(()=>UnityModelAgent.Run(root,Retarget));
+            Assert.AreSame(avatar,root.GetComponent<Animator>().avatar);
+            foreach (var (role,joint) in rig) Assert.AreEqual(before[role],joint.localPosition);
+        }
+
+        private Dictionary<Bone,Transform> BuildHumanoid(bool fingers,bool eyes=false)
         {
             var rig=new Dictionary<Bone,Transform>();
             Transform Joint(Bone role,Transform parent,float x,float y,float z=0)
@@ -189,7 +360,12 @@ namespace SceneReplay.Unity.Tests
                 var knee=Joint(left ? Bone.LeftLowerLeg : Bone.RightLowerLeg,thigh,0,-0.45f);
                 Joint(left ? Bone.LeftFoot : Bone.RightFoot,knee,0,-0.4f,0.1f);
             }
-            Child("Head");
+            if (eyes)
+            {
+                Joint(Bone.LeftEye,head,-.032f,.04f,.08f);
+                Joint(Bone.RightEye,head,.032f,.04f,.08f);
+            }
+            else Child("Head");
             avatar=AvatarBuilder.BuildHumanAvatar(root,new HumanDescription {
                 skeleton=fingers ? root.GetComponentsInChildren<Transform>().Select(t=>new SkeletonBone {
                     name=t.name, position=t.localPosition, rotation=t.localRotation, scale=t.localScale
