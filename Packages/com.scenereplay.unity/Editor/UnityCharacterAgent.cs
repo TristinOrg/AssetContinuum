@@ -157,10 +157,9 @@ namespace SceneReplay.Unity.Editor
                         result["verification"]["animation"]="editorPoseOnly";
                     if (check!=null)
                     {
-                        var outcome=check();
+                        var (outcome,passed)=check();
                         result["motionCheck"]=outcome;
-                        if (((bool?)request["motionCheck"]["requireRetained"]==true && !(bool)outcome["retained"]) ||
-                            (bool?)outcome["withinLimit"]==false)
+                        if (!passed)
                         {
                             if (!trial)
                                 throw new InvalidOperationException("shape.character.motion: failed retention or displacement check.");

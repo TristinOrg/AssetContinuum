@@ -60,11 +60,22 @@ namespace SceneReplay.Unity.Editor
             return (animator,clip);
         }
 
+        private static JToken[] Samples(JToken options)
+        {
+            if (options is not JArray samples) return new[]{options};
+            if (samples.Count is <1 or >8) throw Invalid("supply one to eight samples.");
+            return samples.ToArray();
+        }
+
         internal static string Stamp(GameObject source,JObject request)
         {
             var stamp=UnityCharacterExpressions.Stamp(source);
             if (request["motionCheck"] is not JToken options) return stamp;
-            try { return stamp+"|"+UnitySelectionStamp.MotionContent(Resolve(source,options).clip); }
+            try
+            {
+                var clips=Samples(options).Select(o=>Resolve(source,o).clip).Distinct();
+                return stamp+"|"+string.Join("|",clips.Select(UnitySelectionStamp.MotionContent));
+            }
             catch (ArgumentException ex)
             {
                 throw new InvalidOperationException("shape.character.changed: preview the updated controller.",ex);
@@ -118,9 +129,32 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
+        // Every required sample gates the same ticket. Return all failures together
+        // so callers can see which clip or time invalidated the proposed edit.
+        internal static Func<(JToken result,bool passed)> Prepare(GameObject root,JToken options,JArray edits,bool retarget)
+        {
+            var samples=Samples(options);
+            var checks=samples.Select(o=>PrepareOne(root,o,edits,retarget)).ToArray();
+            return ()=>
+            {
+                var outcomes=checks.Select(probe=>probe()).ToArray();
+                bool passed=true;
+                for (int i=0;i<outcomes.Length;i++)
+                {
+                    var row=outcomes[i];
+                    bool require=(bool?)samples[i]["requireRetained"]==true;
+                    bool ok=(!require || (bool)row["retained"]) && (bool?)row["withinLimit"]!=false;
+                    row["passed"]=ok;
+                    passed&=ok;
+                }
+                JToken result=options is JArray ? new JArray(outcomes) : outcomes[0];
+                return (result,passed);
+            };
+        }
+
         // Compare two versions of the same pose at the same clip time. Motion of
         // an otherwise untouched bone is not evidence that an edit was preserved.
-        internal static Func<JObject> Prepare(GameObject root,JToken options,JArray edits,bool retarget=false)
+        private static Func<JObject> PrepareOne(GameObject root,JToken options,JArray edits,bool retarget)
         {
             var (animator,clip)=Resolve(root,options);
             if (options["maxOtherDisplacement"] is JToken limit && (!retarget ||

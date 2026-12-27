@@ -167,5 +167,87 @@ namespace SceneReplay.Unity.Tests
                 AssetDatabase.DeleteAsset(folder);
             }
         }
+
+        [Test]
+        public void MotionBatchChecksEveryStrictSampleAndTracksTheSecondClip()
+        {
+            var previous=Selection.objects;
+            int scenes=UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount;
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","MotionBatch"));
+            Assert.IsNotEmpty(folder);
+            using var actor=new SkinnedSample();
+            try
+            {
+                Selection.activeGameObject=actor.Root;
+                AnimationClip Clip(string name,string path)
+                {
+                    var clip=new AnimationClip { name=name };
+                    AssetDatabase.CreateAsset(clip,folder+"/"+name+".anim");
+                    AnimationUtility.SetEditorCurve(clip,EditorCurveBinding.FloatCurve(path,typeof(Transform),"m_LocalScale.x"),
+                        AnimationCurve.Linear(0,1,1,1.2f));
+                    return clip;
+                }
+                var first=Clip("Carry","Hips");
+                var second=Clip("Reset","Hips/Head");
+                var controller=AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Batch.controller",first);
+                controller.AddMotion(second);
+                var animator=actor.Root.AddComponent<Animator>();
+                animator.runtimeAnimatorController=controller;
+                var q=JObject.Parse("{'mode':'character','edits':[{'kind':'headRatio','heads':5}]}");
+                JObject Call(JArray checks,string action="preview")
+                {
+                    q["action"]=action;
+                    q["motionCheck"]=checks;
+                    return UnityModelAgent.Run(actor.Root,q.ToString());
+                }
+                JObject Apply(JToken ticket)=>UnityModelAgent.Run(actor.Root,
+                    "{'mode':'character','action':'apply','ticket':'"+ticket+"'}");
+                void Unchanged()
+                {
+                    Assert.AreEqual(Vector3.one,actor.Head.localScale);
+                    Assert.AreEqual(Vector3.one,actor.Hips.localScale);
+                    Assert.AreSame(controller,animator.runtimeAnimatorController);
+                    Assert.AreSame(actor.Root,Selection.activeGameObject);
+                    Assert.AreEqual(scenes,UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount);
+                }
+
+                JArray Batch(int count)=>new JArray(Enumerable.Range(0,count).Select(i=>
+                    new JObject { ["clip"]="Carry",["seconds"]=i*.1f }));
+                foreach (int count in new[]{1,8})
+                    Assert.AreEqual(count,((JArray)Call(Batch(count))["motionCheck"]).Count);
+                foreach (var invalid in new[]{Batch(0),Batch(9),new JArray(Batch(1)[0],false)})
+                    Assert.Throws<ArgumentException>(()=>Call(invalid));
+                Unchanged();
+
+                var checks=JArray.Parse("[{'clip':'Carry','seconds':0.2,'requireRetained':true},"+
+                    "{'clip':'Reset','seconds':0.5,'requireRetained':true},{'clip':'Carry','seconds':0.8}]");
+                var blocked=Call(checks);
+                Assert.IsNull(blocked["ticket"]);
+                Assert.IsFalse((bool)blocked["ready"]);
+                var rows=(JArray)blocked["motionCheck"];
+                CollectionAssert.AreEqual(new[]{"Carry","Reset","Carry"},rows.Select(r=>(string)r["clip"]));
+                CollectionAssert.AreEqual(new[]{.2f,.5f,.8f},rows.Select(r=>(float)r["seconds"]));
+                CollectionAssert.AreEqual(new[]{true,false,true},rows.Select(r=>(bool)r["retained"]));
+                Assert.Throws<InvalidOperationException>(()=>Call(checks,"edit"));
+                Unchanged();
+
+                checks[1]["requireRetained"]=false;
+                var ticket=Call(checks)["ticket"];
+                Assert.IsNotNull(ticket);
+                AnimationUtility.SetEditorCurve(second,EditorCurveBinding.FloatCurve("Hips/Head",typeof(Transform),"m_LocalScale.x"),
+                    AnimationCurve.Linear(0,1,1,1.6f));
+                StringAssert.Contains("shape.character.changed",Assert.Throws<InvalidOperationException>(()=>Apply(ticket)).Message);
+                Unchanged();
+                var applied=Apply(Call(checks)["ticket"]);
+                Assert.AreEqual(3,((JArray)applied["motionCheck"]).Count);
+                Undo.PerformUndo();
+                Unchanged();
+            }
+            finally
+            {
+                Selection.objects=previous;
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
     }
 }
