@@ -59,6 +59,14 @@ namespace SceneReplay.Unity.Editor
             if (source==null || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new ArgumentException("shape.character.selection: select a character in Edit Mode.");
             string action=(string)request["action"] ?? "analyze";
+            if (action=="selectRoot")
+            {
+                var picked=UnityCharacterRoot.Select(source,request);
+                ticket=stamp=null;
+                pending=null;
+                selection=null;
+                return picked;
+            }
             if (action=="apply")
             {
                 Fields(request,"ticket");
@@ -84,7 +92,7 @@ namespace SceneReplay.Unity.Editor
                 ticket=null;
                 pending=null;
             }
-            else throw new ArgumentException("shape.character.action: expected analyze, preview, edit, apply or save on an existing character.");
+            else throw new ArgumentException("shape.character.action: expected analyze, selectRoot, preview, edit, apply or save on an existing character.");
             if (request["compact"]!=null && request["compact"].Type!=JTokenType.Boolean)
                 throw new ArgumentException("shape.character.compact: use a boolean compact.");
             bool compact=(bool?)request["compact"]==true;
@@ -121,6 +129,7 @@ namespace SceneReplay.Unity.Editor
                 }
                 var analysis=Inspect(root,(bool?)request["includeBindings"]==true);
                 result["analysis"]=analysis;
+                if (!edit && !asset && UnityCharacterRoot.Hint(source) is JObject hint) result["rootHint"]=hint;
                 if (edit)
                 {
                     if (!(bool)analysis["skin"]["valid"])

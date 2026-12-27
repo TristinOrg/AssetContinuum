@@ -212,6 +212,8 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 **VRM 1.0 启动表情**
 
+如果只选中了场景中的 Face、Body 或 Hair，蒙皮骨骼可能在选择范围之外。分析返回顶层 `rootHint` 时，核对角色名、`selectedPath` 和定位依据，再调用 `{"mode":"character","action":"selectRoot","rootId":"从 rootHint.id 获取的值"}`。这一步只改变 Unity 选择，随后须重新分析和预览。多选、预览场景、不同骨架混在一起或候选已变化时，请在层级中手动指定目标。不要把这个会话 ID 用在其他工程。
+
 在角色根上查 `analysis.expressions.channels`。使用实际列出的可编辑键。预设和自定义表情各有自己的前缀。下例要求有 `preset:happy`。
 
 ```json
