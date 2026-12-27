@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 
 namespace SceneReplay.Unity.Editor
@@ -11,7 +12,20 @@ namespace SceneReplay.Unity.Editor
         {
             if (preset is not ("uniform" or "track") || !(build>=.75f && build<=1.4f))
                 throw new System.ArgumentException("Expected a tailored preset and valid build.");
-            return source.FitBody(widths,b=>Character.Widths(preset=="track",b,build),out before,out after);
+            bool sport = preset=="track";
+            var result = source.FitBody(widths,b=>Character.Widths(sport,b,build),out before,out after);
+            // Arms can inflate chest measurements. Keep the tailored drape as a prior.
+            var src = source.body;
+            var dst = result.body;
+            dst.chestWidth = Mathf.Lerp(src.chestWidth,dst.chestWidth,.35f);
+            dst.shoulderWidth = Mathf.Lerp(src.shoulderWidth,dst.shoulderWidth,.45f);
+            dst.waistWidth = Mathf.Lerp(src.waistWidth,dst.waistWidth,.48f);
+            dst.hipWidth = Mathf.Lerp(src.hipWidth,dst.hipWidth,.48f);
+            var actual = Character.Widths(sport,dst,build);
+            after = Mathf.Sqrt(actual.Zip(widths,(a,b)=>(a-b)*(a-b)).Average());
+            if (after < before) return result;
+            after = before;
+            return source.With("{}");
         }
 
         private sealed partial class Character
@@ -21,7 +35,7 @@ namespace SceneReplay.Unity.Editor
             internal void Tailor(bool sport)
             {
                 Loft(Layer.Skin,Zone.Neck,32,Y(1.406f,.070f,.056f),Y(1.456f,.053f,.053f),
-                    Y(1.506f,.044f,.048f,0,-.005f),Y(1.555f,.045f,.054f,0,-.006f));
+                    Y(1.506f,.041f,.045f,0,-.005f),Y(1.57f,.042f,.05f,0,-.006f));
                 Loft(Layer.Trousers,Zone.Body,32,Y(.832f,.133f,.086f,0,-.011f),
                     Y(.876f,.161f,.099f,0,-.009f),Y(.925f,.16f,.102f),Y(.98f,.147f,.092f));
 
@@ -38,10 +52,10 @@ namespace SceneReplay.Unity.Editor
 
                 // The standing collar opens further towards the chin on the track top.
                 var collar = sport
-                    ? new[] {Y(1.438f,.084f,.080f),Y(1.47f,.086f,.084f),Y(1.505f,.096f,.09f),Y(1.51f,.098f,.091f)}
-                    : new[] {Y(1.451f,.081f,.077f),Y(1.47f,.071f,.072f),Y(1.491f,.071f,.069f),Y(1.494f,.072f,.070f)};
+                    ? new[] {Y(1.438f,.084f,.080f),Y(1.47f,.086f,.084f),Y(1.519f,.094f,.089f),Y(1.525f,.097f,.091f)}
+                    : new[] {Y(1.451f,.081f,.077f),Y(1.47f,.071f,.072f),Y(1.505f,.064f,.065f),Y(1.509f,.065f,.065f)};
                 if (!sport)
-                    Loft(Layer.Lining,Zone.Neck,32,Y(1.447f,.066f,.068f),Y(1.499f,.063f,.063f));
+                    Loft(Layer.Lining,Zone.Neck,32,Y(1.447f,.066f,.068f),Y(1.514f,.059f,.061f));
                 OpenCoat(shell,sport,false);
                 OpenCoat(collar,sport,true);
 
@@ -117,7 +131,9 @@ namespace SceneReplay.Unity.Editor
                     float Edge(Ring r)
                     {
                         var q = body.Shape((r.Center+r.A)*1000);
-                        return q.x + Mathf.Min(q.x,210)*(build-1)*.78f;
+                        float x = q.x - (sport?15:21)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(90,190,q.x))*
+                            Mathf.InverseLerp(1290,1400,q.y);
+                        return x + Mathf.Min(x,210)*(build-1)*.78f;
                     }
                     int j=1;
                     while (j<rings.Length-1 && rings[j].Center.y<y) j++;
@@ -174,7 +190,7 @@ namespace SceneReplay.Unity.Editor
                 {
                     A(.127f,.042f,.066f), A(.154f,.05f,.082f), A(.178f,.055f,.088f),
                     A(.195f,.055f,.089f), A(.215f,.054f,.087f),
-                    A(.265f,.063f,.076f), A(.36f,.055f,.065f,-.006f),
+                    A(.265f,.056f,.072f), A(.36f,.055f,.065f,-.006f),
                     A(.41f,.061f,.065f,-.009f), A(.436f,.051f,.055f,-.012f),
                     A(.459f,.059f,.066f,-.012f), A(.484f,.049f,.054f,-.012f),
                     A(.503f,.058f,.061f,-.011f), A(.524f,.044f,.05f,-.009f)
@@ -182,7 +198,7 @@ namespace SceneReplay.Unity.Editor
                 {
                     A(.127f,.04f,.066f), A(.154f,.049f,.082f), A(.178f,.052f,.084f),
                     A(.192f,.052f,.083f), A(.213f,.05f,.08f),
-                    A(.282f,.057f,.071f), A(.39f,.052f,.059f,-.006f),
+                    A(.282f,.051f,.064f), A(.39f,.052f,.059f,-.006f),
                     A(.465f,.05f,.056f,-.011f), A(.493f,.048f,.054f,-.012f),
                     A(.515f,.051f,.056f,-.011f), A(.548f,.048f,.053f,-.008f),
                     A(.632f,.045f,.049f,-.004f), A(.693f,.044f,.049f)
@@ -245,8 +261,8 @@ namespace SceneReplay.Unity.Editor
                 Ring L(float y,float w,float d,float z=0,float x=.102f) => Y(y,w,d,side*x,z);
                 float slack = sport ? .005f : 0;
                 Loft(Layer.Trousers,Zone.Leg,32,
-                    L(.102f,.061f,.069f),L(.122f,.066f,.073f,.003f),
-                    L(.142f,.067f,.084f,.01f),L(.155f,.061f,.073f),
+                    L(.102f,.061f,.069f),L(.122f,.06f,.073f),
+                    L(.142f,.064f,.077f,.008f),L(.157f,.06f,.072f),
                     L(.179f,.065f,.077f,-.003f),L(.218f,.06f,.071f,-.004f),
                     L(.312f,.063f+slack,.075f,-.006f),L(.408f,.064f+slack,.074f,.002f),
                     L(.47f,.063f,.074f,.012f),L(.501f,.069f,.078f,.019f),

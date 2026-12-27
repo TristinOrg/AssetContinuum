@@ -12,6 +12,7 @@ namespace SceneReplay.Unity.Editor
     {
         public CharacterFace face = new();
         public CharacterPhysique body = new();
+        [Range(-1,1)] public float headScale;
         [Range(-1,1)] public float fringe;
         [Range(-1,1)] public float hairVolume;
 
@@ -26,7 +27,8 @@ namespace SceneReplay.Unity.Editor
                     browHeight=-.38f, noseWidth=-.28f, noseLength=.28f, bridgeHeight=-.15f,
                     mouthCorner=-.18f, mouthHeight=-.35f, lipFullness=-.22f
                 },
-                hairVolume=-.2f
+                body = new CharacterPhysique { upperArm=-.48f, forearm=-.42f, waistWidth=-.12f, calf=-.25f },
+                headScale=-.57f, hairVolume=-.48f
             },
             "track" => new CharacterDesign
             {
@@ -37,15 +39,15 @@ namespace SceneReplay.Unity.Editor
                     browWeight=.71f, browHeight=-.12f, browAngle=-.12f, noseWidth=.14f,
                     bridgeHeight=.44f, noseLength=.47f, mouthCorner=.62f, mouthWidth=.46f
                 },
-                body = new CharacterPhysique { upperArm=.1f, chestDepth=.15f },
-                hairVolume=.18f
+                body = new CharacterPhysique { upperArm=-.26f, forearm=-.28f, chestDepth=.15f, waistWidth=-.27f, calf=-.34f },
+                headScale=-.75f, hairVolume=-.19f
             },
             _ => throw new ArgumentException("Choose uniform or track.",nameof(name))
         };
 
         public void Validate()
         {
-            if (face == null || body == null || !(fringe >= -1 && fringe <= 1 && hairVolume >= -1 && hairVolume <= 1))
+            if (face == null || body == null || !(headScale >= -1 && headScale <= 1 && fringe >= -1 && fringe <= 1 && hairVolume >= -1 && hairVolume <= 1))
                 throw new ArgumentException("Invalid character design.");
             face.Validate();
             body.Validate();

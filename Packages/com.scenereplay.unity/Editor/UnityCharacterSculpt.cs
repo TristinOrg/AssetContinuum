@@ -8,10 +8,13 @@ namespace SceneReplay.Unity.Editor
         private sealed partial class Character
         {
             CharacterPhysique physique;
+            float headScale = 1;
+            Vector3 HeadPoint(Vector3 p) => (Vector3.up*1760 + (p-Vector3.up*1760)*headScale)*.001f;
 
             internal void Customize(CharacterDesign design, bool sport)
             {
                 physique = design.body;
+                headScale = 1 + .12f*design.headScale;
                 Tailor(sport);
                 int Pigment(Layer layer)
                 {
@@ -25,7 +28,7 @@ namespace SceneReplay.Unity.Editor
                 for (int i=0;i<rest.Points.Count;i++)
                 {
                     var p = rest.Points[i];
-                    Vertex(face,Zone.Head,p*.001f,p.x/180+.5f,(p.y-1500)/240);
+                    Vertex(face,Zone.Head,HeadPoint(p),p.x/180+.5f,(p.y-1500)/240);
                     int c = rest.Colors[i];
                     face.Colors.Add(new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255));
                 }
@@ -34,7 +37,7 @@ namespace SceneReplay.Unity.Editor
                 {
                     for (int i=0;i<pose.Points.Count;i++)
                         if (!rest.Points[i].Equals(pose.Points[i]))
-                            Animate(face,name,i,pose.Points[i]*.001f);
+                            Animate(face,name,i,HeadPoint(pose.Points[i]));
                 }
                 Morph("Blink",Expression(blink:1));
                 Morph("Smile",Expression(smile:1));
@@ -47,7 +50,7 @@ namespace SceneReplay.Unity.Editor
                 {
                     var point = p;
                     point.y += Mathf.InverseLerp(1700,top,p.y)*(1760-top);
-                    Vertex(locks,Zone.Head,point*.001f,p.x/250+.5f,(p.y-1500)/260);
+                    Vertex(locks,Zone.Head,HeadPoint(point),p.x/250+.5f,(p.y-1500)/260);
                 }
                 locks.Colors.AddRange(hair.Colors);
                 locks.Triangles.AddRange(hair.Indices);

@@ -45,6 +45,7 @@ namespace SceneReplay.Unity.Editor
             try
             {
                 var artist=new Character(root,owned,height,build,options);
+                artist.frameOffset = preset == null ? 0 : preset == "track" ? .015f : .021f;
                 artist.Rig();
                 if (design == null)
                 {
@@ -144,9 +145,13 @@ namespace SceneReplay.Unity.Editor
                 }
             }
 
+            internal float frameOffset;
             // Adjust girth through the body. Preserve forearm length and facial proportions.
             private Vector3 Size(Vector3 p)
             {
+                // Bring sleeve and pivot inward together without narrowing facial features.
+                p.x -= Mathf.Sign(p.x)*frameOffset*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.09f,.19f,Mathf.Abs(p.x)))*
+                    Mathf.InverseLerp(1.29f,1.4f,p.y);
                 float head=Mathf.InverseLerp(1.49f,1.52f,p.y);
                 float chest=1+(build-1)*Mathf.Lerp(0.78f,0.14f,head);
                 p.x+=Mathf.Clamp(p.x,-0.21f,0.21f)*(chest-1);
