@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 
 namespace SceneReplay.Unity.Editor
 {
-    /// <summary>Build an original, posed courier in a local +Z-forward frame. No project assets are created.</summary>
+    /// <summary>Build a courier or a fitted character in a local +Z-forward frame. No project assets are created.</summary>
     public static partial class UnityCharacterBuilder
     {
         private static readonly Dictionary<GameObject,List<Object>> Owned = new();
@@ -17,7 +17,7 @@ namespace SceneReplay.Unity.Editor
         public static GameObject Create(JObject options)
         {
             options ??= new JObject();
-            var allowed=new[] {"height","build","jacketColor","trouserColor","skinColor","hairColor","accentColor"};
+            var allowed=new[] {"height","build","jacketColor","trouserColor","skinColor","hairColor","accentColor","preset","controls"};
             if (options.Properties().Any(p=>!allowed.Contains(p.Name)))
                 throw new ArgumentException("Unsupported character option.");
             float Read(string key,float fallback,float min,float max)
@@ -31,15 +31,27 @@ namespace SceneReplay.Unity.Editor
             }
             float height=Read("height",1.76f,1.4f,2.2f);
             float build=Read("build",1f,0.75f,1.4f);
-            var root=new GameObject("Kestrel Courier");
+            if (options["preset"] != null && options["preset"].Type != JTokenType.String)
+                throw new ArgumentException("Expected a character preset name.");
+            string preset = (string)options["preset"];
+            if (preset == null && options["controls"] != null)
+                throw new ArgumentException("Specify a preset before supplying controls.");
+            var design = preset == null ? null : CharacterDesign.Preset(preset);
+            if (design != null && options["controls"] != null)
+                design = design.With(options["controls"].ToString(Newtonsoft.Json.Formatting.None));
+            var root=new GameObject(preset ?? "Kestrel Courier");
             var owned=new List<Object>();
             Owned.Add(root,owned);
             try
             {
                 var artist=new Character(root,owned,height,build,options);
                 artist.Rig();
-                artist.Outfit();
-                artist.Portrait();
+                if (design == null)
+                {
+                    artist.Outfit();
+                    artist.Portrait();
+                }
+                else artist.Customize(design, preset == "track");
                 artist.Finish();
                 return root;
             }
@@ -73,6 +85,7 @@ namespace SceneReplay.Unity.Editor
                 internal readonly List<Vector3> Points=new();
                 internal readonly List<int> Triangles=new();
                 internal readonly List<Vector2> UV=new();
+                internal readonly List<Color32> Colors=new();
                 internal readonly List<BoneWeight> Weights=new();
                 internal readonly Dictionary<string,Dictionary<int,Vector3>> Expressions=new();
             }
@@ -117,6 +130,18 @@ namespace SceneReplay.Unity.Editor
                 palette[Layer.Eyes]=Swatch("#32565C");
                 palette[Layer.Mouth]=Swatch("#923E42");
                 palette[Layer.Sclera]=Swatch("#FFF1DB");
+                if (options["preset"] != null)
+                {
+                    bool sport = (string)options["preset"] == "track";
+                    palette[Layer.Jacket]=Swatch(sport ? "#E6D4C6" : "#302F3A","jacketColor");
+                    palette[Layer.Trousers]=Swatch(sport ? "#363440" : "#292933","trouserColor");
+                    palette[Layer.Lining]=Swatch(sport ? "#373642" : "#F5EFF3");
+                    palette[Layer.Boots]=Swatch("#F5F1EE");
+                    palette[Layer.Sole]=Swatch("#D6D2D1");
+                    palette[Layer.Trim]=Swatch("#C55924","accentColor");
+                    palette[Layer.Skin]=palette[Layer.Face]=Swatch(sport ? "#E7B89F" : "#F0C9B8","skinColor");
+                    palette[Layer.Hair]=Swatch(sport ? "#55372B" : "#25242C","hairColor");
+                }
             }
 
             // Adjust girth through the body. Preserve forearm length and facial proportions.
@@ -220,7 +245,8 @@ namespace SceneReplay.Unity.Editor
             private int Vertex(Batch batch,Zone zone,Vector3 p,float u,float v)
             {
                 int index=batch.Points.Count;
-                batch.Points.Add(Size(p));
+                // Body morphs affect the surface only, never the original bind pose.
+                batch.Points.Add(Size(physique == null ? p : physique.Shape(p*1000)*.001f));
                 batch.Weights.Add(Weight(zone,p));
                 batch.UV.Add(new Vector2(u,v));
                 return index;
@@ -297,6 +323,7 @@ namespace SceneReplay.Unity.Editor
             {
                 var shader=UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline?.defaultMaterial?.shader ??
                     Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Lit");
+                if (physique != null) shader=Shader.Find("SceneReplay/Character study");
                 if (shader==null) throw new InvalidOperationException("No compatible character shader.");
                 var bind=bones.Select(t=>t.worldToLocalMatrix*root.transform.localToWorldMatrix).ToArray();
                 foreach (var pair in batches)
@@ -308,6 +335,7 @@ namespace SceneReplay.Unity.Editor
                     mesh.SetVertices(batch.Points);
                     mesh.SetTriangles(batch.Triangles,0);
                     mesh.SetUVs(0,batch.UV);
+                    if (batch.Colors.Count>0) mesh.SetColors(batch.Colors);
                     mesh.RecalculateNormals();
                     mesh.RecalculateTangents();
                     mesh.bindposes=bind;
@@ -320,6 +348,11 @@ namespace SceneReplay.Unity.Editor
                     }
                     var mat=new Material(shader) { name="Kestrel "+key };
                     owned.Add(mat);
+                    if (physique != null)
+                    {
+                        mat.SetFloat("_Detail",batch.Colors.Count>0 ? 1 : 0);
+                        mat.SetFloat("_Sheen",key==Layer.Hair ? .64f : key==Layer.Face ? .28f : .15f);
+                    }
                     if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor",palette[key]);
                     if (mat.HasProperty("_Color")) mat.SetColor("_Color",palette[key]);
                     if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness",0.22f);

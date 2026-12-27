@@ -15,6 +15,34 @@ namespace SceneReplay.Unity.Editor
         [Range(-1,1)] public float fringe;
         [Range(-1,1)] public float hairVolume;
 
+        public static CharacterDesign Preset(string name) => name switch
+        {
+            "uniform" => new CharacterDesign
+            {
+                face = new CharacterFace
+                {
+                    jawWidth=-.23f, cheekWidth=-.35f, chinLength=.67f, eyeElevation=.7f,
+                    eyeHeight=-.4f, eyeTilt=.03f, eyeDepth=.18f, browWeight=-.22f,
+                    browHeight=-.38f, noseWidth=-.28f, noseLength=.28f, bridgeHeight=-.15f,
+                    mouthCorner=-.18f, mouthHeight=-.35f, lipFullness=-.22f
+                },
+                hairVolume=-.2f
+            },
+            "track" => new CharacterDesign
+            {
+                face = new CharacterFace
+                {
+                    jawWidth=.37f, chinLength=.56f, chinProjection=.3f, eyeElevation=.56f,
+                    eyeTilt=-.21f, eyeSpacing=.23f, eyeWidth=.15f, eyeDepth=.35f,
+                    browWeight=.71f, browHeight=-.12f, browAngle=-.12f, noseWidth=.14f,
+                    bridgeHeight=.44f, noseLength=.47f, mouthCorner=.62f, mouthWidth=.46f
+                },
+                body = new CharacterPhysique { upperArm=.1f, chestDepth=.15f },
+                hairVolume=.18f
+            },
+            _ => throw new ArgumentException("Choose uniform or track.",nameof(name))
+        };
+
         public void Validate()
         {
             if (face == null || body == null || !(fringe >= -1 && fringe <= 1 && hairVolume >= -1 && hairVolume <= 1))
@@ -72,7 +100,9 @@ namespace SceneReplay.Unity.Editor
             float Limit(float value) => Mathf.Clamp(value,-1,1);
             f.eyeSpacing = Limit((X(3)*scale-31)/4);
             f.eyeWidth = Limit((2*(X(2)-X(4))*scale-34)/5);
-            f.eyeTilt = Limit((-2*Y(4)*scale-2.6f)/4);
+            // A one-pixel corner uncertainty dominates tilt in small full-length views.
+            float confidence = Mathf.InverseLerp(48,120,span);
+            f.eyeTilt = Mathf.Lerp(f.eyeTilt,Limit((-2*Y(4)*scale-2.6f)/4),confidence);
             // Eye level is shared by all three distances. Prefer the current level if it
             // already fits, otherwise shift until the largest residual is within reach.
             float nasal = Y(5)*scale-28;
