@@ -1,0 +1,31 @@
+{
+  "name": "SceneReplay.Unity.VRM10.Tests.Editor",
+  "rootNamespace": "SceneReplay.Unity.Tests",
+  "references": [
+    "SceneReplay.Unity.Editor",
+    "SceneReplay.Unity.VRM10",
+    "SceneReplay.Unity.VRM10.Editor",
+    "VRM10"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Newtonsoft.Json.dll",
+    "nunit.framework.dll"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "defineConstraints": [
+    "SCENEREPLAY_HAS_VRM10"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.vrmc.vrm",
+      "expression": "[0.131.5,0.132.0)",
+      "define": "SCENEREPLAY_HAS_VRM10"
+    }
+  ]
+}

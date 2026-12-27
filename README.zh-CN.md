@@ -12,7 +12,7 @@
 
 选中已有蒙皮模型，用 `scenereplay_agent` 的 `{"mode":"character","action":"analyze"}` 检查骨骼、权重和已有 BlendShape 通道，再预览身材比例、姿势或形变权重。应用后可将实例另存为新 Prefab 或变体。[角色编辑示例与限制](Docs/AI/NativeMCP.zh-CN.md#编辑已有蒙皮角色)
 
-人物模式已移除 `design` 和 `create`，形变编辑仅支持模型已有的通道。VRM 文件需用外部工具导入 Unity，SceneReplay 尚无 VRM 专用适配。
+人物模式已移除 `design` 和 `create`，形变编辑仅支持模型已有的通道。VRM 1.0 由可选的 [UniVRM 0.131.5](https://github.com/vrm-c/UniVRM/releases/tag/v0.131.5) 导入。安装 com.vrmc.vrm 后，可按 `analysis.expressions` 提供的键设置角色启动表情。普通 FBX 和 Prefab 无需安装 UniVRM。
 
 选中普通 Unity 层级后执行 `scene-bind`，或用 `scene-bind --asset Assets/Chair.fbx` 创建关联实例。用 `scene-recognize` 获取部件 ID 和识别依据，再用 `scene-annotate roles.json` 纠正角色。保存场景即可保留标注。
 

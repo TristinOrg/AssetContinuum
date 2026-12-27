@@ -14,7 +14,7 @@ For freeform surfaces, use `{"mode":"patch","action":"discover"}` to recover a l
 
 Select an existing skinned model and send `{"mode":"character","action":"analyze"}` to `scenereplay_agent`. Inspect the rig, weights and available BlendShapes before previewing proportions, poses or morph weights. Apply the preview and save the instance as a new Prefab or variant. [Character editing and limits](Docs/AI/NativeMCP.zh-CN.md#编辑已有蒙皮角色)
 
-Character actions `design` and `create` have been removed. Morph edits require existing channels. VRM files need an external Unity importer. SceneReplay has no VRM-specific adapter.
+Character actions `design` and `create` have been removed. Morph edits require existing channels. With the optional [UniVRM 1.0 importer](https://github.com/vrm-c/UniVRM/releases/tag/v0.131.5) installed as com.vrmc.vrm 0.131.5, inspect `analysis.expressions` and use its keys for startup expressions. Ordinary FBX and Prefab editing works without UniVRM.
 
 Run `scene-bind` on a selected Unity hierarchy or `scene-bind --asset Assets/Chair.fbx` to create a linked instance. Use `scene-recognize` to inspect part IDs and evidence, then `scene-annotate roles.json` to correct roles. Save the scene to retain annotations.
 

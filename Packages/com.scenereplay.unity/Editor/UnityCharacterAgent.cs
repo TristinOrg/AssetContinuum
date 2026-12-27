@@ -25,13 +25,18 @@ namespace SceneReplay.Unity.Editor
         {
             var rig=UnityCharacterRig.Analyze(root);
             var skin=UnityCharacterSkin.Analyze(root,includeBindings);
-            return new JObject { ["rig"]=rig,["skin"]=skin };
+            var analysis=new JObject { ["rig"]=rig,["skin"]=skin };
+            var expressions=UnityCharacterExpressions.For(root);
+            if (expressions!=null) analysis["expressions"]=expressions.Inspect(root);
+            return analysis;
         }
 
         // Compact replies are projections of the full checks. Only stable names and
         // paths survive the teardown of an imported asset's temporary instance.
         private static void Compact(JObject analysis)
         {
+            if (analysis["expressions"]?["channels"] is JArray channels)
+                foreach (JObject channel in channels) channel.Remove("bindings");
             var rig=(JObject)analysis["rig"];
             rig["roles"]=new JArray(((JObject)rig["bones"]).Properties().Select(p=>p.Name));
             rig.Remove("bones");
@@ -64,7 +69,7 @@ namespace SceneReplay.Unity.Editor
                 request=pending;
                 pending=null;
                 selection=null;
-                if (stamp!=UnitySelectionStamp.Capture(source))
+                if (stamp!=UnityCharacterExpressions.Stamp(source))
                     throw new InvalidOperationException("shape.character.changed: preview the updated selection.");
             }
             else if (action=="analyze")
@@ -122,7 +127,7 @@ namespace SceneReplay.Unity.Editor
                         throw new ArgumentException("shape.character.skin: inspect invalid bone bindings or weights first.");
                     if (request["edits"] is not JArray edits || edits.Count<1 || edits.Count>32)
                         throw new ArgumentException("shape.character.limit: supply 1 to 32 character edits.");
-                    bool skeletal=edits.Any(e=>e is not JObject || (string)e["kind"] is not ("blendShape" or "wardrobe"));
+                    bool skeletal=edits.Any(e=>e is not JObject || (string)e["kind"] is not ("blendShape" or "wardrobe" or "expression"));
                     if (skeletal && !(bool)analysis["rig"]["valid"])
                         throw new ArgumentException("shape.character.rig: resolve conflicting or missing bone mappings first.");
                     var geometry=new UnityCharacterGeometry(root);
@@ -163,7 +168,7 @@ namespace SceneReplay.Unity.Editor
             }
             if (trial)
             {
-                stamp=UnitySelectionStamp.Capture(source);
+                stamp=UnityCharacterExpressions.Stamp(source);
                 pending=(JObject)request.DeepClone();
                 selection=source;
                 result["ticket"]=ticket=Guid.NewGuid().ToString("N");

@@ -1,0 +1,17 @@
+{
+  "name": "SceneReplay.Unity.VRM10",
+  "rootNamespace": "SceneReplay.Unity",
+  "references": [
+    "VRM10"
+  ],
+  "defineConstraints": [
+    "SCENEREPLAY_HAS_VRM10"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.vrmc.vrm",
+      "expression": "[0.131.5,0.132.0)",
+      "define": "SCENEREPLAY_HAS_VRM10"
+    }
+  ]
+}

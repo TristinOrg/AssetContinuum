@@ -180,7 +180,7 @@ async def fit(sdk, reference):
 
 普通的 `{"mode":"analyze"}` 会自动识别带 `SkinnedMeshRenderer` 的角色。只有骨架时，使用上面的显式请求。人物模式已移除 `design` 和 `create`，不再从零生成人物、头发或衣服。
 
-VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。SceneReplay 尚无 VRM 专用适配，只能按导入后实际识别的骨骼和已有 BlendShape 通道操作，不能恢复 VRoid 的原始滑杆。
+VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。SceneReplay 按实际骨骼和形变通道操作，不能恢复 VRoid 原始滑杆。可选的 VRM 1.0 适配器使用 `com.vrmc.vrm` 版本范围 `[0.131.5,0.132.0)`，实测 0.131.5。普通 FBX 无此依赖。保存启动表情的 Prefab 需要保留兼容的运行时包和组件。
 
 首次建议 `{"mode":"character","action":"analyze","compact":true}`。缩略结果保留骨骼角色 `rig.roles`、测量、风险，以及各蒙皮的路径、材质槽、通道名 `channels`、当前非零权重 `active` 和不同于 0 到 100 的范围 `ranges`。材质槽按顺序列出，缺失为 null，不代表可编辑的服装形变。预览也可传 `compact:true`，应用继承预览的格式。缩略模式仍执行全部安全检查，与 `includeBindings:true` 互斥。
 
@@ -206,6 +206,16 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 4. 检查 `changes`、`after`、`review` 和 `verification`。`movedVertices` 和 `maxDisplacement` 使用当前姿势的烘焙网格，单位为世界空间 Unity 单位。可选的位移上限不适用于纯骨架。出现无实际变形、非有限坐标、三角形塌陷或超限时撤销整组操作。预览不保留修改。
 5. 用 `{"mode":"character","action":"apply","ticket":"返回的票据"}` 应用一次。更改骨骼、权重、表情或源资源后要重新预览。也可用 `edit` 直接提交一组编辑。场景对象原地修改，选中 FBX 或 Prefab 资源时创建场景实例，保留源文件。Unity Undo 可以一次撤销整组编辑。
 6. 选中有效蒙皮角色的场景实例，已有 Prefab 实例需选最外层根对象。通过 `{"mode":"character","action":"save"}` 另存为新 Prefab 或变体。返回值中的 `prefab` 提供路径，资产保存在新建的 `Assets/SceneReplayCharacter*` 文件夹。场景 Undo 不会移除已保存的资产。另存要求所用网格、材质和 Avatar 已持久化。
+
+**VRM 1.0 启动表情**
+
+在角色根上查 `analysis.expressions.channels`。使用实际列出的可编辑键。预设和自定义表情各有自己的前缀。下例要求有 `preset:happy`。
+
+```json
+{"mode":"character","action":"preview","compact":true,"edits":[{"kind":"expression","weights":{"preset:happy":0.6}}]}
+```
+
+先检查预览中的实际通道、位移和目标，再用 character/apply 及 save。`weights` 为完整的启动权重集合，取值 0 到 1，未列出的键归零。单次操作仅允许一组表情，与原始形变和联动衣物分开提交。表情驱动的通道在播放时会重算。不要以原始形变设置其启动值。变体上的 `Vrm10ExpressionDefaults` 在 Start 写入一次，之后动画仍可接管。禁用自动更新、空绑定、重名路径、视线控制、材质颜色、UV 或节点变换均不支持按此方式预览。
 
 一次最多 32 项。比例目标另有 `shoulderWidth`、`torsoLength`，系数为 0.5–2。腿长调整会补偿髋关节位置以保持脚踝位置。`pose` 是局部欧拉角增量，各轴范围为 ±180°，镜像按人物根节点的左右平面计算。`blendShape` 接受 0–100 范围内且不超过通道最大帧的权重。
 

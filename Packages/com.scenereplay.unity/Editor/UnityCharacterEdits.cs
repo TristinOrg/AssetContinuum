@@ -24,10 +24,22 @@ namespace SceneReplay.Unity.Editor
             {
                 if (!targets.Add(key)) throw new ArgumentException("shape.character.duplicate: combine edits to " + key);
             }
+            if (edits.OfType<JObject>().Any(e=>(string)e["kind"]=="expression") &&
+                edits.OfType<JObject>().Any(e=>(string)e["kind"] is "blendShape" or "wardrobe"))
+                throw new ArgumentException("shape.character.expression: use separate transactions for raw morphs and expression presets.");
             foreach (var token in edits)
             {
                 if (token is not JObject edit) throw new ArgumentException("shape.character.edit: expected an object.");
                 string kind = Text(edit,"kind");
+                if (kind == "expression")
+                {
+                    Claim("expression");
+                    var provider=UnityCharacterExpressions.For(root) ??
+                        throw new ArgumentException("shape.character.expression: no supported expression metadata on this root.");
+                    operations.Add(provider.Prepare(root,edit,(skin,name)=>
+                        Claim("blendShape:" + UnitySessionId.Of(skin) + ":" + name)));
+                    continue;
+                }
                 if (kind == "wardrobe")
                 {
                     Fields(edit,"name","weight");
@@ -168,7 +180,7 @@ namespace SceneReplay.Unity.Editor
             return matches[0];
         }
 
-        private static JObject Blend(GameObject root, SkinnedMeshRenderer skin, string name, float weight)
+        internal static JObject Blend(GameObject root, SkinnedMeshRenderer skin, string name, float weight)
         {
             int index = skin.sharedMesh.GetBlendShapeIndex(name);
             float before = skin.GetBlendShapeWeight(index);

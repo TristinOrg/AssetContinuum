@@ -56,6 +56,19 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void UnsupportedExpressionAndMixedRawChannelsFailBeforeWriting()
+        {
+            const string request="{'mode':'character','action':'edit','edits':[{'kind':'expression','weights':{'preset:happy':0.6}}]}";
+            var ex=Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(root,request));
+            StringAssert.Contains("shape.character.expression",ex.Message);
+            var mixed=JObject.Parse(request);
+            ((JArray)mixed["edits"]).AddFirst(JObject.Parse(Preview)["edits"][0]);
+            ex=Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(root,mixed.ToString()));
+            StringAssert.Contains("separate transactions",ex.Message);
+            Assert.AreEqual(0,skin.GetBlendShapeWeight(0));
+        }
+
+        [Test]
         public void CompactInspectListsRealChannelsAndMaterialSlotsWithoutSessionIds()
         {
             skin.SetBlendShapeWeight(0,15);
