@@ -225,13 +225,33 @@ namespace SceneReplay.Unity.Editor
             return box;
         }
 
+        private static int Axis(string key) => key switch { "x"=>0,"y"=>1,"z"=>2,_=>-1 };
+
+        private static string[] Alignment(JToken token,int axis)
+        {
+            var edges=new string[3];
+            if (token==null) return edges;
+            if (token is not JObject align || align.Count==0)
+                throw new ArgumentException("shape.scene.align: expected one or two transverse axes.");
+            foreach (var rule in align.Properties())
+            {
+                int d=Axis(rule.Name);
+                if (d<0 || d==axis || rule.Value.Type!=JTokenType.String ||
+                    (string)rule.Value is not ("min" or "center" or "max"))
+                    throw new ArgumentException("shape.scene.align: use min, center or max on axes other than the layout axis.");
+                edges[d]=(string)rule.Value;
+            }
+            return edges;
+        }
+
         private static JObject Layout(GameObject root,JObject request)
         {
             UnityEditPreview.Clear();
-            UnityMeshEdit.Fields(request,"action","ids","axis","gap","maxDistance");
-            int axis=(string)request["axis"] switch { "x"=>0,"y"=>1,"z"=>2,_=>-1 };
+            UnityMeshEdit.Fields(request,"action","ids","axis","gap","maxDistance","align");
+            int axis=Axis((string)request["axis"]);
             if (axis<0 || request["ids"] is not JArray ids || ids.Count is <2 or >128 || ids.Any(i=>i.Type!=JTokenType.String))
                 throw new ArgumentException("shape.scene.layout: use axis x/y/z and 2 to 128 disjoint transform IDs.");
+            var align=Alignment(request["align"],axis);
             var model=root.GetComponent<UnityShapeModel>();
             var parts=ids.Select(id=>UnityModelEdit.Resolve(root,model,(string)id)).ToArray();
             if (parts.Distinct().Count()!=parts.Length || parts.Any(p=>parts.Any(q=>q!=p && p.IsChildOf(q))))
@@ -240,17 +260,28 @@ namespace SceneReplay.Unity.Editor
             float limit=request["maxDistance"]==null?100:UnityMeshEdit.Number(request["maxDistance"],0,100000);
             RequireStatic(root,parts);
             var boxes=parts.Select(Measure).ToArray();
+            // Match the first world-space box on requested axes. Keep other transverse coordinates fixed.
+            float Correction(int i,Bounds current,int d) => align[d] switch
+            {
+                "min"=>boxes[0].min[d]-current.min[d],
+                "center"=>boxes[0].center[d]-current.center[d],
+                "max"=>boxes[0].max[d]-current.max[d],
+                _=>boxes[i].center[d]-current.center[d]
+            };
             var stamps=parts.Select(p=>UnitySelectionStamp.Capture(p.gameObject)).ToArray();
             var next=parts.Select(p=>p.position).ToArray();
             float edge=boxes[0].max[axis];
             var changes=new JArray();
             for (int i=1;i<parts.Length;i++)
             {
-                float shift=edge+gap-boxes[i].min[axis];
-                if (Mathf.Abs(shift)>limit) throw new ArgumentException("shape.scene.travel: layout exceeds maxDistance.");
-                next[i][axis]+=shift;
-                changes.Add(new JObject { ["id"]=Id(parts[i]),["offset"]=shift,["to"]=UnityMeshRegions.Vec(next[i]) });
-                edge=boxes[i].max[axis]+shift;
+                var delta=Vector3.zero;
+                for (int d=0;d<3;d++)
+                    delta[d]=d==axis?edge+gap-boxes[i].min[d]:Correction(i,boxes[i],d);
+                if (!float.IsFinite(delta.sqrMagnitude) || delta.magnitude>limit)
+                    throw new ArgumentException("shape.scene.travel: layout exceeds maxDistance.");
+                next[i]+=delta;
+                changes.Add(new JObject { ["id"]=Id(parts[i]),["offset"]=delta[axis],["to"]=UnityMeshRegions.Vec(next[i]) });
+                edge=boxes[i].max[axis]+delta[axis];
             }
             return JObject.Parse(UnityEditPreview.Stage(root,changes,parts.Length-1,()=>
             {
@@ -271,6 +302,9 @@ namespace SceneReplay.Unity.Editor
                         var current=Measure(parts[i]);
                         if (Mathf.Abs(current.min[axis]-end-gap)>1e-4f)
                             throw new InvalidOperationException("shape.scene.layout: requested gap could not be verified.");
+                        for (int d=0;d<3;d++)
+                            if (d!=axis && Mathf.Abs(Correction(i,current,d))>1e-4f)
+                                throw new InvalidOperationException("shape.scene.align: requested alignment could not be verified.");
                         end=current.max[axis];
                     }
                 });

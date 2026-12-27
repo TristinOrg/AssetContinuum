@@ -131,13 +131,14 @@ async def preview_assembly(sdk, reference):
 | 目的 | 单次请求 |
 | --- | --- |
 | 分页读取层级 | `{"mode":"scene","action":"inventory","kind":"static","limit":50}` |
-| 固定首件并按世界包围盒间隔排列 | `{"mode":"scene","action":"layout","ids":["unity:123","unity:456"],"axis":"x","gap":0.1,"maxDistance":5}` |
+| 按首件底面和背面排成一行 | `{"mode":"scene","action":"layout","ids":["unity:123","unity:456"],"axis":"x","gap":0.1,"align":{"y":"min","z":"max"},"maxDistance":5}` |
 | 把部件的插头对准插座 | `{"mode":"assemble","links":[{"moving":"unity:123","plug":"unity:124","socket":"unity:456","gap":0.01,"twist":30}],"maxDistance":5}` |
 | 检查场景预算 | `{"mode":"budget","action":"audit","maxTriangles":100000,"maxDraws":80,"maxUniqueBytes":16777216}` |
 | 预览共享相同静态网格 | `{"mode":"budget","action":"deduplicate"}` |
 
 - `inventory` 最多遍历 5 万个 Transform，每页最多 200 行。下一页沿用相同筛选与 `revision`，把 `next` 填入 `offset`。查找空插座节点时移除 `kind` 筛选。实例 ID 只在当前会话有效。
-- 布局要求 2–128 个互不嵌套的独立静态目标。装配按先后顺序执行最多 64 个连接，`plug` 属于 `moving`，间距沿插座前向，扭角以度计。移动受 `maxDistance` 限制，仍需单独检查碰撞。
+- 布局要求 2–128 个互不嵌套的独立静态目标。固定首件，在世界 `axis` 正方向依序留出 `gap`。`align` 可选，另两轴分别可对齐首件世界包围盒的最小值 `min`、中心 `center` 或最大值 `max`。未指定的轴保持不变。`maxDistance` 限制每件的三维位移，预览中的 `offset` 仅为排列轴偏移，完整世界位置见 `to`。
+- 装配按先后顺序执行最多 64 个连接，`plug` 属于 `moving`，间距沿插座前向，扭角以度计。移动受 `maxDistance` 限制，仍需单独检查碰撞。
 - 预算的 `draws` 是剔除、LOD、批处理和着色器多遍处理前的估算值。`uniqueBytes` 只统计范围内的独立顶点和索引缓冲。查看 `passed`、`failures` 和 `potentialBytes`。只有来源兼容、材质一致且缓冲逐字节相同的合格网格才会共享，应用后再审计一次。
 
 在已绑定的静态模型上，可以用 [scene-annotate](LiveModelEditing.md) 给部件、插头和插座指定唯一角色。以下请求先预览，再通过 `scenereplay_apply` 提交。
