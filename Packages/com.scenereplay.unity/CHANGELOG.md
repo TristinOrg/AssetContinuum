@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Inspect imported character controls with compact replies. Use the optional UniVRM 1.0 integration to preview and save startup expressions, preserve previous inputs and protect driven morphs.
+- Align static scene objects to the first object and check final clearance against selected neighbors before applying a layout.
+
 - Removed UnityCharacterBuilder and its character, clothing and hair presets. Character editing and variant saving now require an existing model. Kept the shader referenced by saved Prefabs.
 
 - Preserve complete live object IDs on Unity 6.5 and later, while keeping signed instance IDs on Unity 2022.3. Updated physics and renderer tests for both editor versions.

@@ -4,7 +4,9 @@
 
 [Product direction, scope and next task](ROADMAP.md) · [Check a compiled Unity mesh script before applying it](Docs/AI/LiveModelEditing.md#check-a-compiled-mesh-script)
 
-**Edit a selected Unity model with an agent.** [Query parts, preview a patch and apply it with native Undo](Docs/AI/LiveModelEditing.md).
+**Use an agent to edit existing Unity models, characters and scenes.** [Query parts, preview a patch and apply it with native Undo](Docs/AI/LiveModelEditing.md).
+
+For characters, start with `{"mode":"character","action":"analyze","compact":true}`. For static scene objects, query `scene/inventory` before using [layout alignment and clearance](Docs/AI/NativeMCP.zh-CN.md#场景装配与预算).
 
 Use `scenereplay_agent` on a selected static FBX to analyze, preview a goal, apply a checked result, or reuse a versioned recipe across selections. [MCP examples and limits](Docs/AI/NativeMCP.zh-CN.md)
 

@@ -10,6 +10,9 @@ All notable repository-level changes are documented here. Package-specific detai
 
 ### Added
 
+- Inspect imported character controls with compact replies. Use the optional UniVRM 1.0 integration to preview and save startup expressions, preserve previous inputs and protect driven morphs.
+- Align static scene objects to the first object and check final clearance against selected neighbors before applying a layout.
+
 - Bernstein lattice deformation, local Bézier patch discovery and editable straight runs with rigid end fittings.
 - Periodic relief recovery, thin-face preservation and separate handling of zero-area source faces.
 - Multi-round visual correction with optional independent view validation, atomic replay and a Python client.
