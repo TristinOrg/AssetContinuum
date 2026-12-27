@@ -88,6 +88,15 @@ namespace SceneReplay.Unity.Editor
                     continue;
                 }
                 rig ??= UnityCharacterRig.Resolve(root);
+                if (kind == "hand")
+                {
+                    Fields(edit,"bone","curl","mirror");
+                    if (edit["mirror"]!=null && edit["mirror"].Type!=JTokenType.Boolean)
+                        throw new ArgumentException("shape.character.hand: expected boolean mirror.");
+                    operations.Add(UnityCharacterHands.Prepare(root,rig,Text(edit,"bone"),
+                        (bool?)edit["mirror"]==true,Number(edit["curl"],0,1),Claim));
+                    continue;
+                }
                 if (kind == "headRatio")
                 {
                     Fields(edit,"heads");

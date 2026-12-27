@@ -90,8 +90,70 @@ namespace SceneReplay.Unity.Tests
             StringAssert.Contains("left/right",result["risks"].ToString());
         }
 
+        private Newtonsoft.Json.Linq.JObject Edit(string edits,string action="edit") =>
+            UnityModelAgent.Run(root,"{'mode':'character','action':'"+action+"','edits':["+edits+"]}");
+
+        private const string Curl="{'kind':'hand','bone':'LeftHand','curl':0.23}";
+
         [Test]
-        public void AnimatorWinsOverNameGuessOnACompleteHumanoid()
+        public void HandOnlyWritesSelectedDigitsAndSupportsPreviewAndUndo()
+        {
+            var rig=BuildHumanoid(true);
+            var finger=rig[Bone.LeftMiddleIntermediate];
+            root.transform.rotation=Quaternion.Euler(14,63,0);
+            rig[Bone.LeftHand].localRotation=Quaternion.Euler(18,-9,24);
+            var before=rig.ToDictionary(p=>p.Key,p=>p.Value.localRotation);
+            var plan=Edit(Curl,"preview");
+            CollectionAssert.Contains(plan["analysis"]["rig"]["hands"].Select(x=>(string)x),"LeftHand");
+            foreach(var p in rig) Assert.AreEqual(before[p.Key],p.Value.localRotation);
+            UnityModelAgent.Run(root,"{'mode':'character','action':'apply','ticket':'"+plan["ticket"]+"'}");
+            Assert.Greater(Quaternion.Angle(before[Bone.LeftMiddleIntermediate],finger.localRotation),4);
+            foreach(var p in rig)
+                if(!p.Value.IsChildOf(rig[Bone.LeftHand]) || p.Key==Bone.LeftHand)
+                    Assert.AreEqual(before[p.Key],p.Value.localRotation,p.Key.ToString());
+            UnityEditor.Undo.PerformUndo();
+            foreach(var p in rig) Assert.AreEqual(before[p.Key],p.Value.localRotation,p.Key.ToString());
+        }
+
+        [Test]
+        public void MirroredHandsSetAbsoluteTargetsWithoutCumulativeCurl()
+        {
+            var rig=BuildHumanoid(true);
+            string request=Curl.Replace("0.23","0.45,'mirror':true");
+            var tracked=new[]{rig[Bone.LeftMiddleIntermediate],rig[Bone.RightMiddleIntermediate]};
+            var initial=tracked.Select(b=>b.localRotation).ToArray();
+            Edit(request);
+            var first=tracked.Select(b=>b.localRotation).ToArray();
+            Edit(Curl);
+            Edit(request);
+            for(int i=0;i<tracked.Length;i++)
+            {
+                Assert.Greater(Quaternion.Angle(first[i],initial[i]),10);
+                Assert.Less(Quaternion.Angle(first[i],tracked[i].localRotation),.1f);
+            }
+        }
+
+        [Test]
+        public void HandRequiresCompleteHumanoidBindings()
+        {
+            BuildHumanoid(false);
+            StringAssert.Contains("shape.character.hand",Assert.Throws<System.ArgumentException>(()=>Edit(Curl)).Message);
+        }
+
+        [TestCase("1.1")]
+        [TestCase("-0.01")]
+        [TestCase("0.2,'mirror':1")]
+        [TestCase("0.2},{'kind':'pose','bone':'LeftThumbDistal','euler':[0,20,0]")]
+        [TestCase("0.2,'mirror':true},{'kind':'hand','bone':'RightHand','curl':0.4")]
+        public void InvalidAndConflictingHandEditsDoNotWrite(string replacement)
+        {
+            var rig=BuildHumanoid(true);
+            var before=rig.ToDictionary(p=>p.Key,p=>p.Value.localRotation);
+            Assert.Throws<System.ArgumentException>(()=>Edit(Curl.Replace("0.23",replacement)));
+            foreach(var p in rig) Assert.AreEqual(before[p.Key],p.Value.localRotation);
+        }
+
+        private Dictionary<Bone,Transform> BuildHumanoid(bool fingers)
         {
             var rig=new Dictionary<Bone,Transform>();
             Transform Joint(Bone role,Transform parent,float x,float y,float z=0)
@@ -110,14 +172,28 @@ namespace SceneReplay.Unity.Tests
                 int side=left ? -1 : 1;
                 var arm=Joint(left ? Bone.LeftUpperArm : Bone.RightUpperArm,chest,side*0.3f,0.15f);
                 var elbow=Joint(left ? Bone.LeftLowerArm : Bone.RightLowerArm,arm,side*0.35f,0);
-                Joint(left ? Bone.LeftHand : Bone.RightHand,elbow,side*0.25f,0);
+                var hand=Joint(left ? Bone.LeftHand : Bone.RightHand,elbow,side*0.25f,0);
+                if (fingers)
+                {
+                    int slot=0;
+                    foreach(string digit in new[]{"Thumb","Index","Middle","Ring","Little"})
+                    {
+                        Bone Key(string link)=>System.Enum.Parse<Bone>((left?"Left":"Right")+digit+link);
+                        var start=Joint(Key("Proximal"),hand,side*(slot==0?.022f:.07f),slot==0?-.01f:0,(2.5f-slot)*.02f);
+                        var mid=Joint(Key("Intermediate"),start,side*.032f,0,slot==0?.025f:0);
+                        Joint(Key("Distal"),mid,side*.021f,0,slot==0?.018f:0);
+                        slot++;
+                    }
+                }
                 var thigh=Joint(left ? Bone.LeftUpperLeg : Bone.RightUpperLeg,hips,side*0.15f,-0.45f);
                 var knee=Joint(left ? Bone.LeftLowerLeg : Bone.RightLowerLeg,thigh,0,-0.45f);
                 Joint(left ? Bone.LeftFoot : Bone.RightFoot,knee,0,-0.4f,0.1f);
             }
             Child("Head");
             avatar=AvatarBuilder.BuildHumanAvatar(root,new HumanDescription {
-                skeleton=System.Array.Empty<SkeletonBone>(),
+                skeleton=fingers ? root.GetComponentsInChildren<Transform>().Select(t=>new SkeletonBone {
+                    name=t.name, position=t.localPosition, rotation=t.localRotation, scale=t.localScale
+                }).ToArray() : System.Array.Empty<SkeletonBone>(),
                 human=rig.Select(p=>new HumanBone { humanName=HumanTrait.BoneName[(int)p.Key],
                     boneName=p.Value.name,limit=new HumanLimit { useDefaultValues=true } }).ToArray()
             });
@@ -125,7 +201,14 @@ namespace SceneReplay.Unity.Tests
             var animator=root.AddComponent<Animator>();
             animator.avatar=avatar;
             animator.Rebind();
-            Assert.AreSame(head,UnityCharacterRig.Resolve(root)[Bone.Head]);
+            return rig;
+        }
+
+        [Test]
+        public void AnimatorWinsOverNameGuessOnACompleteHumanoid()
+        {
+            var rig=BuildHumanoid(false);
+            Assert.AreSame(rig[Bone.Head],UnityCharacterRig.Resolve(root)[Bone.Head]);
             var result=UnityCharacterRig.Analyze(root);
             Assert.IsTrue((bool)result["complete"],result.ToString());
             Assert.AreEqual("humanoid",(string)result["bones"]["Head"]["source"]);

@@ -91,6 +91,7 @@ namespace SceneReplay.Unity.Editor
         {
             internal readonly Dictionary<Bone,Transform> Bones = new();
             internal readonly HashSet<Bone> Humanoid = new();
+            internal Avatar Avatar;
             internal readonly JObject Ambiguous = new();
             internal readonly JArray Risks = new();
         }
@@ -114,6 +115,7 @@ namespace SceneReplay.Unity.Editor
             if (animators.Length==1)
             {
                 var animator=animators[0];
+                result.Avatar=animator.avatar;
                 scope=animator.transform;
                 foreach (var role in Roles)
                 {
@@ -219,7 +221,8 @@ namespace SceneReplay.Unity.Editor
             return new JObject {
                 ["valid"]=bones.Count>0 && map.Risks.Count==0 && map.Ambiguous.Count==0,
                 ["complete"]=missing.Count==0, ["bones"]=bones, ["missing"]=missing,
-                ["ambiguous"]=map.Ambiguous, ["risks"]=map.Risks, ["measurements"]=lengths, ["directions"]=directions
+                ["ambiguous"]=map.Ambiguous, ["risks"]=map.Risks, ["measurements"]=lengths, ["directions"]=directions,
+                ["hands"]=UnityCharacterHands.Available(map.Avatar,map.Humanoid,map.Bones)
             };
         }
     }
