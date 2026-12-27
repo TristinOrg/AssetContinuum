@@ -10,6 +10,71 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class HeadProportionTests
     {
+        [TestCase(true,false)]
+        [TestCase(false,false)]
+        [TestCase(true,true)]
+        public void OnlyRealEyeInfluenceLocatesTheChinAboveHairEnds(bool useEyes,bool duplicate=false)
+        {
+            using var sample=new SkinnedSample();
+            var selection=Selection.objects;
+            Transform Joint(string label)
+            {
+                var bone=new GameObject(label).transform;
+                bone.SetParent(sample.Head,false);
+                return bone;
+            }
+            var bones=new[]{sample.Head,Joint("LeftEye"),Joint("RightEye"),Joint("Accessory")};
+            Mesh Surface(string name,float low,float high,int driver,bool eyes)
+            {
+                var go=new GameObject(name);
+                go.transform.SetParent(sample.Root.transform,false);
+                var skin=go.AddComponent<SkinnedMeshRenderer>();
+                skin.bones=bones;
+                skin.rootBone=sample.Head;
+                BoneWeight W(int index)=>new BoneWeight { boneIndex0=index, weight0=1 };
+                var rigid=W(driver);
+                var mesh=new Mesh {
+                    vertices=new[]{Vector3.up*low,new Vector3(.1f,high),new Vector3(-.1f,high),
+                        new Vector3(-.03f,1.6f),new Vector3(.03f,1.6f),Vector3.up*1.62f},
+                    triangles=new[]{0,1,2,3,4,5},
+                    bindposes=System.Array.ConvertAll(bones,b=>b.worldToLocalMatrix),
+                    boneWeights=new[]{rigid,rigid,rigid,eyes?W(1):rigid,eyes?W(2):rigid,rigid}
+                };
+                mesh.AddBlendShapeFrame("A",100,new Vector3[6],null,null);
+                skin.sharedMesh=mesh;
+                return mesh;
+            }
+            var a=Surface("A",1.5f,1.7f,0,useEyes);
+            var b=Surface("B",1.2f,1.8f,duplicate ? 0 : 3,duplicate);
+            try
+            {
+                var pos=sample.Head.position;
+                const string edit="{'mode':'character','action':'edit','edits':[{'kind':'headRatio','heads':5}]}";
+                if (duplicate)
+                {
+                    StringAssert.Contains("ambiguous facial",Assert.Throws<ArgumentException>(()=>
+                        UnityModelAgent.Run(sample.Root,edit)).Message);
+                    Assert.AreEqual(pos,sample.Head.position);
+                    Assert.AreEqual(Vector3.one,sample.Head.localScale);
+                    return;
+                }
+                var result=UnityModelAgent.Run(sample.Root,edit)["changes"][0];
+                Assert.AreEqual(useEyes ? "face" : "envelope",(string)result["chinSource"]);
+                Assert.AreEqual(useEyes ? 6f : 3f,(float)result["before"],.001f);
+                Assert.AreEqual(5f,(float)result["after"],.01f);
+                Assert.AreEqual(0f,(float)result["chinDrift"],.0001f);
+                Undo.PerformUndo();
+                Assert.AreEqual(pos,sample.Head.position);
+                Assert.AreEqual(Vector3.one,sample.Head.localScale);
+            }
+            finally
+            {
+                Selection.objects=selection;
+                Object.DestroyImmediate(a);
+                Object.DestroyImmediate(b);
+            }
+        }
+
         [TestCase(3.5f)]
         [TestCase(5f)]
         public void FitsBakedHeadAndPreservesCollar(float heads)

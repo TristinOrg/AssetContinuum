@@ -105,7 +105,7 @@ namespace SceneReplay.Unity.Editor
                         throw new ArgumentException("shape.character.head: fit proportions as the final step.");
                     var head=ResolveBone(rig,"Head");
                     float ratio=Number(edit["heads"],3,10);
-                    operations.Add(()=>UnityHeadProportion.Fit(root,head,ratio));
+                    operations.Add(()=>UnityHeadProportion.Fit(root,head,ratio,rig));
                     continue;
                 }
                 if (kind is "pose" or "aim")
