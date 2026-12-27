@@ -314,6 +314,22 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void RetargetArmsRejectsAnEarlierShoulderWidthChange()
+        {
+            var rig=BuildHumanoid(true,eyes:true);
+            var previous=Selection.objects;
+            try
+            {
+                UnityModelAgent.Run(root,Retarget.Replace("armLength","shoulderWidth").Replace("true","false"));
+                var before=rig.ToDictionary(p=>p.Key,p=>p.Value.localPosition);
+                Assert.Throws<System.ArgumentException>(()=>UnityModelAgent.Run(root,Retarget));
+                Assert.AreSame(avatar,root.GetComponent<Animator>().avatar);
+                foreach (var (role,joint) in rig) Assert.AreEqual(before[role],joint.localPosition);
+            }
+            finally { Selection.objects=previous; }
+        }
+
+        [Test]
         public void RetargetArmsRejectsAnAlreadyDisplacedElbowWithoutResettingIt()
         {
             var rig=BuildHumanoid(true,eyes:true);

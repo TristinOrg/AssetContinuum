@@ -66,6 +66,8 @@ namespace SceneReplay.Unity.Editor
                 var end=bindings[(int)hand];
                 if (!start || !mid || !end || !mid.IsChildOf(start) || !end.IsChildOf(mid))
                     throw Invalid("expected both fully mapped arm chains.");
+                if (!(Vector3.Distance(bones[rest[start]].position,start.localPosition)<=.00001f))
+                    throw Invalid("the upper arm differs from its Avatar rest position. Check prior shoulder edits.");
                 for (var joint=end;joint!=start;joint=joint.parent)
                 {
                     if (!rest.TryGetValue(joint,out int i) ||

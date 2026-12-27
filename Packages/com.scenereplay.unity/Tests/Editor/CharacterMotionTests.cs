@@ -13,6 +13,7 @@ namespace SceneReplay.Unity.Tests
     {
         [TestCase("Hips/Head","Pose",0.1f,"overwritten")]
         [TestCase("Hips","Pose",0.1f,"retained")]
+        [TestCase("OtherRig/Hips","Pose",0.1f,"reject")]
         [TestCase("Hips/Head","Missing",0.1f,"reject")]
         [TestCase("Hips/Head","Pose",-0.1f,"reject")]
         [TestCase("Hips/Head","Pose",0.3f,"reject")]
@@ -217,6 +218,10 @@ namespace SceneReplay.Unity.Tests
                     Assert.AreEqual(count,((JArray)Call(Batch(count))["motionCheck"]).Count);
                 foreach (var invalid in new[]{Batch(0),Batch(9),new JArray(Batch(1)[0],false)})
                     Assert.Throws<ArgumentException>(()=>Call(invalid));
+                var missing=EditorCurveBinding.FloatCurve("OtherRig/Head",typeof(Transform),"m_LocalScale.y");
+                AnimationUtility.SetEditorCurve(first,missing,AnimationCurve.Linear(0,1,1,2));
+                StringAssert.Contains("OtherRig/Head",Assert.Throws<ArgumentException>(()=>Call(Batch(1))).Message);
+                AnimationUtility.SetEditorCurve(first,missing,null);
                 var pair=Batch(2);
                 pair[0]["review"]=pair[1]["review"]=true;
                 Assert.Throws<ArgumentException>(()=>Call(pair));

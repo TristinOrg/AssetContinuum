@@ -58,6 +58,15 @@ namespace SceneReplay.Unity.Editor
                 throw Invalid("use a non-legacy clip and a time within its duration.");
             if (clip.humanMotion && !(animator.avatar && animator.avatar.isValid && animator.avatar.isHuman))
                 throw Invalid("a humanoid clip requires a valid Humanoid avatar.");
+            // A Playable can advance normally while every curve targets a missing hierarchy.
+            // A no-op sample would otherwise report every requested change as retained.
+            var tracks=AnimationUtility.GetCurveBindings(clip).Where(b=>b.type==typeof(Transform))
+                .Select(b=>b.path).Distinct().ToArray();
+            if (!clip.humanMotion && tracks.Length==0)
+                throw Invalid("the generic clip has no Transform tracks for the sampled skeleton.");
+            foreach (var path in tracks)
+                if (!string.IsNullOrEmpty(path) && !animator.transform.Find(path))
+                    throw Invalid("missing Transform track target: "+path);
             return (animator,clip);
         }
 
