@@ -71,7 +71,7 @@ namespace SceneReplay.Unity.Tests
             var report=UnityMechanicalAssembly.Inspect(root);
             Assert.AreEqual(1,report["constraints"].Count(),report.ToString());
             var pair=report["constraints"][0];
-            Assert.AreEqual("unity:"+reference.GetInstanceID(),(string)pair["reference"]);
+            Assert.AreEqual(UnitySessionId.Selector(reference),(string)pair["reference"]);
             Assert.AreEqual(0.53f*Mathf.Cos(Mathf.PI/16)-0.5f,(float)pair["clearance"],0.0001f);
             Assert.AreEqual(1,(float)pair["overlap"],0.0001f);
             var joint=pair["joints"].Single(j=>(string)j["kind"]==kind);

@@ -58,7 +58,7 @@ namespace SceneReplay.Unity.Tests
             Assert.IsNotEmpty((string)plan["review"]["diffBase64"]);
             var rounds=(JArray)plan["rounds"];
             Assert.AreEqual(2,rounds.Count);
-            CollectionAssert.AreEquivalent(new[]{"unity:"+left.GetInstanceID(),"unity:"+right.GetInstanceID()},
+            CollectionAssert.AreEquivalent(new[]{UnitySessionId.Selector(left),UnitySessionId.Selector(right)},
                 rounds.Select(r=>(string)r["selected"]["focus"]));
             Assert.IsTrue(JToken.DeepEquals(rounds[0]["after"],rounds[1]["before"]));
             Assert.Less((float)rounds[0]["after"]["minIoU"],1);
@@ -148,7 +148,7 @@ namespace SceneReplay.Unity.Tests
         {
             var stamp=UnitySelectionStamp.Capture(root);
             var plan=Preview();
-            var second=(string)plan["rounds"][1]["selected"]["focus"]=="unity:"+left.GetInstanceID()?left:right;
+            var second=(string)plan["rounds"][1]["selected"]["focus"]==UnitySessionId.Selector(left)?left:right;
             var original=second.localScale;
             bool intercepted=false;
             // Simulate an editor constraint reasserting the original scale on the second write.

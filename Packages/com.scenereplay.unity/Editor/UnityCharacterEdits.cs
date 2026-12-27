@@ -43,7 +43,7 @@ namespace SceneReplay.Unity.Editor
                         int index=m.GetBlendShapeIndex(channel);
                         if (!Enumerable.Range(0,m.GetBlendShapeFrameCount(index)).Any(k=>m.GetBlendShapeFrameWeight(index,k)>=value))
                             throw new ArgumentException("shape.character.wardrobe: incompatible morph ranges.");
-                        Claim("blendShape:" + target.GetInstanceID() + ":" + channel);
+                        Claim("blendShape:" + UnitySessionId.Of(target) + ":" + channel);
                     }
                     operations.Add(()=>new JObject { ["kind"]="wardrobe",["name"]=channel,
                         ["linked"]=new JArray(skins.Select(s=>Blend(root,s,channel,value))) });
@@ -67,7 +67,7 @@ namespace SceneReplay.Unity.Editor
                     }
                     if (weight > maximum)
                         throw new ArgumentException("shape.character.weight: exceeds authored range for " + name);
-                    Claim("blendShape:" + skin.GetInstanceID() + ":" + name);
+                    Claim("blendShape:" + UnitySessionId.Of(skin) + ":" + name);
                     operations.Add(() => Blend(root,skin,name,weight));
                     continue;
                 }
@@ -161,7 +161,7 @@ namespace SceneReplay.Unity.Editor
         {
             var matches = root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(s =>
                 s.sharedMesh != null && s.sharedMesh.GetBlendShapeIndex(name) >= 0 &&
-                (selector == null || selector == s.name || selector == "unity:" + s.transform.GetInstanceID() ||
+                (selector == null || selector == s.name || selector == UnitySessionId.Selector(s.transform) ||
                 selector == AnimationUtility.CalculateTransformPath(s.transform,root.transform))).Take(2).ToArray();
             if (matches.Length != 1)
                 throw new ArgumentException("shape.character.blendShape: select one renderer containing " + name);

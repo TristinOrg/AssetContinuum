@@ -56,7 +56,7 @@ namespace SceneReplay.Unity.Editor
                 if (Filter==null || Filter.sharedMesh==null)
                     throw new ArgumentException("shape.mesh.selection: focus a static MeshFilter.");
                 var t=Filter.transform;
-                Focus="unity:"+t.GetInstanceID();
+                Focus=UnitySessionId.Selector(t);
                 var model=t.GetComponentInParent<UnityShapeModel>(true);
                 if (Filter.GetComponent<UnitySurfaceBinding>()!=null || Filter.GetComponent<SkinnedMeshRenderer>()!=null ||
                     model!=null && !model.IsImported && (!model.IsHybrid || !model.TryGetNodeId(t,out var id) ||

@@ -57,8 +57,8 @@ namespace SceneReplay.Unity.Editor
         private sealed class State
         {
             private Hash128 hash;
-            private readonly HashSet<int> resources = new();
-            private readonly HashSet<int> skinData = new();
+            private readonly HashSet<ulong> resources = new();
+            private readonly HashSet<ulong> skinData = new();
             private readonly HashSet<string> files = new(StringComparer.Ordinal);
             private readonly MaterialPropertyBlock block = new();
             private long remainingBytes = 256L*1024*1024;
@@ -78,7 +78,7 @@ namespace SceneReplay.Unity.Editor
             }
 
             private void Value<T>(T value) where T : unmanaged => hash.Append(ref value);
-            private void Identity(Object obj) => hash.Append(obj == null ? 0 : obj.GetInstanceID());
+            private void Identity(Object obj) => UnitySessionId.Append(ref hash, obj);
 
             private void Asset(string path)
             {
@@ -94,7 +94,7 @@ namespace SceneReplay.Unity.Editor
             private bool First(Object obj)
             {
                 Identity(obj);
-                if (obj == null || !resources.Add(obj.GetInstanceID())) return false;
+                if (obj == null || !resources.Add(UnitySessionId.Bits(obj))) return false;
                 Text(obj.name);
                 if (EditorUtility.IsPersistent(obj)) Asset(AssetDatabase.GetAssetPath(obj));
                 return true;
@@ -105,7 +105,7 @@ namespace SceneReplay.Unity.Editor
                 var go = t.gameObject;
                 Identity(t);
                 Identity(t.parent);
-                hash.Append(go.scene.handle);
+                Value(go.scene.handle);
                 hash.Append(t.GetSiblingIndex());
                 Text(go.name);
                 hash.Append(go.activeSelf ? 1 : 0);
@@ -239,7 +239,7 @@ namespace SceneReplay.Unity.Editor
                     if (bone!=null) Value(bone.localToWorldMatrix);
                 }
                 var mesh=skin.sharedMesh;
-                bool first=mesh!=null && skinData.Add(mesh.GetInstanceID());
+                bool first=mesh!=null && skinData.Add(UnitySessionId.Bits(mesh));
                 Geometry(mesh);
                 if (mesh==null) return;
                 if (mesh.blendShapeCount>1024) throw Limit();

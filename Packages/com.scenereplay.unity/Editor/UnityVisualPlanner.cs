@@ -104,7 +104,7 @@ namespace SceneReplay.Unity.Editor
             {
                 if (job.Candidates.Count>=max-(global && max>1?1:0)) break;
                 var part=candidate.part;
-                string id=model!=null && model.TryGetNodeId(part,out var key)?key:"unity:"+part.GetInstanceID();
+                string id=model!=null && model.TryGetNodeId(part,out var key)?key:UnitySessionId.Selector(part);
                 bool editable=metadata!=null && metadata.TryGetValue(part,out var data) && !string.IsNullOrEmpty(data.Geometry)
                     && data.ShapeType!=ShapeTypes.Group;
                 if (scope=="geometry" && !editable) continue;

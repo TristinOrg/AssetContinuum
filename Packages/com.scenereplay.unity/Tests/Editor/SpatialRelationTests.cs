@@ -31,8 +31,8 @@ namespace SceneReplay.Unity.Tests
         public void TearDown() => Object.DestroyImmediate(root);
 
         private Result Compare(Transform first, Transform second, float tolerance = 0.001f) =>
-            JsonUtility.FromJson<Result>(UnitySpatialRelations.Compare(root, $"unity:{first.GetInstanceID()}",
-                $"unity:{second.GetInstanceID()}", tolerance));
+            JsonUtility.FromJson<Result>(UnitySpatialRelations.Compare(root, UnitySessionId.Selector(first),
+                UnitySessionId.Selector(second), tolerance));
 
         [Test]
         public void MeasuresSeparationAndDirectionsInWorldCoordinates()

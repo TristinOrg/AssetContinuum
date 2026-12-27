@@ -71,7 +71,10 @@ namespace SceneReplay.Unity
             {
                 unchecked
                 {
-                    return ((ReferenceEquals(material, null) ? 0 : material.GetInstanceID()) * 397) ^ color.GetHashCode();
+                    // Equality compares managed references. Hash the same reference, never a scene selector.
+                    int identity = ReferenceEquals(material, null)
+                        ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(material);
+                    return (identity * 397) ^ color.GetHashCode();
                 }
             }
         }

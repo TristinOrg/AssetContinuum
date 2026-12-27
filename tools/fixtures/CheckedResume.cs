@@ -14,7 +14,7 @@ public static class CheckedResume
         var result = UnitySceneFleet.Run(root, new JObject
         {
             ["action"] = "bookmark",
-            ["nodeId"] = "unity:" + part.GetInstanceID()
+            ["nodeId"] = UnitySessionId.Selector(part)
         });
         return result["bookmark"].ToString(Formatting.None);
     }

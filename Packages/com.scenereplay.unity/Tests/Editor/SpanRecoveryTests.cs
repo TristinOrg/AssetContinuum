@@ -178,8 +178,8 @@ namespace SceneReplay.Unity.Tests
         private JObject Anchored(GameObject follower=null)
         {
             var request=new JObject { ["mode"]="span", ["axis"]="x", ["anchor"]="low", ["factor"]=1.2,
-                ["focus"]="unity:"+root.transform.GetInstanceID() };
-            if (follower!=null) request["follow"]="unity:"+follower.transform.GetInstanceID();
+                ["focus"]=UnitySessionId.Selector(root.transform) };
+            if (follower!=null) request["follow"]=UnitySessionId.Selector(follower.transform);
             return UnityModelAgent.Run(root,request.ToString());
         }
 

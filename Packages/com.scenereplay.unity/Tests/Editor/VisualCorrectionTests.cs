@@ -65,7 +65,7 @@ namespace SceneReplay.Unity.Tests
             b.transform.SetParent(root.transform,false);
             b.transform.localPosition=Vector3.right*2;
             var request=Request();
-            request["focus"]="unity:"+a.transform.GetInstanceID();
+            request["focus"]=UnitySessionId.Selector(a.transform);
             a.transform.localScale=Vector3.one*0.8f;
             var plan=UnityVisualCorrection.Run(root,request);
             Assert.IsNotNull(plan["ticket"],plan["reason"]?.ToString());

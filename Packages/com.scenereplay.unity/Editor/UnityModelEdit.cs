@@ -63,8 +63,7 @@ namespace SceneReplay.Unity.Editor
         {
             Transform target = null;
             if (model != null) model.TryGetTransform(id, out target);
-            if (target == null && id.StartsWith("unity:", StringComparison.Ordinal) && int.TryParse(id.Substring(6), out int key))
-                target = EditorUtility.InstanceIDToObject(key) as Transform;
+            if (target == null) target = UnitySessionId.Resolve(id);
             if (target == null || !target.IsChildOf(root.transform))
                 throw new ArgumentException($"shape.target.missing: refresh the inventory for '{id}'.");
             return target;

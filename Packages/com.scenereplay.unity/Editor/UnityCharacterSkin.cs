@@ -109,7 +109,7 @@ namespace SceneReplay.Unity.Editor
         }
 
         private static JObject Describe(Transform t,Transform root) => new() {
-            ["id"]="unity:"+t.GetInstanceID(), ["name"]=t.name,
+            ["id"]=UnitySessionId.Selector(t), ["name"]=t.name,
             ["path"]=AnimationUtility.CalculateTransformPath(t,root)
         };
 

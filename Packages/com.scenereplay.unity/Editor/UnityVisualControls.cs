@@ -35,7 +35,7 @@ namespace SceneReplay.Unity.Editor
                 throw new ArgumentException("shape.vision.focus: supply a node id.");
             id=(string)request["focus"];
             target=id==null ? root.transform : UnityModelEdit.Resolve(root,model,id);
-            id ??= "unity:"+target.GetInstanceID();
+            id ??= UnitySessionId.Selector(target);
             string strategy=(string)request["strategy"]??"auto";
             if (strategy is not ("auto" or "geometry" or "transform"))
                 throw new ArgumentException("shape.vision.strategy: choose auto, geometry or transform.");

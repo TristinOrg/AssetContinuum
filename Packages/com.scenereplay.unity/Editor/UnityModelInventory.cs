@@ -20,7 +20,7 @@ namespace SceneReplay.Unity.Editor
                 foreach (var pair in model.EnumerateBindings()) ids.Add(pair.Key, pair.Value);
                 foreach (var pair in model.EnumerateSemantics()) semantics.Add(pair.Key, pair.Value);
             }
-            string Id(Transform t) => ids.TryGetValue(t, out var id) ? id : $"unity:{t.GetInstanceID()}";
+            string Id(Transform t) => ids.TryGetValue(t, out var id) ? id : UnitySessionId.Selector(t);
             var parts = new JArray();
             int hits = 0;
             foreach (Transform part in root.GetComponentsInChildren<Transform>(true))

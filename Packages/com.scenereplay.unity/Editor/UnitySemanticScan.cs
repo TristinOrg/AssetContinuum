@@ -169,7 +169,7 @@ namespace SceneReplay.Unity.Editor
                 var t=all[i];
                 if (!t.TryGetComponent<MeshFilter>(out var filter)) continue;
                 string prefix="m"+i;
-                string focus=model!=null && model.TryGetNodeId(t,out var id)?id:asset?prefix:"unity:"+t.GetInstanceID();
+                string focus=model!=null && model.TryGetNodeId(t,out var id)?id:asset?prefix:UnitySessionId.Selector(t);
                 bool whole=requested==null || requested==prefix || requested==focus;
                 if (!whole && !requested.StartsWith(prefix+".r",StringComparison.Ordinal)) continue;
                 var mesh=filter.sharedMesh;

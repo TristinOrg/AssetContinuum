@@ -41,7 +41,7 @@ public static class SceneReplayAgentSmoke
 
     // Persist a read-only part locator and a deliberately stale ticket across two Editor processes.
     private const string MachinePath = "Assets/Bookmark.unity", MeshPath = "Assets/BookmarkPart.fbx";
-    private static string PartId(Transform part) => "unity:" + part.GetInstanceID();
+    private static string PartId(Transform part) => UnitySessionId.Selector(part);
 
     private static string Layout(GameObject root, string left, string right) =>
         (string)UnitySceneFleet.Run(root, new JObject { ["action"]="layout", ["axis"]="x",

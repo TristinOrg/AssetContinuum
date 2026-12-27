@@ -29,7 +29,7 @@ namespace SceneReplay.Unity.Editor
                 throw new ArgumentException("shape.socket.links: supply 1 to 64 attachments.");
             var selection = new UnityRoleSelection(root);
             Transform Find(JToken token) => selection.Find(token, "socket");
-            string Id(JToken token,Transform t)=>token.Type==JTokenType.String ? (string)token : "unity:"+t.GetInstanceID();
+            string Id(JToken token,Transform t)=>token.Type==JTokenType.String ? (string)token : UnitySessionId.Selector(t);
             var portable=new JArray();
             var plan=new List<Link>();
             var changes=new JArray();

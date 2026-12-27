@@ -275,7 +275,7 @@ public static class FbxBenchmark
                 if (parts.ContainsKey(id+".raw")) Count(id+".raw",filter.sharedMesh.triangles.Length/3);
                 else
                 {
-                    var scan = UnityMeshRegions.Inspect(t.gameObject,"unity:"+t.GetInstanceID(),retainDegenerate:true);
+                    var scan = UnityMeshRegions.Inspect(t.gameObject,UnitySessionId.Selector(t),retainDegenerate:true);
                     foreach (var region in scan["regions"])
                         Count(id+"."+(string)region["id"],(int)region["triangles"]);
                 }
@@ -304,7 +304,7 @@ public static class FbxBenchmark
         foreach (var filter in root.GetComponentsInChildren<MeshFilter>(true))
         {
             int mesh=index++;
-            string focus="unity:"+filter.transform.GetInstanceID();
+            string focus=UnitySessionId.Selector(filter.transform);
             var stamp=UnitySelectionStamp.Capture(root);
             JObject plan;
             try

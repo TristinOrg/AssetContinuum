@@ -158,7 +158,7 @@ namespace SceneReplay.Unity.Editor
                     throw new ArgumentException($"shape.bounds.invalid: invalid renderer bounds on '{t.name}'.");
                 return new Part
                 {
-                    Renderer = r, Id = ids != null && ids.TryGetValue(t, out string id) ? id : $"unity:{t.GetInstanceID()}",
+                    Renderer = r, Id = ids != null && ids.TryGetValue(t, out string id) ? id : UnitySessionId.Selector(t),
                     Box = r.bounds, Matrix = t.localToWorldMatrix, Children = t.childCount, Support = ground
                 };
             }).ToArray();

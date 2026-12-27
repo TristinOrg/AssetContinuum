@@ -164,12 +164,14 @@ an `ArgumentException` with `ParamName == "refitBox"` before the callback. Ask f
 A linked MeshCollider may coexist with the box. Applying the ticket rechecks the target and groups the mesh
 and collider writes in the same Undo. Batch previews keep the existing primitive shapes.
 
+To address an unbound Transform in the current Editor session, use `SceneReplay.Unity.Editor.UnitySessionId.Selector(part)`. Pass the returned `unity:` string through unchanged. Older Editors use signed instance IDs and Unity 6000.5 or later uses the full decimal EntityId. IDs only identify live objects in that session. Never persist them as bookmarks or parse them as floating-point numbers.
+
 For a delayed edit, pass the saved evidence to the preview. Resolving a bookmark and passing only the resulting ID loses the historical checks if the object changes between those steps.
 
 ```csharp
 // Start from a saved, clean scene. Keep this JSON in the calling tool.
 var record = UnitySceneFleet.Run(selection, new JObject {
-    ["action"] = "bookmark", ["nodeId"] = "unity:" + part.GetInstanceID()
+    ["action"] = "bookmark", ["nodeId"] = UnitySessionId.Selector(part)
 })["bookmark"].ToString();  // part is the selected Transform
 
 // In a later session, after opening the same scene and selecting the same root

@@ -49,7 +49,7 @@ namespace SceneReplay.Unity.Tests
         private JObject Layout()
         {
             var ids=new JArray();
-            foreach (var part in new[]{a,b,c}) ids.Add("unity:"+part.GetInstanceID());
+            foreach (var part in new[]{a,b,c}) ids.Add(UnitySessionId.Selector(part));
             return new JObject { ["action"]="layout",["axis"]="x",["gap"]=0.25,["ids"]=ids };
         }
 

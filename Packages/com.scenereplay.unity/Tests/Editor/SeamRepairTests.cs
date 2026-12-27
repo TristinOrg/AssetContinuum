@@ -18,8 +18,8 @@ namespace SceneReplay.Unity.Tests
 
         private JObject Request => new()
         {
-            ["anchor"]="unity:"+anchor.transform.GetInstanceID(),
-            ["moving"]="unity:"+panel.transform.GetInstanceID(),
+            ["anchor"]=UnitySessionId.Selector(anchor.transform),
+            ["moving"]=UnitySessionId.Selector(panel.transform),
             ["maxGap"]=0.01f
         };
 

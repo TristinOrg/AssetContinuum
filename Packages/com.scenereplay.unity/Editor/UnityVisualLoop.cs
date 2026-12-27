@@ -64,10 +64,10 @@ namespace SceneReplay.Unity.Editor
 
         // Geometry writes can also update matching MeshColliders. Their associations are separate
         // from the visual selection stamp, so protect against changes to them before applying too.
-        private static int[] Colliders(GameObject root)=>root.GetComponentsInChildren<MeshCollider>(true)
-            .SelectMany(c=>new[]{c.GetInstanceID(),c.sharedMesh==null?0:c.sharedMesh.GetInstanceID()}).ToArray();
+        private static ulong[] Colliders(GameObject root)=>root.GetComponentsInChildren<MeshCollider>(true)
+            .SelectMany(c=>new[]{UnitySessionId.Bits(c),UnitySessionId.Bits(c.sharedMesh)}).ToArray();
 
-        private static void Verify(GameObject root,string stamp,int[] colliders)
+        private static void Verify(GameObject root,string stamp,ulong[] colliders)
         {
             UnityModelEdit.RequireScene(root);
             if (stamp!=UnitySelectionStamp.Capture(root) || !colliders.SequenceEqual(Colliders(root)))
@@ -121,7 +121,7 @@ namespace SceneReplay.Unity.Editor
         }
 
         private static JObject Stage(GameObject root,Target frame,List<Step> steps,float minimum,
-            string stamp,int[] colliders,Validation validation)
+            string stamp,ulong[] colliders,Validation validation)
         {
             var changes=new JArray(steps.SelectMany(s=>s.Changes).Select(t=>t.DeepClone()));
             int affected=changes.Select(c=>(string)c["nodeId"]).Where(id=>id!=null).Distinct().Count();

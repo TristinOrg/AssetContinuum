@@ -193,7 +193,7 @@ namespace SceneReplay.Unity.Editor
                     positions:t==reshaped ? positions : null);
                 var box = faces[0].Box;
                 foreach (var face in faces) box.Encapsulate(face.Box);
-                surfaces.Add(new Surface { Id = ids != null && ids.TryGetValue(t, out var id) ? id : $"unity:{t.GetInstanceID()}",
+                surfaces.Add(new Surface { Id = ids != null && ids.TryGetValue(t, out var id) ? id : UnitySessionId.Selector(t),
                     Moving=moves, Reshaped=t==reshaped, Bounds = box, Faces = faces });
                 if (surfaces.Count > 1024) throw new ArgumentException("shape.mesh.limit: select fewer renderers.");
             }

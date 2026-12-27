@@ -200,7 +200,7 @@ namespace SceneReplay.Unity.Editor
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>().Where(r=>r.enabled))
             {
                 var t=renderer.transform;
-                string id=bindings!=null && bindings.TryGetValue(t,out var stable) ? stable : "unity:"+t.GetInstanceID();
+                string id=bindings!=null && bindings.TryGetValue(t,out var stable) ? stable : UnitySessionId.Selector(t);
                 var faces=UnityMeshContacts.Read(renderer,ref remaining);
                 if (faces.Length>0 && faces.Length<=16384) parts.AddRange(Measure(faces,t,id));
                 if (parts.Count>256) throw new ArgumentException("Narrow selection to at most 256 cylindrical features.");

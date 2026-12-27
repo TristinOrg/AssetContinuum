@@ -21,7 +21,7 @@ namespace SceneReplay.Unity.Editor
             var model = root.GetComponent<UnityShapeModel>();
             var ids = model?.EnumerateBindings().ToDictionary(p => p.Key, p => p.Value);
             var data = model?.EnumerateSemantics().ToDictionary(p => p.Key, p => p.Value);
-            string Id(Transform t) => ids != null && ids.TryGetValue(t, out var id) ? id : $"unity:{t.GetInstanceID()}";
+            string Id(Transform t) => ids != null && ids.TryGetValue(t, out var id) ? id : UnitySessionId.Selector(t);
             Transform start = string.IsNullOrEmpty(focus) ? root.transform : UnityModelEdit.Resolve(root, model, focus);
             bool Match(string s) => s?.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
             var rows = new JArray();

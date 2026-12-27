@@ -191,7 +191,7 @@ namespace SceneReplay.Unity.Editor
             (Hash128,string,Bounds,bool) GroupKey(Geometry item)
             {
                 var key=item.Key;
-                foreach (var material in item.Users[0].Materials) key.Append(material.GetInstanceID());
+                foreach (var material in item.Users[0].Materials) UnitySessionId.Append(ref key, material);
                 return (key,AssetDatabase.GetAssetPath(item.Mesh),item.Mesh.bounds,item.Mesh.isReadable);
             }
             var pairs=new List<(Geometry Old,Geometry Shared)>();
@@ -208,8 +208,8 @@ namespace SceneReplay.Unity.Editor
                     if (match==null) { sources.Add(g); continue; }
                     pairs.Add((g,match));
                     foreach (var user in g.Users)
-                        changes.Add(new JObject { ["focus"]="unity:"+user.Filter.transform.GetInstanceID(),
-                            ["oldMesh"]=g.Mesh.GetInstanceID(),["sharedMesh"]=match.Mesh.GetInstanceID(),
+                        changes.Add(new JObject { ["focus"]=UnitySessionId.Selector(user.Filter.transform),
+                            ["oldMesh"]=UnitySessionId.Of(g.Mesh),["sharedMesh"]=UnitySessionId.Of(match.Mesh),
                             ["colliders"]=user.Colliders.Length });
                 }
             }

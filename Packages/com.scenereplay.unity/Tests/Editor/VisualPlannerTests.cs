@@ -44,7 +44,7 @@ namespace SceneReplay.Unity.Tests
         {
             var stamp=UnitySelectionStamp.Capture(root);
             var plan=UnityVisualPlanner.Run(root,request);
-            Assert.AreEqual("unity:"+a.transform.GetInstanceID(),(string)plan["queue"][0]["focus"]);
+            Assert.AreEqual(UnitySessionId.Selector(a.transform),(string)plan["queue"][0]["focus"]);
             for (int i=0;i<3 && !(bool)plan["done"];i++) plan=Continue(plan);
             Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
             Assert.IsTrue((bool)plan["ready"],plan.ToString());

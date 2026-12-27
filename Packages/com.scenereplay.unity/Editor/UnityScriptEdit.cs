@@ -99,7 +99,7 @@ namespace SceneReplay.Unity.Editor
             {
                 var target = targets[i];
                 var patch = Measure(target, script, intent);
-                patch.Report["instance"] = target.Root.GetInstanceID();
+                patch.Report["instance"] = UnitySessionId.Of(target.Root);
                 writes[i] = target.Prepare(patch.Report, patch.Write, patch.Finish);
                 changes.Add(patch.Report);
             }
@@ -135,7 +135,7 @@ namespace SceneReplay.Unity.Editor
             else if (focus is JObject)
             {
                 var part = new UnityRoleSelection(root).Find(focus, "script");
-                focus = "unity:" + part.GetInstanceID();
+                focus = UnitySessionId.Selector(part);
             }
             return new UnityMeshEdit.Target(root, focus);
         }

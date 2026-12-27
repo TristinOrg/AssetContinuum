@@ -40,7 +40,7 @@ namespace SceneReplay.Unity.Editor
             int hits = 0;
             foreach (var part in root.GetComponentsInChildren<Transform>(true))
             {
-                string id = ids != null && ids.TryGetValue(part, out var stable) ? stable : $"unity:{part.GetInstanceID()}";
+                string id = ids != null && ids.TryGetValue(part, out var stable) ? stable : UnitySessionId.Selector(part);
                 UnityPartSemantics data = null;
                 semantics?.TryGetValue(part, out data);
                 if (!where.Properties().All(p => Matches(part, id, data, p.Name, (string)p.Value))) continue;

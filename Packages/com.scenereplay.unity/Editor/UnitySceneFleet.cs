@@ -10,7 +10,7 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Page a large hierarchy, then address an explicit, disjoint subset for group edits.</summary>
     public static class UnitySceneFleet
     {
-        private static string Id(Transform target)=>"unity:"+target.GetInstanceID();
+        private static string Id(Transform target)=>UnitySessionId.Selector(target);
 
         private static int Integer(JObject obj,string name,int fallback,int min,int max)
         {
@@ -167,8 +167,8 @@ namespace SceneReplay.Unity.Editor
                     for (int s=0;s<mesh.subMeshCount;s++)
                         if (mesh.GetTopology(s)==MeshTopology.Triangles) faces+=mesh.GetIndexCount(s)/3;
                 var matrix=node.localToWorldMatrix;
-                revision.Append(node.GetInstanceID());
-                revision.Append(node.parent==null?0:node.parent.GetInstanceID());
+                UnitySessionId.Append(ref revision, node);
+                UnitySessionId.Append(ref revision, node.parent);
                 revision.Append(node.name);
                 revision.Append(match.Role);
                 revision.Append(type);

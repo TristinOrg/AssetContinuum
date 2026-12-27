@@ -1,3 +1,4 @@
+using SceneReplay.Unity.Editor;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -41,7 +42,7 @@ namespace SceneReplay.Unity.Tests
             part.transform.SetParent(generatedRoot.transform);
             ShapePatchDocument patch = new();
             patch.Operations.Add(new() { Kind = ShapePatchOperationKind.UpdateNode,
-                NodeId = $"unity:{part.transform.GetInstanceID()}",
+                NodeId = UnitySessionId.Selector(part.transform),
                 Update = new ShapeNodeUpdate { Name = "Forearm", Transform = new ShapeTransform { Position = new(3, 2, 1) } } });
             string json = new ShapeJsonSerializer().Serialize(patch);
             string preview = SceneReplay.Unity.Editor.UnityEditPreview.Preview(generatedRoot, json);
@@ -56,6 +57,33 @@ namespace SceneReplay.Unity.Tests
                 SceneReplay.Unity.Editor.UnityEditPreview.Apply(generatedRoot, token));
             Assert.Throws<System.ArgumentException>(() =>
                 SceneReplay.Unity.Editor.UnityEditPreview.Preview(generatedRoot, json.Replace("scale", "typo")));
+        }
+
+        [Test]
+        public void LiveSelectorUsesTheEntireEditorKeyAndRejectsInvalidTargets()
+        {
+            generatedRoot = new GameObject("Root");
+            Transform child = new GameObject("Child").transform;
+            child.SetParent(generatedRoot.transform);
+#if UNITY_6000_5_OR_NEWER
+            var key = EntityId.ToULong(child.GetEntityId());
+#else
+            var key = child.GetInstanceID();
+#endif
+            string selector = "unity:" + key.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.AreEqual(selector, UnitySessionId.Selector(child));
+            StringAssert.Contains(selector, UnityModelInventory.Query(generatedRoot, "Child"));
+            ShapePatchDocument patch = new();
+            var operation = new ShapePatchOperation { Kind = ShapePatchOperationKind.UpdateNode,
+                NodeId = selector, Update = new ShapeNodeUpdate { Name = "Updated" } };
+            patch.Operations.Add(operation);
+            Assert.AreEqual(1, new UnityModelEdit(generatedRoot, patch).ChangedCount);
+            foreach (string invalid in new[] { "unity:0", "unity:18446744073709551616",
+                         "unity:" + UnitySessionId.Of(child.gameObject) })
+            {
+                operation.NodeId = invalid;
+                Assert.Throws<System.ArgumentException>(() => new UnityModelEdit(generatedRoot, patch));
+            }
         }
 
         [Test]
@@ -107,9 +135,9 @@ namespace SceneReplay.Unity.Tests
             child.SetParent(generatedRoot.transform);
             ShapePatchDocument patch = new();
             patch.Operations.Add(new() { Kind = ShapePatchOperationKind.UpdateNode,
-                NodeId = $"unity:{child.GetInstanceID()}", Update = new ShapeNodeUpdate { Name = "Edited" } });
+                NodeId = UnitySessionId.Selector(child), Update = new ShapeNodeUpdate { Name = "Edited" } });
             patch.Operations.Add(new() { Kind = ShapePatchOperationKind.UpdateNode,
-                NodeId = $"unity:{generatedRoot.transform.GetInstanceID()}",
+                NodeId = UnitySessionId.Selector(generatedRoot.transform),
                 Update = new ShapeNodeUpdate { Transform = new ShapeTransform { Position = new(3, 0, 0) } } });
             var plan = new SceneReplay.Unity.Editor.UnityModelEdit(generatedRoot, patch);
             Assert.AreEqual(2, plan.AffectedTransformCount);

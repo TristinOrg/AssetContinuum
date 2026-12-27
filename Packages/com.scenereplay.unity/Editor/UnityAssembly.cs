@@ -31,7 +31,7 @@ namespace SceneReplay.Unity.Editor
             {
                 if (!renderer.enabled) continue;
                 var t = renderer.transform;
-                var id = ids != null && ids.TryGetValue(t, out var stable) ? stable : $"unity:{t.GetInstanceID()}";
+                var id = ids != null && ids.TryGetValue(t, out var stable) ? stable : UnitySessionId.Selector(t);
                 var b = renderer.bounds;
                 if (!Finite(b.center.sqrMagnitude) || !Finite(b.size.sqrMagnitude))
                     throw new ArgumentException($"shape.assembly.bounds: invalid bounds for '{id}'.");
@@ -45,7 +45,7 @@ namespace SceneReplay.Unity.Editor
 
         private static string RootId(GameObject root) =>
             root.TryGetComponent<UnityShapeModel>(out var model) && model.TryGetNodeId(root.transform, out var id)
-                ? id : $"unity:{root.transform.GetInstanceID()}";
+                ? id : UnitySessionId.Selector(root.transform);
 
         /// <summary>Infers touching faces and their in-plane center offsets in world space.</summary>
         public static string Infer(GameObject root, float tolerance = 0.001f, bool proportional = false)

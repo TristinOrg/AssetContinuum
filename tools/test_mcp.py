@@ -30,17 +30,17 @@ public static class SmokeBridge
         var state = new JObject();
         var selected = new JObject();
         foreach (var asset in Selection.objects.Cast<UnityEngine.GameObject>())
-            selected[asset.GetInstanceID().ToString()] = UnitySelectionStamp.Capture(asset);
+            selected[UnitySessionId.Of(asset).ToString()] = UnitySelectionStamp.Capture(asset);
         var roots = new JObject();
         foreach (var root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
         {
             var sizes = root.GetComponentsInChildren<UnityEngine.MeshRenderer>(true).Select(r => r.bounds.size);
-            roots[root.GetInstanceID().ToString()] = new JObject {
+            roots[UnitySessionId.Of(root).ToString()] = new JObject {
                 ["stamp"] = UnitySelectionStamp.Capture(root),
                 ["sizes"] = JArray.FromObject(sizes.Select(s => new[] { s.x, s.y, s.z }))
             };
         }
-        state["active"] = Selection.activeInstanceID;
+        state["active"] = UnitySessionId.Of(Selection.activeObject);
         state["selection"] = selected;
         state["roots"] = roots;
         File.WriteAllText(phase + ".json", state.ToString());

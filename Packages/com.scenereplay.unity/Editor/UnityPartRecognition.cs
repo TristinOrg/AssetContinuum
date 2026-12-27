@@ -162,7 +162,7 @@ namespace SceneReplay.Unity.Editor
                 if (total++ < offset || rows.Count >= limit) continue;
                 rows.Add(new JObject
                 {
-                    ["id"] = ids != null && ids.TryGetValue(t, out var id) ? id : $"unity:{t.GetInstanceID()}",
+                    ["id"] = ids != null && ids.TryGetValue(t, out var id) ? id : UnitySessionId.Selector(t),
                     ["name"] = t.name, ["role"] = match.Role, ["evidence"] = match.Evidence
                 });
             }

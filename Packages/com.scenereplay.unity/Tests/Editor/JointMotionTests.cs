@@ -23,7 +23,7 @@ namespace SceneReplay.Unity.Tests
             moving.localScale=Vector3.one*0.3f;
             request=new JObject { ["kind"]="hinge", ["axis"]=new JArray(0,0,1),
                 ["value"]=90, ["min"]=-90, ["max"]=90,
-                ["moving"]="unity:"+moving.GetInstanceID(), ["reference"]="unity:"+root.transform.GetInstanceID() };
+                ["moving"]=UnitySessionId.Selector(moving), ["reference"]=UnitySessionId.Selector(root.transform) };
         }
 
         [TearDown]

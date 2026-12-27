@@ -12,7 +12,7 @@ namespace SceneReplay.Unity.Tests
         private Transform bottom, middle, top;
         private string plan;
 
-        private static string Id(Transform t) => $"unity:{t.GetInstanceID()}";
+        private static string Id(Transform t) => UnitySessionId.Selector(t);
         private Transform Add(float x, float y)
         {
             var part = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;

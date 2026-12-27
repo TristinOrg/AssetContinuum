@@ -112,7 +112,7 @@ namespace SceneReplay.Unity.Editor
                 var t=filter.transform;
                 var mesh=filter.sharedMesh;
                 if (mesh==null || mesh.blendShapeCount!=0 || t.GetComponent<MeshRenderer>()?.enabled!=true) continue;
-                string id=bindings!=null && bindings.TryGetValue(t,out var key) ? key : "unity:"+t.GetInstanceID();
+                string id=bindings!=null && bindings.TryGetValue(t,out var key) ? key : UnitySessionId.Selector(t);
                 var meta=metadata!=null && metadata.TryGetValue(t,out var m) ? m : null;
                 if (!string.IsNullOrEmpty(meta?.Geometry) && meta.SourceId!=id) continue;
                 parts.Add(new Part { Id=id, Target=t, Mesh=mesh, Recipe=meta?.Geometry, Role=meta?.RoleOverride ?? meta?.ColorRole });

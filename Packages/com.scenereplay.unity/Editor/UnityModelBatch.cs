@@ -33,7 +33,7 @@ namespace SceneReplay.Unity.Editor
             {
                 foreach (var root in roots)
                 {
-                    var row=new JObject { ["source"]=root.name, ["instance"]=root.GetInstanceID(),
+                    var row=new JObject { ["source"]=root.name, ["instance"]=UnitySessionId.Of(root),
                         ["accepted"]=false,["applied"]=false };
                     rows.Add(row);
                     try
@@ -47,7 +47,7 @@ namespace SceneReplay.Unity.Editor
                             continue;
                         }
                         success++;
-                        if (commit) row["output"]=Selection.activeGameObject.GetInstanceID();
+                        if (commit) row["output"]=UnitySessionId.Of(Selection.activeGameObject);
                     }
                     catch (Exception error) when (error is ArgumentException or InvalidOperationException or
                         ShapeValidationException or UnityShapeGenerationException or UnityException)

@@ -22,7 +22,7 @@ namespace SceneReplay.Unity.Tests
             return t;
         }
 
-        private static string Id(Transform t)=>"unity:"+t.GetInstanceID();
+        private static string Id(Transform t)=>UnitySessionId.Selector(t);
         [SetUp]
         public void Setup()
         {

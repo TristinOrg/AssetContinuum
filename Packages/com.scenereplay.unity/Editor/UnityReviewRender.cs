@@ -59,7 +59,7 @@ namespace SceneReplay.Unity.Editor
                 if (parts.Count == 0) bounds = faces[0].Box;
                 foreach (var face in faces) bounds.Encapsulate(face.Box);
                 var t = renderer.transform;
-                string id = ids != null && ids.TryGetValue(t, out var stable) ? stable : $"unity:{t.GetInstanceID()}";
+                string id = ids != null && ids.TryGetValue(t, out var stable) ? stable : UnitySessionId.Selector(t);
                 renderer.GetPropertyBlock(block);
                 Color color = new(0.49f, 0.60f, 0.68f);
                 Material m = renderer.sharedMaterial;

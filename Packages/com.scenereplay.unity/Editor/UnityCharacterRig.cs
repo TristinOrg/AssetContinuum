@@ -139,7 +139,7 @@ namespace SceneReplay.Unity.Editor
             foreach (var pair in candidates)
             {
                 if (pair.Value.Count==1) result.Bones.Add(pair.Key,pair.Value[0]);
-                else result.Ambiguous[pair.Key.ToString()]=new JArray(pair.Value.Select(t=>"unity:"+t.GetInstanceID()));
+                else result.Ambiguous[pair.Key.ToString()]=new JArray(pair.Value.Select(t=>UnitySessionId.Selector(t)));
             }
             return result;
         }
@@ -167,7 +167,7 @@ namespace SceneReplay.Unity.Editor
                 var position=t.position;
                 if (!float.IsFinite(position.sqrMagnitude)) map.Risks.Add("nonfinite position: "+role);
                 bones[role.ToString()]=new JObject {
-                    ["id"]="unity:"+t.GetInstanceID(), ["name"]=t.name,
+                    ["id"]=UnitySessionId.Selector(t), ["name"]=t.name,
                     ["path"]=AnimationUtility.CalculateTransformPath(t,root.transform),
                     ["source"]=map.Humanoid.Contains(role) ? "humanoid" : "name",
                     ["worldPosition"]=float.IsFinite(position.sqrMagnitude) ? new JArray(position.x,position.y,position.z) : null

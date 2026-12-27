@@ -310,7 +310,7 @@ namespace SceneReplay.Unity.Editor
             var beam=target.Filter.transform;
             if (!beam.TryGetComponent<MeshRenderer>(out var renderer) || !renderer.enabled || !beam.gameObject.activeInHierarchy)
                 throw new ArgumentException("shape.span.visible: anchored edits require a visible mesh.");
-            string Id(Transform t)=>model!=null && model.TryGetNodeId(t,out var id) ? id : "unity:"+t.GetInstanceID();
+            string Id(Transform t)=>model!=null && model.TryGetNodeId(t,out var id) ? id : UnitySessionId.Selector(t);
             var step=Vector3.zero;
             step[run.Axis]=delta;
             var shift=beam.TransformVector(step);
