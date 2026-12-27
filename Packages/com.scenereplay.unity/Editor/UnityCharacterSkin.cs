@@ -35,6 +35,10 @@ namespace SceneReplay.Unity.Editor
                 var issues=new JArray();
                 var shapes=new JArray();
                 var bones=new JArray();
+                var materials=new JArray();
+                foreach (var material in renderer.sharedMaterials)
+                    materials.Add(material==null ? JValue.CreateNull() : new JValue(material.name));
+                row["materials"]=materials;
                 row["issues"]=issues;
                 row["blendShapes"]=shapes;
                 if (includeBindings) row["bones"]=bones;

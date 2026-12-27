@@ -56,6 +56,44 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void CompactInspectListsRealChannelsAndMaterialSlotsWithoutSessionIds()
+        {
+            skin.SetBlendShapeWeight(0,15);
+            skin.sharedMaterials=new Material[]{null};
+            var result=UnityModelAgent.Run(root,"{'mode':'character','compact':true}");
+            var info=result["analysis"];
+            var part=info["skin"]["skins"][0];
+            CollectionAssert.AreEqual(new[]{"Smile","Collapsed","Empty"},part["channels"].ToObject<string[]>());
+            Assert.AreEqual(15,(int)part["active"][0]["weight"]);
+            Assert.AreEqual("Smile",(string)part["active"][0]["name"]);
+            Assert.AreEqual(JTokenType.Null,part["materials"][0].Type);
+            Assert.IsEmpty((JArray)info["rig"]["roles"]);
+            Assert.IsNull(part["id"]);
+            Assert.IsNull(part["blendShapes"]);
+            Assert.IsTrue((bool)info["skin"]["valid"]);
+            Assert.AreEqual(15,skin.GetBlendShapeWeight(0));
+            Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(root,"{'mode':'character','compact':true,'includeBindings':true}"));
+            Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(root,"{'mode':'character','compact':'true'}"));
+        }
+
+        [Test]
+        public void CompactPreviewAndApplyRetainChecksAndReportLiveWeights()
+        {
+            var plan=JObject.Parse(Preview);
+            plan["compact"]=true;
+            var result=UnityModelAgent.Run(root,plan.ToString());
+            Assert.IsEmpty((JArray)result["analysis"]["skin"]["skins"][0]["active"]);
+            Assert.AreEqual(60,(int)result["after"]["skin"]["skins"][0]["active"][0]["weight"]);
+            Assert.AreEqual(0,skin.GetBlendShapeWeight(0));
+            var applied=Apply(result["ticket"]);
+            Assert.IsTrue((bool)applied["compact"]);
+            Assert.AreEqual(1,(int)applied["verification"]["movedVertices"]);
+            Assert.AreEqual(60,skin.GetBlendShapeWeight(0));
+            Undo.PerformUndo();
+            Assert.AreEqual(0,skin.GetBlendShapeWeight(0));
+        }
+
+        [Test]
         public void PreviewMeasuresBakedVerticesAndTicketIsSingleUse()
         {
             var preview=UnityModelAgent.Run(root,Preview);

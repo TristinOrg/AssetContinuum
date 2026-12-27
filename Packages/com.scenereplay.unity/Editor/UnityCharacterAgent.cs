@@ -28,6 +28,26 @@ namespace SceneReplay.Unity.Editor
             return new JObject { ["rig"]=rig,["skin"]=skin };
         }
 
+        // Compact replies are projections of the full checks. Only stable names and
+        // paths survive the teardown of an imported asset's temporary instance.
+        private static void Compact(JObject analysis)
+        {
+            var rig=(JObject)analysis["rig"];
+            rig["roles"]=new JArray(((JObject)rig["bones"]).Properties().Select(p=>p.Name));
+            rig.Remove("bones");
+            foreach (JObject skin in analysis["skin"]["skins"])
+            {
+                var shapes=(JArray)skin["blendShapes"];
+                skin["channels"]=new JArray(shapes.Select(s=>s["name"]));
+                skin["active"]=new JArray(shapes.Where(s=>(float?)s["weight"]!=0)
+                    .Select(s=>new JObject { ["name"]=s["name"], ["weight"]=s["weight"] }));
+                var limits=shapes.Where(s=>(float)s["min"]!=0 || (float)s["max"]!=100)
+                    .Select(s=>new JObject { ["name"]=s["name"], ["min"]=s["min"], ["max"]=s["max"] });
+                skin["ranges"]=new JArray(limits);
+                foreach (string key in new[]{"blendShapes","id","weights","rootBone"}) skin.Remove(key);
+            }
+        }
+
         /// <summary>Preview and commit symmetric body ratios, mirrored poses and morph targets together.</summary>
         public static JObject Run(GameObject source,JObject request)
         {
@@ -49,17 +69,22 @@ namespace SceneReplay.Unity.Editor
             }
             else if (action=="analyze")
             {
-                Fields(request,"review","includeBindings");
+                Fields(request,"review","includeBindings","compact");
                 if (request["includeBindings"]!=null && request["includeBindings"].Type!=JTokenType.Boolean)
                     throw new ArgumentException("shape.character.bindings: use a boolean includeBindings.");
             }
             else if (action=="edit" || action=="preview")
             {
-                Fields(request,"edits","review","maxDisplacement");
+                Fields(request,"edits","review","maxDisplacement","compact");
                 ticket=null;
                 pending=null;
             }
             else throw new ArgumentException("shape.character.action: expected analyze, preview, edit, apply or save on an existing character.");
+            if (request["compact"]!=null && request["compact"].Type!=JTokenType.Boolean)
+                throw new ArgumentException("shape.character.compact: use a boolean compact.");
+            bool compact=(bool?)request["compact"]==true;
+            if (compact && (bool?)request["includeBindings"]==true)
+                throw new ArgumentException("shape.character.compact: detailed bindings require a full response.");
             bool edit=action!="analyze",trial=action=="preview";
             if (edit && AnimationMode.InAnimationMode())
                 throw new InvalidOperationException("shape.character.animation: exit animation preview before editing.");
@@ -109,6 +134,12 @@ namespace SceneReplay.Unity.Editor
                     if (!(bool)after["skin"]["valid"])
                         throw new InvalidOperationException("shape.character.skin: edit invalidated skinning.");
                     result["after"]=after;
+                }
+                if (compact)
+                {
+                    result["compact"]=true;
+                    Compact(analysis);
+                    if (result["after"] is JObject updated) Compact(updated);
                 }
                 if ((bool?)request["review"]==true) result["review"]=UnityVisualReview.Snapshot(root);
                 if (edit && !trial)
