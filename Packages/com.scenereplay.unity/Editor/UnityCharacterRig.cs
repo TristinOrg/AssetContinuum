@@ -152,7 +152,43 @@ namespace SceneReplay.Unity.Editor
                 if (pair.Value.Count==1) result.Bones.Add(pair.Key,pair.Value[0]);
                 else result.Ambiguous[pair.Key.ToString()]=new JArray(pair.Value.Select(t=>UnitySessionId.Selector(t)));
             }
+            MapNumberedFingers(result,blocked);
             return result;
+        }
+
+        // Numbered joints are also used by control rigs. Accept only intact, side-specific
+        // chains under a resolved hand. Require the Rigify deformation prefix explicitly.
+        private static void MapNumberedFingers(Mapping map,HashSet<Bone> blocked)
+        {
+            foreach (var side in new[]{"left","right"})
+            {
+                if (!map.Bones.TryGetValue(Names[side+"hand"],out var hand)) continue;
+                var nodes=hand.GetComponentsInChildren<Transform>(true).ToLookup(t=>
+                {
+                    int start=Math.Max(t.name.LastIndexOf(':'),t.name.LastIndexOf('|'))+1;
+                    return t.name.Substring(start);
+                },StringComparer.OrdinalIgnoreCase);
+                foreach (var digit in new[]{"thumb","index","middle","ring","little"})
+                {
+                    var roles=new[]{Names[side+digit+"proximal"],Names[side+digit+"intermediate"],Names[side+digit+"distal"]};
+                    if (roles.Any(r=>blocked.Contains(r) || map.Bones.ContainsKey(r) || map.Ambiguous[r.ToString()]!=null)) continue;
+                    string name=digit=="little" ? "pinky" : digit;
+                    string deform=digit=="thumb" ? "DEF-thumb" : "DEF-f_"+name;
+                    var chain=new Transform[3];
+                    for (int i=0;i<3;i++)
+                    {
+                        var parent=i==0 ? hand : chain[i-1];
+                        var choices=nodes[$"{deform}.0{i+1}.{side[0]}"].Concat(nodes[$"{name}_0{i+1}_{side[0]}"])
+                            .Where(t=>!map.Bones.ContainsValue(t) && t!=parent && t.IsChildOf(parent)).ToArray();
+                        if (choices.Length>1)
+                            map.Ambiguous[roles[i].ToString()]=new JArray(choices.Select(t=>UnitySessionId.Selector(t)));
+                        if (choices.Length!=1) break;
+                        chain[i]=choices[0];
+                    }
+                    if (chain[2])
+                        for (int i=0;i<3;i++) map.Bones.Add(roles[i],chain[i]);
+                }
+            }
         }
 
         /// <summary>Only unique, in-scope transforms are returned. Inspect Analyze for unresolved roles.</summary>

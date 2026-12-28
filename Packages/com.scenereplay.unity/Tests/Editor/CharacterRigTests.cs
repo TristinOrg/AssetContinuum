@@ -62,6 +62,30 @@ namespace SceneReplay.Unity.Tests
             Assert.IsFalse(hand.gameObject.activeSelf);
         }
 
+        [TestCase("DEF-hand.L","DEF-f_index.0",".L",Bone.LeftIndexProximal,Bone.LeftIndexIntermediate,Bone.LeftIndexDistal)]
+        [TestCase("DEF-hand.R","DEF-thumb.0",".R",Bone.RightThumbProximal,Bone.RightThumbIntermediate,Bone.RightThumbDistal)]
+        [TestCase("hand_l","pinky_0","_l",Bone.LeftLittleProximal,Bone.LeftLittleIntermediate,Bone.LeftLittleDistal)]
+        public void NumberedFingerChainsRespectHandsAndIgnoreControls(string wrist,string prefix,string suffix,
+            Bone first,Bone second,Bone third)
+        {
+            var hand=Child("Rig:"+wrist);
+            var start=Child("Rig:"+prefix+"1"+suffix,hand);
+            var mid=Child(prefix+"2"+suffix,start);
+            Child(prefix+"3"+suffix,hand); // not a child of the intermediate joint
+            Assert.IsFalse(UnityCharacterRig.Resolve(root).ContainsKey(first));
+            var end=Child(prefix+"3"+suffix,mid);
+            Child("f_index.01.L",hand);
+            Child(prefix+"1"+suffix+"_twist",hand);
+            Child(prefix+"1"+suffix);
+            var roles=UnityCharacterRig.Resolve(root);
+            Assert.AreSame(start,roles[first]);
+            Assert.AreSame(mid,roles[second]);
+            Assert.AreSame(end,roles[third]);
+            Child(prefix+"2"+suffix,start);
+            Assert.IsFalse(UnityCharacterRig.Resolve(root).ContainsKey(first));
+            Assert.AreEqual(2,UnityCharacterRig.Analyze(root)["ambiguous"][second.ToString()].Count());
+        }
+
         [Test]
         public void AmbiguityAndScopeNeverSelectAnArbitraryTransform()
         {
