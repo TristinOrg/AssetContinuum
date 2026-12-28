@@ -15,23 +15,60 @@ namespace SceneReplay.Unity.Editor
     {
         private static ArgumentException Invalid(string message)=>new("shape.character.contacts: "+message);
 
+        private sealed class Region
+        {
+            internal SkinnedMeshRenderer skin;
+            internal int? submesh;
+            internal HashSet<Transform> bones;
+        }
+
         internal static JObject Check(GameObject root,JToken contacts,Transform[] joints,Pose[] samples)
         {
-            if (contacts is not JArray pair || pair.Count!=2 ||
-                pair.Any(p=>p.Type!=JTokenType.String || string.IsNullOrWhiteSpace((string)p)) ||
-                (string)pair[0]==(string)pair[1])
-                throw Invalid("supply two distinct skinned renderer paths.");
+            if (contacts is not JArray pair || pair.Count!=2)
+                throw Invalid("supply two skinned surfaces.");
             var skins=root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            SkinnedMeshRenderer Resolve(string path)
+            Dictionary<HumanBodyBones,Transform> rig=null;
+            Region Resolve(JToken selector)
             {
+                var obj=selector as JObject;
+                var pathToken=obj==null ? selector : obj["path"];
+                if (pathToken?.Type!=JTokenType.String || string.IsNullOrWhiteSpace((string)pathToken))
+                    throw Invalid("expected a renderer path.");
+                string path=(string)pathToken;
                 var matches=skins.Where(s=>(s.transform==root.transform ? "." :
                     AnimationUtility.CalculateTransformPath(s.transform,root.transform))==path).ToArray();
                 if (matches.Length!=1 || !matches[0].sharedMesh)
                     throw Invalid("missing or ambiguous skinned surface: "+path);
-                return matches[0];
+                var region=new Region { skin=matches[0] };
+                if (obj==null) return region;
+                if (obj.Count!=2) throw Invalid("use path and exactly one of bones or submesh.");
+                if (obj["submesh"] is JToken slot)
+                {
+                    if (slot.Type!=JTokenType.Integer || (double)slot<0 ||
+                        (double)slot>=region.skin.sharedMesh.subMeshCount) throw Invalid("invalid submesh index.");
+                    region.submesh=(int)slot;
+                }
+                else
+                {
+                    if (obj["bones"] is not JArray names || names.Count<1 || names.Count>(int)HumanBodyBones.LastBone)
+                        throw Invalid("expected named HumanBodyBones roles.");
+                    rig??=UnityCharacterRig.Resolve(root);
+                    var bound=region.skin.bones.ToHashSet();
+                    region.bones=new HashSet<Transform>();
+                    foreach (var name in names)
+                        if (name.Type!=JTokenType.String || !Enum.TryParse((string)name,out HumanBodyBones role) ||
+                            role.ToString()!=(string)name || !rig.TryGetValue(role,out var bone) ||
+                            !bound.Contains(bone) || !region.bones.Add(bone))
+                            throw Invalid("expected distinct roles bound to the selected skin.");
+                }
+                return region;
             }
-            var first=Resolve((string)pair[0]);
-            var second=Resolve((string)pair[1]);
+            var first=Resolve(pair[0]);
+            var second=Resolve(pair[1]);
+            bool shared=first.skin==second.skin;
+            if (shared && !(first.submesh.HasValue && second.submesh.HasValue && first.submesh!=second.submesh) &&
+                !(first.bones!=null && second.bones!=null && !first.bones.Overlaps(second.bones)))
+                throw Invalid("on one renderer choose two different submeshes or two disjoint sets of bones.");
             var scene=EditorSceneManager.NewPreviewScene();
             try
             {
@@ -47,11 +84,13 @@ namespace SceneReplay.Unity.Editor
                 var origin=map[root.transform];
                 origin.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
                 origin.localScale=Vector3.one;
-                var a=Bake(first,map);
-                var b=Bake(second,map);
+                var left=Bake(first.skin,map,first.bones!=null);
+                var right=shared ? left : Bake(second.skin,map,second.bones!=null);
+                var a=Select(first,left);
+                var b=Select(second,right);
                 var tree=new Node(b,0,b.Length);
                 int budget=2000000,tests=0;
-                var report=new JObject { ["paths"]=pair.DeepClone(),["intersects"]=false };
+                var report=new JObject { ["paths"]=pair.DeepClone(),["triangles"]=new JArray(a.Length,b.Length),["intersects"]=false };
                 foreach (var face in a)
                 {
                     int hit=tree.Find(face,b,ref budget,ref tests);
@@ -67,7 +106,53 @@ namespace SceneReplay.Unity.Editor
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
 
-        private static Face[] Bake(SkinnedMeshRenderer source,Dictionary<Transform,Transform> map)
+        // Do not use the legacy four-influence view. Equally weighted joints have no unique owner.
+        private static Transform[] Owners(Mesh mesh,Transform[] bones)
+        {
+            var counts=mesh.GetBonesPerVertex();
+            var weights=mesh.GetAllBoneWeights();
+            if (counts.Length!=mesh.vertexCount) throw Invalid("missing bone weights.");
+            var owners=new Transform[mesh.vertexCount];
+            int cursor=0;
+            for (int i=0;i<owners.Length;i++)
+            {
+                float max=0;
+                for (int j=0;j<counts[i];j++)
+                {
+                    var entry=weights[cursor++];
+                    if (entry.weight<max) continue;
+                    owners[i]=entry.weight==max ? null : bones[entry.boneIndex];
+                    max=entry.weight;
+                }
+            }
+            return owners;
+        }
+
+        private static Face[] Select(Region region,(Vector3[] vertices,int[] triangles,Transform[] owners) surface)
+        {
+            var (vertices,triangles,owners)=surface;
+            int start=0,end=triangles.Length;
+            if (region.submesh is int slot)
+            {
+                var mesh=region.skin.sharedMesh;
+                for (int i=0;i<slot;i++) start+=(int)mesh.GetIndexCount(i);
+                end=start+(int)mesh.GetIndexCount(slot);
+            }
+            var faces=new List<Face>((end-start)/3);
+            for (int i=start;i<end;i+=3)
+            {
+                int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+                if (owners!=null && !(region.bones.Contains(owners[a]) && region.bones.Contains(owners[b]) &&
+                    region.bones.Contains(owners[c]))) continue;
+                var face=new Face(i/3,vertices[a],vertices[b],vertices[c]);
+                if (face.normal.sqrMagnitude>0) faces.Add(face);
+            }
+            if (faces.Count==0) throw Invalid("no usable triangles in selected region.");
+            return faces.ToArray();
+        }
+
+        private static (Vector3[] vertices,int[] triangles,Transform[] owners) Bake(
+            SkinnedMeshRenderer source,Dictionary<Transform,Transform> map,bool partition)
         {
             var mesh=source.sharedMesh;
             long indices=0;
@@ -97,14 +182,8 @@ namespace SceneReplay.Unity.Editor
                     if (!float.IsFinite(vertices[i].sqrMagnitude)) throw Invalid("non-finite sampled vertex.");
                 }
                 var triangles=baked.triangles;
-                var faces=new List<Face>(triangles.Length/3);
-                for(int i=0;i<triangles.Length;i+=3)
-                {
-                    var face=new Face(i/3,vertices[triangles[i]],vertices[triangles[i+1]],vertices[triangles[i+2]]);
-                    if (face.normal.sqrMagnitude>0) faces.Add(face);
-                }
-                if (faces.Count==0) throw Invalid("no usable triangles.");
-                return faces.ToArray();
+                if (triangles.Length!=indices) throw Invalid("baking changed the triangle count.");
+                return (vertices,triangles,partition ? Owners(mesh,source.bones) : null);
             }
             finally { Object.DestroyImmediate(baked); }
         }

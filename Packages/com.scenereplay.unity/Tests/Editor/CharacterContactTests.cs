@@ -12,6 +12,75 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class CharacterContactTests
     {
+        [TestCase(true)]
+        [TestCase(false)]
+        public void SameSkinRegionsUseSampledPoseAndOriginalTriangleIndices(bool byBone)
+        {
+            using var sample=new SkinnedSample();
+            var previous=Selection.objects;
+            int scenes=EditorSceneManager.previewSceneCount;
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","ContactRegions"));
+            Assert.IsNotEmpty(folder);
+            try
+            {
+                // Move the upper triangle down through the lower one only in the sampled pose.
+                sample.Mesh.subMeshCount=2;
+                sample.Mesh.SetTriangles(new[]{0,1,2},0);
+                sample.Mesh.SetTriangles(new[]{3,4,5},1);
+                var clip=new AnimationClip { name="Bend" };
+                AssetDatabase.CreateAsset(clip,folder+"/Bend.anim");
+                AnimationUtility.SetEditorCurve(clip,EditorCurveBinding.FloatCurve("Hips/Head",typeof(Transform),
+                    "m_LocalPosition.y"),AnimationCurve.Linear(0,.625f,1,-.625f));
+                sample.Root.AddComponent<Animator>().runtimeAnimatorController=
+                    AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Bend.controller",clip);
+                var q=JObject.Parse("{'mode':'character','action':'preview',"+
+                    "'edits':[{'kind':'pose','bone':'Head','euler':[0,0,12]}],"+
+                    "'motionCheck':{'clip':'Bend','seconds':0,'requireClear':true}}");
+                var options=q["motionCheck"];
+                var pair=JArray.Parse(byBone ?
+                    "[{'path':'.','bones':['Head']},{'path':'.','bones':['Hips']}]" :
+                    "[{'path':'.','submesh':1},{'path':'.','submesh':0}]");
+                options["contacts"]=pair;
+                JObject Call()=>UnityModelAgent.Run(sample.Root,q.ToString());
+                Assert.IsNotNull(Call()["ticket"]);
+                options["seconds"]=1;
+                var blocked=Call();
+                Assert.IsNull(blocked["ticket"]);
+                var report=blocked["motionCheck"]["contacts"];
+                Assert.IsTrue((bool)report["intersects"]);
+                Assert.AreEqual(1,(int)report["firstTriangle"]);
+                Assert.AreEqual(0,(int)report["secondTriangle"]);
+                CollectionAssert.AreEqual(new[]{1,1},report["triangles"].ToObject<int[]>());
+                foreach (var invalid in new[]{
+                    "{'path':'.','bones':['Head','Hips']}", "{'path':'.','submesh':1}",
+                    "{'path':'.','bones':['LeftHand']}", "{'path':'.','bones':['Hips','Hips']}",
+                    "{'path':'.','bones':['0']}", "{'path':'.','submesh':0.5}", "{'path':'.','submesh':2}",
+                    "{'path':'.','submesh':0,'bones':['Hips']}", "{'path':'.','other':0}"})
+                {
+                    pair[1]=JObject.Parse(invalid);
+                    Assert.Throws<ArgumentException>(()=>Call(),invalid);
+                }
+                if (byBone)
+                {
+                    // Only two vertices of the upper triangle still have a Head owner.
+                    pair[1]=JObject.Parse("{'path':'.','bones':['Hips']}");
+                    var weights=sample.Mesh.boneWeights;
+                    weights[3]=weights[0];
+                    sample.Mesh.boneWeights=weights;
+                    StringAssert.Contains("no usable triangles",Assert.Throws<ArgumentException>(()=>Call()).Message);
+                }
+                Assert.AreEqual(1,sample.Root.GetComponentsInChildren<SkinnedMeshRenderer>().Length);
+                Assert.AreEqual(.625f,sample.Head.localPosition.y);
+                Assert.AreEqual(Quaternion.identity,sample.Head.localRotation);
+                Assert.AreEqual(scenes,EditorSceneManager.previewSceneCount);
+            }
+            finally
+            {
+                Selection.objects=previous;
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
         [TestCase("crossing",true)]
         [TestCase("coplanar",true)]
         [TestCase("boundsOnly",false)]

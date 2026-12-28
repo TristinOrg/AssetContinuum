@@ -261,6 +261,8 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 要扫完整动作，可单独传 `motionCheck: {"clip":"Walk","fps":24,"requireRetained":true}`。扫描包含首尾，`fps` 为 1–120 的整数，最多 601 次采样、累计 150000 个变换姿势。不同时传 `seconds` 或 `review`。返回 `samples`、`failedSamples`、`firstFailure`，指定接触检查时另有 `contactSamples` 和首次接触时间。任一严格样本失败即拦截整笔应用。复查画面时将失败时间交给单帧请求。离散采样不能排除帧间穿越。
 
+同一蒙皮也能对比两块区域，例如 `"contacts":[{"path":"Body","bones":["LeftHand","RightHand"]},{"path":"Body","bones":["Hips","Spine","Chest"]}]`。两组角色骨必须不重叠，只统计三个顶点的唯一主导骨都属于该组的面。混合边界面不参与检查。另一种方法是传两个不同的 `{"path":"Body","submesh":0}` 子网格选择器，索引从零开始。
+
 当编辑必须在某个已有动作中保留时，用选中角色自身的控制器片段做对照。核对 `analysis.animators[].clips` 中的唯一名称和时长，取片段内的时间（秒）。例子假设存在名为 `Stance` 的片段。
 
 ```json
