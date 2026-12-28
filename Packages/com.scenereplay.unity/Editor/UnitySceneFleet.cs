@@ -264,7 +264,11 @@ namespace SceneReplay.Unity.Editor
             var scope=avoid==null?parts:parts.Concat(avoid.Select(Resolve)).ToArray();
             if (scope.Distinct().Count()!=scope.Length || scope.Any(p=>scope.Any(q=>q!=p && p.IsChildOf(q))))
                 throw new ArgumentException("shape.scene.overlap: expected independent targets and obstacles.");
-            float gap=UnityMeshEdit.Number(request["gap"],0,10000);
+            bool distribute=request["gap"]?.Type==JTokenType.String && (string)request["gap"]=="auto";
+            if (distribute && parts.Length<3)
+                throw new ArgumentException("shape.scene.layout: auto gap needs two endpoints and an interior object.");
+            float gap=distribute ? 0 : UnityMeshEdit.Number(request["gap"],0,10000);
+            int stop=distribute ? parts.Length-1 : parts.Length;
             float limit=request["maxDistance"]==null?100:UnityMeshEdit.Number(request["maxDistance"],0,100000);
             RequireStatic(root,scope);
             var boxes=scope.Select(Measure).ToArray();
@@ -290,11 +294,21 @@ namespace SceneReplay.Unity.Editor
                 "max"=>boxes[0].max[d]-current.max[d],
                 _=>boxes[i].center[d]-current.center[d]
             };
+            if (distribute)
+            {
+                // Keep both endpoint transforms fixed. Only align the interior objects.
+                RequireClear(stop,boxes[stop]);
+                double space=(double)boxes[stop].min[axis]-boxes[0].max[axis];
+                for (int i=1;i<stop;i++) space-=boxes[i].size[axis];
+                gap=(float)(space/stop);
+                if (!float.IsFinite(gap) || gap<0 || gap>10000)
+                    throw new ArgumentException("shape.scene.layout: insufficient or invalid space between fixed endpoints.");
+            }
             var stamps=scope.Select(p=>UnitySelectionStamp.Capture(p.gameObject)).ToArray();
             var next=parts.Select(p=>p.position).ToArray();
             float edge=boxes[0].max[axis];
             var changes=new JArray();
-            for (int i=1;i<parts.Length;i++)
+            for (int i=1;i<stop;i++)
             {
                 var delta=Vector3.zero;
                 for (int d=0;d<3;d++)
@@ -308,7 +322,7 @@ namespace SceneReplay.Unity.Editor
                 changes.Add(new JObject { ["id"]=Id(parts[i]),["offset"]=delta[axis],["to"]=UnityMeshRegions.Vec(next[i]) });
                 edge=boxes[i].max[axis]+delta[axis];
             }
-            return JObject.Parse(UnityEditPreview.Stage(root,changes,parts.Length-1,()=>
+            return JObject.Parse(UnityEditPreview.Stage(root,changes,stop-1,()=>
             {
                 UnityModelEdit.RequireScene(root);
                 RequireStatic(root,scope);
@@ -319,7 +333,7 @@ namespace SceneReplay.Unity.Editor
                 UnityModelEdit.Commit(()=>
                 {
                     float end=boxes[0].max[axis];
-                    for (int i=1;i<parts.Length;i++)
+                    for (int i=1;i<stop;i++)
                     {
                         Undo.RegisterCompleteObjectUndo(parts[i],"Arrange scene assets");
                         parts[i].position=next[i];
@@ -333,8 +347,10 @@ namespace SceneReplay.Unity.Editor
                                 throw new InvalidOperationException("shape.scene.align: requested alignment could not be verified.");
                         end=current.max[axis];
                     }
+                    if (distribute && Mathf.Abs(Measure(parts[stop]).min[axis]-end-gap)>1e-4f)
+                        throw new InvalidOperationException("shape.scene.layout: final endpoint gap changed.");
                 });
-                return parts.Length-1;
+                return stop-1;
             }));
         }
     }

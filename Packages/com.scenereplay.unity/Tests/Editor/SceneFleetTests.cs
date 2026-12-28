@@ -31,6 +31,28 @@ namespace SceneReplay.Unity.Tests
         [TearDown] public void End()=>Object.DestroyImmediate(root);
 
         [Test]
+        public void AutoGapProtectsFixedEndpointsAndChecksFreeSpace()
+        {
+            var request=Layout();
+            request["gap"]="auto";
+            c.position=Vector3.right*2;
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+            c.position=new Vector3(9,2,0);
+            var old=UnitySceneFleet.Run(root,request);
+            c.position+=Vector3.right;
+            Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,(string)old["ticket"]));
+            Assert.AreEqual(Vector3.zero,b.position);
+            var plan=UnitySceneFleet.Run(root,request);
+            Assert.AreEqual(1,UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(Vector3.right*5,b.position);
+            Assert.AreEqual(Vector3.zero,a.position);
+            Assert.AreEqual(new Vector3(10,2,0),c.position);
+            Undo.PerformUndo();
+            Assert.AreEqual(Vector3.zero,b.position);
+            Assert.AreEqual(new Vector3(10,2,0),c.position);
+        }
+
+        [Test]
         public void PagesBoundedSelectionAndRejectsChangedRevision()
         {
             for (int i=0;i<5000;i++) new GameObject("Shelf").transform.SetParent(root.transform,false);
