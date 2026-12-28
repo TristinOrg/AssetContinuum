@@ -53,7 +53,8 @@ namespace SceneReplay.Unity.Editor
 
         private static (Animator animator,AnimationClip clip) Resolve(GameObject root,JToken options)
         {
-            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "controller" or "seconds" or "requireRetained" or "requireSingleLayer" or "maxOtherDisplacement" or "review")) ||
+            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "controller" or "seconds" or "requireRetained" or "requireSingleLayer" or "maxOtherDisplacement" or "review" or "contacts" or "requireClear")) ||
+                obj["requireClear"]!=null && (obj["requireClear"].Type!=JTokenType.Boolean || obj["contacts"]==null) ||
                 obj["controller"]!=null && obj["controller"].Type!=JTokenType.Boolean ||
                 obj["requireSingleLayer"]!=null && obj["requireSingleLayer"].Type!=JTokenType.Boolean ||
                 obj["review"]!=null && obj["review"].Type!=JTokenType.Boolean ||
@@ -237,6 +238,7 @@ namespace SceneReplay.Unity.Editor
                     var row=outcomes[i];
                     bool require=(bool?)samples[i]["requireRetained"]==true;
                     bool ok=(!require || (bool)row["retained"]) && (bool?)row["withinLimit"]!=false;
+                    if ((bool?)samples[i]["requireClear"]==true && (bool)row["contacts"]["intersects"]) ok=false;
                     row["passed"]=ok;
                     passed&=ok;
                 }
@@ -319,6 +321,8 @@ namespace SceneReplay.Unity.Editor
                     if (options["maxOtherDisplacement"]!=null)
                         result["withinLimit"]=max<=(float)options["maxOtherDisplacement"];
                 }
+                if (options["contacts"] is JToken contacts)
+                    result["contacts"]=UnityCharacterContacts.Check(root,contacts,joints,sampled);
                 if ((bool?)options["review"]==true)
                     result["review"]=UnityCharacterReview.Capture(root,"full",joints,baseline,sampled);
                 return result;

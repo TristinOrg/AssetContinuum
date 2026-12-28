@@ -162,7 +162,7 @@ namespace SceneReplay.Unity.Editor
                         if (!passed)
                         {
                             if (!trial)
-                                throw new InvalidOperationException("shape.character.motion: failed retention or displacement check.");
+                                throw new InvalidOperationException("shape.character.motion: failed retention, displacement or contact check.");
                             result["ready"]=false;
                         }
                     }
