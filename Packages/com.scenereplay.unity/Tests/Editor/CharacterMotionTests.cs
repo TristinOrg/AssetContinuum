@@ -11,6 +11,54 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class CharacterMotionTests
     {
+        [TestCase(false,false)]
+        [TestCase(true,false)]
+        [TestCase(false,true)]
+        public void StrictLayerCheckInspectsUnderlyingControllerAndInvalidatesTickets(bool extra,bool ik)
+        {
+            using var actor=new SkinnedSample();
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","LayerGuard"));
+            Assert.IsNotEmpty(folder);
+            AnimatorOverrideController wrapper=null;
+            try
+            {
+                var clip=new AnimationClip { name="Carry" };
+                AssetDatabase.CreateAsset(clip,folder+"/Carry.anim");
+                AnimationUtility.SetEditorCurve(clip,EditorCurveBinding.FloatCurve("Hips",typeof(Transform),
+                    "m_LocalScale.x"),AnimationCurve.Linear(0,1,1,1.2f));
+                var controller=AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Carry.controller",clip);
+                wrapper=new AnimatorOverrideController(controller);
+                actor.Root.AddComponent<Animator>().runtimeAnimatorController=wrapper;
+                var q=JObject.Parse("{'mode':'character','action':'preview','edits':[{'kind':'headRatio','heads':5}],"+
+                    "'motionCheck':{'clip':'Carry','seconds':0.5,'requireSingleLayer':true}}");
+                JObject Preview()=>UnityModelAgent.Run(actor.Root,q.ToString());
+                var ticket=Preview()["ticket"];
+                Assert.IsNotNull(ticket);
+                if (extra) controller.AddLayer("Overlay");
+                var layers=controller.layers;
+                layers[0].iKPass=ik;
+                controller.layers=layers;
+                if (extra || ik)
+                {
+                    Assert.Throws<InvalidOperationException>(()=>UnityModelAgent.Run(actor.Root,
+                        "{'mode':'character','action':'apply','ticket':'"+ticket+"'}"));
+                    Assert.Throws<ArgumentException>(()=>Preview());
+                }
+                q["motionCheck"]["requireSingleLayer"]=false;
+                var result=Preview();
+                var info=result["motionCheck"]["layers"];
+                Assert.AreEqual(extra ? 2 : 1,(int)info["count"]);
+                Assert.AreEqual(ik,(bool)info["ikPass"]);
+                Assert.IsTrue(JToken.DeepEquals(info,result["analysis"]["animators"][0]["layers"]));
+                Assert.AreEqual(Vector3.one,actor.Head.localScale);
+            }
+            finally
+            {
+                if (wrapper) UnityEngine.Object.DestroyImmediate(wrapper);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
         [TestCase("Hips/Head","Pose",0.1f,"overwritten")]
         [TestCase("Hips","Pose",0.1f,"retained")]
         [TestCase("OtherRig/Hips","Pose",0.1f,"reject")]

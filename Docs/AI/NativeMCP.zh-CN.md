@@ -251,6 +251,8 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 若有 Animator 控制器，`analysis.animators` 会列出路径、启用情况、人形绑定、片段数量和前 64 个片段的名称、时长（秒）与类型。关闭的控制器启用后也可能重写姿势。`verification.animation=editorPoseOnly` 表示当前结果仅验证了编辑器姿势。不能据此断定运行时动作保留姿势、关节偏移或形变。工具不会为无骨骼网格自动绑骨，不保证服装在所有动作中都无穿插，也不生成动画片段。使用 `review:true` 时受几何四视图 20 万三角形预算限制。跨会话验收使用原生 Prefab，现有静态 GLB 导出不用于保存蒙皮人物。
 
+检查 `analysis.animators[].layers`。其中 `count` 是控制器层数，`ikPass` 表示至少一层开启 IK Pass，数据来自覆盖控制器底层的 AnimatorController。无法读取时两项为 null。一个片段的 `retained:true` 只描述该片段。若需要避开多层混合与 IK Pass，在相应的 `motionCheck` 样本中设置 `"requireSingleLayer":true`。这会要求恰好一层且未开启 IK Pass。若无法确认则拒绝预览，应用时再次检查。即使通过，也没有模拟过渡、混合树、脚部 IK 或脚本。
+
 当编辑必须在某个已有动作中保留时，用选中角色自身的控制器片段做对照。核对 `analysis.animators[].clips` 中的唯一名称和时长，取片段内的时间（秒）。例子假设存在名为 `Stance` 的片段。
 
 ```json

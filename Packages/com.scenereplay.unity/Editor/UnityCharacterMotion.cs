@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 using UnityEditor.SceneManagement;
 using UnityEngine.Animations;
@@ -13,6 +14,19 @@ namespace SceneReplay.Unity.Editor
     internal static class UnityCharacterMotion
     {
         private const int Limit=64;
+
+        // The clip graph never evaluates layer blending or OnAnimatorIK.
+        private static JObject LayerInfo(RuntimeAnimatorController source)
+        {
+            while (source is AnimatorOverrideController wrapper)
+                source=wrapper.runtimeAnimatorController;
+            var layers=(source as AnimatorController)?.layers;
+            return new JObject {
+                ["count"]=layers?.Length,
+                ["ikPass"]=layers?.Any(layer=>layer.iKPass),
+                ["singleWithoutIKPass"]=layers is { Length:1 } && !layers[0].iKPass
+            };
+        }
 
         internal static void Inspect(GameObject root,JObject analysis)
         {
@@ -27,7 +41,7 @@ namespace SceneReplay.Unity.Editor
                     ["path"]=AnimationUtility.CalculateTransformPath(animator.transform,root.transform),
                     ["controller"]=controller.name,["enabled"]=animator.isActiveAndEnabled,
                     ["humanoid"]=animator.avatar && animator.avatar.isValid && animator.avatar.isHuman,
-                    ["clipCount"]=clips.Length,["truncated"]=clips.Length>Limit,
+                    ["layers"]=LayerInfo(controller),["clipCount"]=clips.Length,["truncated"]=clips.Length>Limit,
                     ["clips"]=new JArray(clips.Take(Limit).Select(c=>new JObject {
                         ["name"]=c.name,["length"]=c.length,["humanoid"]=c.humanMotion }))
                 });
@@ -39,16 +53,20 @@ namespace SceneReplay.Unity.Editor
 
         private static (Animator animator,AnimationClip clip) Resolve(GameObject root,JToken options)
         {
-            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "seconds" or "requireRetained" or "maxOtherDisplacement" or "review")) ||
+            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "seconds" or "requireRetained" or "requireSingleLayer" or "maxOtherDisplacement" or "review")) ||
+                obj["requireSingleLayer"]!=null && obj["requireSingleLayer"].Type!=JTokenType.Boolean ||
                 obj["review"]!=null && obj["review"].Type!=JTokenType.Boolean ||
                 obj["clip"]?.Type!=JTokenType.String || string.IsNullOrWhiteSpace((string)obj["clip"]) ||
                 obj["seconds"]?.Type is not (JTokenType.Float or JTokenType.Integer) ||
                 obj["requireRetained"]!=null && obj["requireRetained"].Type!=JTokenType.Boolean)
-                throw Invalid("supply clip and seconds, with optional booleans requireRetained and review.");
+                throw Invalid("supply clip and seconds, with optional booleans requireRetained, requireSingleLayer and review.");
             var controllers=root.GetComponentsInChildren<Animator>(true).Where(a=>a.runtimeAnimatorController).ToArray();
             if (controllers.Length!=1 || !controllers[0].enabled)
                 throw Invalid("select a character with one enabled controller.");
             var animator=controllers[0];
+            if ((bool?)obj["requireSingleLayer"]==true &&
+                !(bool)LayerInfo(animator.runtimeAnimatorController)["singleWithoutIKPass"])
+                throw Invalid("expected a single Animator layer with IK Pass disabled.");
             var matches=animator.runtimeAnimatorController.animationClips
                 .Where(c=>c && c.name==(string)obj["clip"]).Distinct().ToArray();
             if (matches.Length!=1) throw Invalid("expected a unique controller clip.");
@@ -212,6 +230,7 @@ namespace SceneReplay.Unity.Editor
                 }
                 if (rows.Count==0) throw Invalid("no measurable joint edits to compare.");
                 var result=new JObject { ["clip"]=clip.name,["seconds"]=seconds,["joints"]=rows,
+                    ["layers"]=LayerInfo(animator.runtimeAnimatorController),
                     ["scope"]="singleClip",["retained"]=rows.All(row=>(string)row["status"]=="retained") };
                 if (retarget)
                 {
