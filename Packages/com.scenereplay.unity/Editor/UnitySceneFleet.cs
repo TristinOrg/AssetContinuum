@@ -330,9 +330,24 @@ namespace SceneReplay.Unity.Editor
         private static JObject Layout(GameObject root,JObject request)
         {
             UnityEditPreview.Clear();
-            UnityMeshEdit.Fields(request,"action","ids","axis","gap","maxDistance","align","avoidIds","clearance");
+            UnityMeshEdit.Fields(request,"action","ids","query","axis","gap","maxDistance","align","avoidIds","clearance");
             int axis=Axis((string)request["axis"]);
-            if (axis<0 || request["ids"] is not JArray ids || ids.Count is <2 or >128 || ids.Any(i=>i.Type!=JTokenType.String))
+            var ids=request["ids"] as JArray;
+            JObject query=null;
+            if (request["query"] is JToken selection)
+            {
+                if (request["ids"]!=null || selection is not JObject filters || filters["revision"]==null ||
+                    filters["kind"]?.Type!=JTokenType.String || (string)filters["kind"]!="static")
+                    throw new ArgumentException("shape.scene.query: supply static filters and revision instead of ids.");
+                UnityMeshEdit.Fields(filters,"name","role","kind","active","evidence","spatial","revision");
+                query=(JObject)filters.DeepClone();
+                query["limit"]=128;
+                var page=Inventory(root,query);
+                if ((int)page["matched"]>128)
+                    throw new ArgumentException("shape.scene.query: narrow selection to at most 128 targets.");
+                ids=new JArray(page["rows"].Select(row=>(string)row["id"]));
+            }
+            if (axis<0 || ids==null || ids.Count is <2 or >128 || ids.Any(i=>i.Type!=JTokenType.String))
                 throw new ArgumentException("shape.scene.layout: use axis x/y/z and 2 to 128 disjoint transform IDs.");
             var align=Alignment(request["align"],axis);
             var avoid=request["avoidIds"] as JArray;
@@ -344,6 +359,13 @@ namespace SceneReplay.Unity.Editor
             var model=root.GetComponent<UnityShapeModel>();
             Transform Resolve(JToken id)=>UnityModelEdit.Resolve(root,model,(string)id);
             var parts=ids.Select(Resolve).ToArray();
+            if (query!=null)
+            {
+                // A matching parent must never carry unselected descendants along with it.
+                if (parts.Any(p=>p==root.transform || p.childCount!=0 || !Surface(p,out _)))
+                    throw new ArgumentException("shape.scene.query: select visible static leaves only.");
+                parts=parts.OrderBy(p=>Measure(p).center[axis]).ToArray();
+            }
             var scope=avoid==null?parts:parts.Concat(avoid.Select(Resolve)).ToArray();
             if (scope.Distinct().Count()!=scope.Length || scope.Any(p=>scope.Any(q=>q!=p && p.IsChildOf(q))))
                 throw new ArgumentException("shape.scene.overlap: expected independent targets and obstacles.");
@@ -408,6 +430,12 @@ namespace SceneReplay.Unity.Editor
             return JObject.Parse(UnityEditPreview.Stage(root,changes,stop-1,()=>
             {
                 UnityModelEdit.RequireScene(root);
+                if (query!=null)
+                {
+                    Inventory(root,query);
+                    if (parts.Any(p=>!p || p.childCount!=0 || !Surface(p,out _)))
+                        throw new InvalidOperationException("shape.scene.changed: refresh the selection.");
+                }
                 RequireStatic(root,scope);
                 for (int i=0;i<scope.Length;i++)
                     if (scope[i]==null || !scope[i].IsChildOf(root.transform) ||

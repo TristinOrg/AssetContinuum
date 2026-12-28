@@ -143,6 +143,8 @@ async def preview_assembly(sdk, reference):
 
 - `inventory` 可组合 `role`、`name`、布尔 `active`、精确 `evidence` 与 `spatial: {referenceId:"unity:…",direction:"right",maxDistance:5,order:"nearest"}`。空间查询排除参照物，仅查启用且可见的静态网格，按世界包围盒最近距离排序，可选 `farthest`。方向要求整个盒子在相应一侧，left/right 对应 X，below/above 对应 Y，behind/front 对应 Z。续页带回原筛选与 `revision`。
 
+- `layout` 可用 `query` 替代 `ids`，传入原 `inventory` 筛选条件（必须 `kind:"static"`）和返回的 `revision`，省略分页字段。按布局轴世界包围盒中心升序排列全部匹配项，保留首项，`gap:"auto"` 同时保留末项。只允许 2–128 个可见静态叶节点，应用前重查，条件或成员变化须重新预览。
+
 - 可用 `avoidIds` 同时指定同一根下 1–128 个独立的只读静态障碍物。不能与目标重复或有父子关系。`clearance` 默认 0，允许贴边，拒绝穿透。预览和应用会检查每件与障碍物最终世界包围盒间的最短距离，包括首件。只覆盖点名的邻居和最终位置，未检查移动路径或逐三角形碰撞。
 - 装配按先后顺序执行最多 64 个连接，`plug` 属于 `moving`，间距沿插座前向，扭角以度计。移动受 `maxDistance` 限制，仍需单独检查碰撞。
 - 预算的 `draws` 是剔除、LOD、批处理和着色器多遍处理前的估算值。`uniqueBytes` 只统计范围内的独立顶点和索引缓冲。查看 `passed`、`failures` 和 `potentialBytes`。只有来源兼容、材质一致且缓冲逐字节相同的合格网格才会共享，应用后再审计一次。

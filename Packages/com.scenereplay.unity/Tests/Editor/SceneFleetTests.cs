@@ -31,6 +31,49 @@ namespace SceneReplay.Unity.Tests
         }
         [TearDown] public void End()=>Object.DestroyImmediate(root);
 
+        private JObject Cases()
+        {
+            var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");
+            filters["revision"]=UnitySceneFleet.Run(root,filters)["revision"];
+            filters.Remove("action");
+            return new JObject { ["action"]="layout",["query"]=filters,["axis"]="x",["gap"]=0.5 };
+        }
+
+        [Test]
+        public void QueryOrdersByWorldCenterAndProtectsNonMatches()
+        {
+            a.position=Vector3.right*9;
+            c.position=Vector3.up*8;
+            var plan=UnitySceneFleet.Run(root,Cases());
+            Assert.AreEqual(1,UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(Vector3.right*2,a.position);
+            Assert.AreEqual(Vector3.zero,b.position);
+            Assert.AreEqual(Vector3.up*8,c.position);
+            Undo.PerformUndo();
+            Assert.AreEqual(Vector3.right*9,a.position);
+        }
+
+        [Test]
+        public void QueryRejectsMembershipChangesBeforePreviewAndApply()
+        {
+            var request=Cases();
+            var plan=UnitySceneFleet.Run(root,request);
+            c.name="Case3";
+            Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.Throws<InvalidOperationException>(()=>UnitySceneFleet.Run(root,request));
+            Assert.AreEqual(Vector3.zero,b.position);
+        }
+
+        [Test]
+        public void QueryRejectsImplicitPassengersAndMissingRevision()
+        {
+            var request=Cases();
+            request["query"]["revision"].Parent.Remove();
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+            c.SetParent(b);
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,Cases()));
+        }
+
         [Test]
         public void AutoGapProtectsFixedEndpointsAndChecksFreeSpace()
         {
