@@ -261,7 +261,7 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 检查 `analysis.animators[].layers`。其中 `count` 是控制器层数，`ikPass` 表示至少一层开启 IK Pass，数据来自覆盖控制器底层的 AnimatorController。无法读取时两项为 null。一个片段的 `retained:true` 只描述该片段。若需要避开多层混合与 IK Pass，在相应的 `motionCheck` 样本中设置 `"requireSingleLayer":true`。这会要求恰好一层且未开启 IK Pass。若无法确认则拒绝预览，应用时再次检查。即使通过，也没有模拟过渡、混合树、脚部 IK 或脚本。
 
-要验证多层混合，在 `motionCheck` 中使用 `{"controller":true,"clip":"Carry","seconds":0.5,"requireRetained":true}`。从默认入口、默认参数开始，在独立骨架上按 60 Hz 推进 Animator，最长 10 秒。指定片段必须在该时刻参与播放。`scope=controllerDefaults` 的 `activeClips` 列出当前及过渡目标片段的层和权重。最多 64 个片段，拒绝 StateMachineBehaviour，关闭动画事件和根运动。无法复现外部脚本、玩家输入或运行时 IK 回调。未指定 `controller` 时沿用下述单片段规则。
+要验证多层混合，在 `motionCheck` 中使用 `{"controller":true,"clip":"Carry","seconds":0.5,"requireRetained":true}`。从默认入口、默认参数开始，在独立骨架上按 60 Hz 推进 Animator，最长 30 秒。整段控制器扫描从入口逐次重播，每侧最多预算 300000 个更新步，超出请降低 fps。指定片段必须在该时刻参与播放。`scope=controllerDefaults` 的 `activeClips` 列出当前及过渡目标片段的层和权重。最多 64 个片段，拒绝 StateMachineBehaviour，关闭动画事件和根运动。无法复现外部脚本、玩家输入或运行时 IK 回调。未指定 `controller` 时沿用下述单片段规则。
 
 检查衣袖与身体是否相交时，可在一个 `motionCheck` 样本内加 `"contacts":["Body","Sleeve"],"requireClear":true`。使用两个不同蒙皮渲染器相对角色根的路径，根为 `.`。`contacts.intersects` 表示采样时刻两表面有接触，包含共面和边缘接触。命中时返回首对三角形索引。默认仅报告，要求 `requireClear` 时接触会拒发票据或回滚。不会检测完全包裹、自交、两帧之间的穿越或布料物理。超预算时缩小检查范围。
 

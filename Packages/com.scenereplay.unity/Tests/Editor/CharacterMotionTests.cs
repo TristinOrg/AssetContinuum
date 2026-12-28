@@ -12,6 +12,33 @@ namespace SceneReplay.Unity.Tests
     public sealed class CharacterMotionTests
     {
         [Test]
+        public void LongControllerScanEnforcesCumulativePlaybackBudget()
+        {
+            using var actor=new SkinnedSample();
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","LongPlayback"));
+            Assert.IsNotEmpty(folder);
+            try
+            {
+                var clip=new AnimationClip { name="Dance" };
+                AssetDatabase.CreateAsset(clip,folder+"/Dance.anim");
+                var binding=EditorCurveBinding.FloatCurve("Hips",typeof(Transform),"m_LocalScale.x");
+                AnimationUtility.SetEditorCurve(clip,binding,AnimationCurve.Linear(0,1,30,1.2f));
+                actor.Root.AddComponent<Animator>().runtimeAnimatorController=
+                    AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Dance.controller",clip);
+                var q=JObject.Parse("{'mode':'character','action':'preview','edits':[{'kind':'pose','bone':'Head','euler':[0,0,20]}],"+
+                    "'motionCheck':{'clip':'Dance','fps':1,'controller':true}}");
+                JObject Preview()=>UnityModelAgent.Run(actor.Root,q.ToString());
+                Assert.AreEqual(31,(int)Preview()["motionCheck"]["samples"]);
+                q["motionCheck"]["fps"]=20;
+                StringAssert.Contains("300000",Assert.Throws<ArgumentException>(()=>Preview()).Message);
+                AnimationUtility.SetEditorCurve(clip,binding,AnimationCurve.Linear(0,1,31,1.2f));
+                q["motionCheck"]["fps"]=1;
+                Assert.Throws<ArgumentException>(()=>Preview());
+            }
+            finally { AssetDatabase.DeleteAsset(folder); }
+        }
+
+        [Test]
         public void ControllerDefaultsDetectAnOverlayThatTheBaseClipCannotSee()
         {
             using var actor=new SkinnedSample();

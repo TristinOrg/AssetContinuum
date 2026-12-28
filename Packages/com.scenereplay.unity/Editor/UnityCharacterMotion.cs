@@ -76,8 +76,8 @@ namespace SceneReplay.Unity.Editor
             var clip=matches[0];
             double time=(double)obj["seconds"];
             bool playback=(bool?)obj["controller"]==true;
-            if (clip.legacy || clip.length<=0 || !double.IsFinite(time) || time<0 || time>(playback ? 10 : clip.length))
-                throw Invalid(playback ? "use a non-legacy clip and 0 to 10 seconds from controller entry." :
+            if (clip.legacy || clip.length<=0 || !double.IsFinite(time) || time<0 || time>(playback ? 30 : clip.length))
+                throw Invalid(playback ? "use a non-legacy clip and 0 to 30 seconds from controller entry." :
                     "use a non-legacy clip and a time within its duration.");
             if (clip.humanMotion && !(animator.avatar && animator.avatar.isValid && animator.avatar.isHuman))
                 throw Invalid("a humanoid clip requires a valid Humanoid avatar.");
@@ -110,6 +110,10 @@ namespace SceneReplay.Unity.Editor
                 if (!double.IsFinite(end) || intervals>600 ||
                     (intervals+1)*actor.GetComponentsInChildren<Transform>(true).Length>150000)
                     throw Invalid("lower fps to stay within 601 samples and 150000 joint poses.");
+                // Each time point replays from entry. Bound the sum of rounded-up 60 Hz steps per side.
+                if ((bool?)frame["controller"]==true &&
+                    (end>30 || 30*intervals*(intervals-1)/rate+60*end+intervals>300000))
+                    throw Invalid("controller scans allow 30 seconds and 300000 playback steps per side; lower fps or use a shorter clip.");
                 int last=(int)intervals;
                 return Enumerable.Range(0,last+1).Select(i=>
                 {
