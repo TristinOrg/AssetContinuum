@@ -31,6 +31,41 @@ namespace SceneReplay.Unity.Tests
         }
         [TearDown] public void End()=>Object.DestroyImmediate(root);
 
+        [Test]
+        public void AgentArrangesFullSpatialResultAcrossPagesAndUndoesAsOneEdit()
+        {
+            c.position=Vector3.left*3;
+            b.position=Vector3.right*9;
+            var wall=Object.Instantiate(c,root.transform);
+            wall.name="Wall";
+            wall.position=Vector3.right*2;
+            var outside=Object.Instantiate(a,root.transform);
+            outside.position=Vector3.left*8;
+            JObject Agent(JObject json)=>UnityModelAgent.Run(root,json.ToString());
+            var filters=JObject.Parse("{'mode':'scene','action':'inventory','kind':'static','name':'Case',"+
+                "'limit':1,'spatial':{'direction':'right','maxDistance':15}}");
+            filters["spatial"]["referenceId"]=UnitySessionId.Selector(c);
+            var page=Agent(filters);
+            Assert.AreEqual(2,(int)page["matched"]);
+            Assert.AreEqual(1,(int)page["next"]);
+            filters.Remove("mode");
+            filters.Remove("action");
+            filters.Remove("limit");
+            filters["revision"]=page["revision"];
+            var layout=JObject.Parse("{'mode':'scene','action':'layout','gap':0.25,'axis':'x','skipObstacles':true}");
+            layout["query"]=filters;
+            layout["avoidIds"]=new JArray(UnitySessionId.Selector(wall));
+            var ticket=(string)Agent(layout)["ticket"];
+            Assert.AreEqual(Vector3.right*9,b.position);
+            Assert.AreEqual(1,UnityEditPreview.Apply(root,ticket));
+            Assert.AreEqual(Vector3.right*3.5f,b.position);
+            Assert.AreEqual(Vector3.left*8,outside.position);
+            Assert.AreEqual(Vector3.right*2,wall.position);
+            Assert.Throws<InvalidOperationException>(()=>Agent(layout));
+            Undo.PerformUndo();
+            Assert.AreEqual(Vector3.right*9,b.position);
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");
