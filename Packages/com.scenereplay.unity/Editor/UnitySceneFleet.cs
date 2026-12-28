@@ -330,7 +330,7 @@ namespace SceneReplay.Unity.Editor
         private static JObject Layout(GameObject root,JObject request)
         {
             UnityEditPreview.Clear();
-            UnityMeshEdit.Fields(request,"action","ids","query","axis","gap","maxDistance","align","avoidIds","clearance");
+            UnityMeshEdit.Fields(request,"action","ids","query","axis","gap","maxDistance","align","avoidIds","clearance","skipObstacles");
             int axis=Axis((string)request["axis"]);
             var ids=request["ids"] as JArray;
             JObject query=null;
@@ -372,23 +372,37 @@ namespace SceneReplay.Unity.Editor
             bool distribute=request["gap"]?.Type==JTokenType.String && (string)request["gap"]=="auto";
             if (distribute && parts.Length<3)
                 throw new ArgumentException("shape.scene.layout: auto gap needs two endpoints and an interior object.");
+            if (request["skipObstacles"] is JToken skip && (skip.Type!=JTokenType.Boolean ||
+                (bool)skip && (distribute || avoid==null)))
+                throw new ArgumentException("shape.scene.layout: skipObstacles requires avoidIds and a numeric minimum gap.");
+            bool advance=(bool?)request["skipObstacles"]==true;
+            var extra=new float[parts.Length];
             float gap=distribute ? 0 : UnityMeshEdit.Number(request["gap"],0,10000);
             int stop=distribute ? parts.Length-1 : parts.Length;
             float limit=request["maxDistance"]==null?100:UnityMeshEdit.Number(request["maxDistance"],0,100000);
             RequireStatic(root,scope);
             var boxes=scope.Select(Measure).ToArray();
             // Test final world AABBs only. Contact is allowed at zero clearance, penetration never is.
-            void RequireClear(int i,Bounds box)
+            int Blocker(Bounds box,out float distance)
             {
                 for (int j=parts.Length;j<scope.Length;j++)
                 {
                     var separation=UnitySpatialRelations.SignedGap(box,boxes[j]);
-                    float distance=Vector3.Max(Vector3.zero,separation).magnitude;
+                    distance=Vector3.Max(Vector3.zero,separation).magnitude;
                     if ((separation.x<0 && separation.y<0 && separation.z<0) ||
                         (distance<clearance && !Mathf.Approximately(distance,clearance)))
-                        throw new ArgumentException(FormattableString.Invariant(
-                            $"shape.scene.clearance: {Id(parts[i])} too close to {Id(scope[j])}. Gap {distance:R}, required {clearance:R}, overlaps={separation.x<0 && separation.y<0 && separation.z<0}."));
+                        return j;
                 }
+                distance=0;
+                return -1;
+            }
+            void RequireClear(int i,Bounds box)
+            {
+                int j=Blocker(box,out float distance);
+                if (j<0) return;
+                var separation=UnitySpatialRelations.SignedGap(box,boxes[j]);
+                throw new ArgumentException(FormattableString.Invariant(
+                    $"shape.scene.clearance: {Id(parts[i])} too close to {Id(scope[j])}. Gap {distance:R}, required {clearance:R}, overlaps={separation.x<0 && separation.y<0 && separation.z<0}."));
             }
             RequireClear(0,boxes[0]);
             // Match the first world-space box on requested axes. Keep other transverse coordinates fixed.
@@ -418,6 +432,21 @@ namespace SceneReplay.Unity.Editor
                 var delta=Vector3.zero;
                 for (int d=0;d<3;d++)
                     delta[d]=d==axis?edge+gap-boxes[i].min[d]:Correction(i,boxes[i],d);
+                // Each forward step clears one blocker permanently. Recheck earlier obstacles too.
+                if (advance)
+                {
+                    for (int k=0;k<avoid.Count;k++)
+                    {
+                        var candidate=boxes[i];
+                        candidate.center+=delta;
+                        int j=Blocker(candidate,out _);
+                        if (j<0) break;
+                        float shift=boxes[j].max[axis]+clearance-candidate.min[axis];
+                        if (shift<=0) break;
+                        delta[axis]+=shift;
+                        extra[i]+=shift;
+                    }
+                }
                 if (!float.IsFinite(delta.sqrMagnitude) || delta.magnitude>limit)
                     throw new ArgumentException("shape.scene.travel: layout exceeds maxDistance.");
                 var destination=boxes[i];
@@ -425,6 +454,7 @@ namespace SceneReplay.Unity.Editor
                 RequireClear(i,destination);
                 next[i]+=delta;
                 changes.Add(new JObject { ["id"]=Id(parts[i]),["offset"]=delta[axis],["to"]=UnityMeshRegions.Vec(next[i]) });
+                if (advance) changes.Last["extraGap"]=extra[i];
                 edge=boxes[i].max[axis]+delta[axis];
             }
             return JObject.Parse(UnityEditPreview.Stage(root,changes,stop-1,()=>
@@ -451,7 +481,7 @@ namespace SceneReplay.Unity.Editor
                         PrefabUtility.RecordPrefabInstancePropertyModifications(parts[i]);
                         var current=Measure(parts[i]);
                         RequireClear(i,current);
-                        if (Mathf.Abs(current.min[axis]-end-gap)>1e-4f)
+                        if (Mathf.Abs(current.min[axis]-end-gap-extra[i])>1e-4f)
                             throw new InvalidOperationException("shape.scene.layout: requested gap could not be verified.");
                         for (int d=0;d<3;d++)
                             if (d!=axis && Mathf.Abs(Correction(i,current,d))>1e-4f)

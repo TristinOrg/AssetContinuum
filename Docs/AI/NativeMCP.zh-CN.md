@@ -145,6 +145,8 @@ async def preview_assembly(sdk, reference):
 
 - `layout` 可用 `query` 替代 `ids`，传入原 `inventory` 筛选条件（必须 `kind:"static"`）和返回的 `revision`，省略分页字段。按布局轴世界包围盒中心升序排列全部匹配项，保留首项，`gap:"auto"` 同时保留末项。只允许 2–128 个可见静态叶节点，应用前重查，条件或成员变化须重新预览。
 
+- `layout` 指定 `avoidIds` 和数值 `gap` 后，可选 `skipObstacles:true` 将间距视为下限。沿轴正向越过指定障碍，报告 `extraGap`。首项固定，按 `maxDistance` 限制总位移。只检查目标位置包围盒，不验证移动路径或未列举障碍。不能与固定两端的 `gap:"auto"` 合用。
+
 - 可用 `avoidIds` 同时指定同一根下 1–128 个独立的只读静态障碍物。不能与目标重复或有父子关系。`clearance` 默认 0，允许贴边，拒绝穿透。预览和应用会检查每件与障碍物最终世界包围盒间的最短距离，包括首件。只覆盖点名的邻居和最终位置，未检查移动路径或逐三角形碰撞。
 - 装配按先后顺序执行最多 64 个连接，`plug` 属于 `moving`，间距沿插座前向，扭角以度计。移动受 `maxDistance` 限制，仍需单独检查碰撞。
 - 预算的 `draws` 是剔除、LOD、批处理和着色器多遍处理前的估算值。`uniqueBytes` 只统计范围内的独立顶点和索引缓冲。查看 `passed`、`failures` 和 `potentialBytes`。只有来源兼容、材质一致且缓冲逐字节相同的合格网格才会共享，应用后再审计一次。

@@ -344,6 +344,39 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(new Vector3(3.5f,2,0),c.position);
         }
 
+        [Test]
+        public void AdvancesPastChainedObstaclesInReverseOrderWithinTravelLimit()
+        {
+            c.position=Vector3.right*2;
+            var other=Object.Instantiate(c,root.transform);
+            other.position=Vector3.right*5;
+            var request=GuardedLayout();
+            ((JArray)request["avoidIds"]).AddFirst(UnitySessionId.Selector(other));
+            request["skipObstacles"]=true;
+            request["clearance"]=0.5;
+            request["maxDistance"]=6;
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+            Assert.AreEqual(Vector3.zero,b.position);
+            request["maxDistance"]=7;
+            var plan=UnitySceneFleet.Run(root,request);
+            Assert.AreEqual(1,UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(Vector3.right*7,b.position);
+            Assert.AreEqual(Vector3.right*5,other.position);
+            Undo.PerformUndo();
+            Assert.AreEqual(Vector3.zero,b.position);
+        }
+
+        [Test]
+        public void CannotSkipPastFixedEndpoint()
+        {
+            var request=Layout();
+            request["gap"]="auto";
+            request["skipObstacles"]=true;
+            request["avoidIds"]=new JArray(UnitySessionId.Selector(Object.Instantiate(c,root.transform)));
+            c.position=Vector3.right*10;
+            StringAssert.Contains("skipObstacles",Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request)).Message);
+        }
+
         private JObject GuardedLayout()
         {
             var request=Layout();
