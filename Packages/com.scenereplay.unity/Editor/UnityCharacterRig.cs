@@ -147,6 +147,21 @@ namespace SceneReplay.Unity.Editor
                 if (!candidates.TryGetValue(role,out var list)) candidates.Add(role,list=new List<Transform>());
                 list.Add(t);
             }
+            // KayKit splits the anatomical wrist pivot and palm into two transforms.
+            // Only collapse this exact chain, never siblings or two independent hands.
+            foreach (var side in new[]{"left","right"})
+            {
+                var lower=Names[side+"lowerarm"];
+                if (!candidates.TryGetValue(Names[side+"hand"],out var hands) || hands.Count!=2) continue;
+                if (!result.Bones.TryGetValue(lower,out var arm))
+                {
+                    if (!candidates.TryGetValue(lower,out var arms) || arms.Count!=1) continue;
+                    arm=arms[0];
+                }
+                var palm=hands.Find(t=>t.parent && t.parent.parent==arm && hands.Contains(t.parent) &&
+                    Key(t.parent.name).Contains("wrist") && Key(t.name).Contains("hand"));
+                if (palm) hands.Remove(palm);
+            }
             foreach (var pair in candidates)
             {
                 if (pair.Value.Count==1) result.Bones.Add(pair.Key,pair.Value[0]);

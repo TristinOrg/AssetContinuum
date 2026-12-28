@@ -32,6 +32,18 @@ namespace SceneReplay.Unity.Tests
             return t;
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void SplitWristNeedsAnUnambiguousForearmChain(bool connected)
+        {
+            var arm=Child("lowerarm.l");
+            var wrist=Child("wrist.l",arm,0,.26f);
+            Child("hand.l",connected?wrist:arm,0,.07f);
+            var rig=UnityCharacterRig.Resolve(root);
+            if (connected) Assert.AreSame(wrist,rig[Bone.LeftHand]);
+            else Assert.IsFalse(rig.ContainsKey(Bone.LeftHand));
+        }
+
         [Test]
         public void MixedSideNamesSkipHelpersAndMeasureInWorldUnits()
         {
