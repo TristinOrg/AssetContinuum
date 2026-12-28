@@ -11,6 +11,64 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class CharacterMotionTests
     {
+        [Test]
+        public void ControllerDefaultsDetectAnOverlayThatTheBaseClipCannotSee()
+        {
+            using var actor=new SkinnedSample();
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","LayerPlayback"));
+            Assert.IsNotEmpty(folder);
+            int scenes=UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount;
+            try
+            {
+                var carry=new AnimationClip { name="Carry" };
+                var overlay=new AnimationClip { name="Look" };
+                AssetDatabase.CreateAsset(carry,folder+"/Carry.anim");
+                AssetDatabase.CreateAsset(overlay,folder+"/Look.anim");
+                AnimationUtility.SetEditorCurve(carry,EditorCurveBinding.FloatCurve("Hips",typeof(Transform),
+                    "m_LocalScale.x"),AnimationCurve.Linear(0,1,1,1.2f));
+                var binding=EditorCurveBinding.FloatCurve("Hips/Head",typeof(Transform),"m_LocalRotation.z");
+                var turn=Quaternion.Euler(0,0,45);
+                for (int i=0;i<4;i++)
+                    AnimationUtility.SetEditorCurve(overlay,EditorCurveBinding.FloatCurve(binding.path,typeof(Transform),
+                        "m_LocalRotation."+"xyzw"[i]),AnimationCurve.Linear(0,turn[i],1,turn[i]));
+                var controller=AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Actor.controller",carry);
+                controller.AddLayer("Look");
+                var layers=controller.layers;
+                layers[1].defaultWeight=1;
+                controller.layers=layers;
+                controller.AddMotion(overlay,1);
+                var animator=actor.Root.AddComponent<Animator>();
+                animator.runtimeAnimatorController=controller;
+                var before=actor.Head.localRotation=Quaternion.Euler(0,0,-7);
+                var q=JObject.Parse("{'mode':'character','action':'preview','edits':[{'kind':'pose','bone':'Head','euler':[0,0,20]}],"+
+                    "'motionCheck':[{'clip':'Carry','seconds':0.5},{'clip':'Carry','seconds':0.5,'controller':true,'requireRetained':true}]}");
+                JObject Preview()=>UnityModelAgent.Run(actor.Root,q.ToString());
+                var plan=Preview();
+                Assert.IsTrue((bool)plan["motionCheck"][0]["retained"]);
+                var playback=plan["motionCheck"][1];
+                Assert.AreEqual("controllerDefaults",(string)playback["scope"]);
+                Assert.IsTrue(playback["activeClips"].Any(c=>(int)c["layer"]==1 && (string)c["clip"]=="Look"));
+                Assert.AreEqual("overwritten",(string)playback["joints"].Single()["status"]);
+                Assert.IsFalse((bool)plan["ready"]);
+                Assert.IsNull(plan["ticket"]);
+                q["motionCheck"][1]["requireRetained"]=false;
+                var ticket=Preview()["ticket"];
+                Assert.IsNotNull(ticket);
+                AnimationUtility.SetEditorCurve(overlay,binding,AnimationCurve.Linear(0,0,1,0));
+                Assert.Throws<InvalidOperationException>(()=>UnityModelAgent.Run(actor.Root,
+                    "{'mode':'character','action':'apply','ticket':'"+ticket+"'}"));
+                layers=controller.layers;
+                layers[1].defaultWeight=0;
+                controller.layers=layers;
+                q["motionCheck"][1]["clip"]="Look";
+                Assert.Throws<ArgumentException>(()=>Preview());
+                Assert.Less(Quaternion.Angle(before,actor.Head.localRotation),.08f);
+                Assert.AreSame(controller,animator.runtimeAnimatorController);
+                Assert.AreEqual(scenes,UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount);
+            }
+            finally { AssetDatabase.DeleteAsset(folder); }
+        }
+
         [TestCase(false,false)]
         [TestCase(true,false)]
         [TestCase(false,true)]

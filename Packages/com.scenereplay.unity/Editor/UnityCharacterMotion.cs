@@ -53,13 +53,14 @@ namespace SceneReplay.Unity.Editor
 
         private static (Animator animator,AnimationClip clip) Resolve(GameObject root,JToken options)
         {
-            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "seconds" or "requireRetained" or "requireSingleLayer" or "maxOtherDisplacement" or "review")) ||
+            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "controller" or "seconds" or "requireRetained" or "requireSingleLayer" or "maxOtherDisplacement" or "review")) ||
+                obj["controller"]!=null && obj["controller"].Type!=JTokenType.Boolean ||
                 obj["requireSingleLayer"]!=null && obj["requireSingleLayer"].Type!=JTokenType.Boolean ||
                 obj["review"]!=null && obj["review"].Type!=JTokenType.Boolean ||
                 obj["clip"]?.Type!=JTokenType.String || string.IsNullOrWhiteSpace((string)obj["clip"]) ||
                 obj["seconds"]?.Type is not (JTokenType.Float or JTokenType.Integer) ||
                 obj["requireRetained"]!=null && obj["requireRetained"].Type!=JTokenType.Boolean)
-                throw Invalid("supply clip and seconds, with optional booleans requireRetained, requireSingleLayer and review.");
+                throw Invalid("supply clip and seconds, with optional booleans controller, requireRetained, requireSingleLayer and review.");
             var controllers=root.GetComponentsInChildren<Animator>(true).Where(a=>a.runtimeAnimatorController).ToArray();
             if (controllers.Length!=1 || !controllers[0].enabled)
                 throw Invalid("select a character with one enabled controller.");
@@ -72,8 +73,10 @@ namespace SceneReplay.Unity.Editor
             if (matches.Length!=1) throw Invalid("expected a unique controller clip.");
             var clip=matches[0];
             double time=(double)obj["seconds"];
-            if (clip.legacy || clip.length<=0 || !double.IsFinite(time) || time<0 || time>clip.length)
-                throw Invalid("use a non-legacy clip and a time within its duration.");
+            bool playback=(bool?)obj["controller"]==true;
+            if (clip.legacy || clip.length<=0 || !double.IsFinite(time) || time<0 || time>(playback ? 10 : clip.length))
+                throw Invalid(playback ? "use a non-legacy clip and 0 to 10 seconds from controller entry." :
+                    "use a non-legacy clip and a time within its duration.");
             if (clip.humanMotion && !(animator.avatar && animator.avatar.isValid && animator.avatar.isHuman))
                 throw Invalid("a humanoid clip requires a valid Humanoid avatar.");
             // A Playable can advance normally while every curve targets a missing hierarchy.
@@ -101,8 +104,17 @@ namespace SceneReplay.Unity.Editor
             if (request["motionCheck"] is not JToken options) return stamp;
             try
             {
-                var clips=Samples(options).Select(o=>Resolve(source,o).clip).Distinct();
-                return stamp+"|"+string.Join("|",clips.Select(UnitySelectionStamp.MotionContent));
+                var samples=Samples(options);
+                var resolved=samples.Select(o=>Resolve(source,o)).ToArray();
+                if (samples.Any(o=>(bool?)o["controller"]==true))
+                {
+                    var runtime=resolved[0].animator.runtimeAnimatorController;
+                    var graph=ControllerGraph(runtime).OrderBy(o=>UnitySessionId.Of(o));
+                    // Include unsaved transitions, masks, layer weights and overrides as well as the named clip.
+                    return stamp+"|"+string.Join("|",graph.Select(o=>o is AnimationClip c ?
+                        UnitySelectionStamp.MotionContent(c) : EditorJsonUtility.ToJson(o)));
+                }
+                return stamp+"|"+string.Join("|",resolved.Select(r=>r.clip).Distinct().Select(UnitySelectionStamp.MotionContent));
             }
             catch (ArgumentException ex)
             {
@@ -123,7 +135,49 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
-        private static Pose[] Sample(Animator source,AnimationClip clip,float seconds,Transform[] joints)
+        private static UnityEngine.Object[] ControllerGraph(RuntimeAnimatorController runtime)
+        {
+            var graph=EditorUtility.CollectDependencies(new UnityEngine.Object[]{runtime});
+            if (graph.Any(o=>o is StateMachineBehaviour))
+                throw Invalid("controller playback cannot run StateMachineBehaviours.");
+            if (runtime.animationClips.Length>Limit)
+                throw Invalid("controller playback supports up to 64 clips.");
+            return graph.Where(o=>o is AnimatorController or AnimatorOverrideController or AnimatorState or
+                AnimatorStateMachine or AnimatorTransitionBase or BlendTree or AvatarMask or AnimationClip).ToArray();
+        }
+
+        // Run only the default Animator state machine on a private hierarchy. Never enter
+        // Play Mode, invoke clip events, copy user components, or move the live actor.
+        private static void Play(Animator target,AnimationClip expected,float seconds,JArray active)
+        {
+            target.Update(0);
+            const float step=1f/60;
+            int frames=Mathf.FloorToInt(seconds*60);
+            for (int i=0;i<frames;i++) target.Update(step);
+            float tail=seconds-frames*step;
+            if (tail>0) target.Update(tail);
+            bool found=false;
+            for (int i=0;i<target.layerCount;i++)
+            {
+                float weight=i==0 ? 1 : target.GetLayerWeight(i);
+                if (weight<=0) continue;
+                void Add(AnimatorClipInfo[] clips,bool next)
+                {
+                    foreach(var info in clips)
+                    {
+                        if (!info.clip || info.weight<=0) continue;
+                        found|=info.clip==expected;
+                        active.Add(new JObject { ["layer"]=i,["next"]=next,["clip"]=info.clip.name,
+                            ["layerWeight"]=weight,["weight"]=info.weight });
+                    }
+                }
+                Add(target.GetCurrentAnimatorClipInfo(i),false);
+                if (target.IsInTransition(i)) Add(target.GetNextAnimatorClipInfo(i),true);
+            }
+            if (!found) throw Invalid("the requested clip is not active at this controller time.");
+        }
+
+        private static Pose[] Sample(Animator source,AnimationClip clip,float seconds,Transform[] joints,JArray active)
         {
             var scene=EditorSceneManager.NewPreviewScene();
             var graph=default(PlayableGraph);
@@ -135,19 +189,28 @@ namespace SceneReplay.Unity.Editor
                 target.applyRootMotion=false;
                 target.cullingMode=AnimatorCullingMode.AlwaysAnimate;
                 target.avatar=source.avatar;
+                if (active!=null)
+                {
+                    target.runtimeAnimatorController=source.runtimeAnimatorController;
+                    target.Rebind();
+                }
                 foreach (var (original,copy) in copies)
                     UnityCharacterSkeleton.CopyLocal(original,copy);
-                graph=PlayableGraph.Create("SceneReplay single clip");
-                graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-                var player=AnimationClipPlayable.Create(graph,clip);
-                player.SetApplyFootIK(false);
-                player.SetApplyPlayableIK(false);
-                AnimationPlayableOutput.Create(graph,"Probe",target).SetSourcePlayable(player);
-                graph.Play();
-                player.SetTime(seconds);
-                graph.Evaluate(0);
-                if (!player.IsValid() || !(Math.Abs(player.GetTime()-seconds)<.0001))
-                    throw new InvalidOperationException("shape.character.motion: cannot evaluate the selected time.");
+                if (active!=null) Play(target,clip,seconds,active);
+                else
+                {
+                    graph=PlayableGraph.Create("SceneReplay single clip");
+                    graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                    var player=AnimationClipPlayable.Create(graph,clip);
+                    player.SetApplyFootIK(false);
+                    player.SetApplyPlayableIK(false);
+                    AnimationPlayableOutput.Create(graph,"Probe",target).SetSourcePlayable(player);
+                    graph.Play();
+                    player.SetTime(seconds);
+                    graph.Evaluate(0);
+                    if (!player.IsValid() || !(Math.Abs(player.GetTime()-seconds)<.0001))
+                        throw new InvalidOperationException("shape.character.motion: cannot evaluate the selected time.");
+                }
                 return joints.Select(t=>new Pose(copies[t],target.transform)).ToArray();
             }
             finally
@@ -200,11 +263,17 @@ namespace SceneReplay.Unity.Editor
             // Limb lengths can also move intermediate twist joints with no Humanoid role.
             var joints=animator.GetComponentsInChildren<Transform>(true);
             var original=joints.Select(t=>new Pose(t)).ToArray();
-            var baseline=Sample(animator,clip,seconds,joints);
+            bool playback=(bool?)options["controller"]==true;
+            if (playback) ControllerGraph(animator.runtimeAnimatorController);
+            var active=playback ? new JArray() : null;
+            var baseline=Sample(animator,clip,seconds,joints,active);
             return () =>
             {
                 var rows=new JArray();
-                var sampled=Sample(animator,clip,seconds,joints);
+                var after=playback ? new JArray() : null;
+                var sampled=Sample(animator,clip,seconds,joints,after);
+                if (playback && !JToken.DeepEquals(active,after))
+                    throw Invalid("controller states changed between samples.");
                 for(int i=0;i<joints.Length;i++)
                 {
                     var current=new Pose(joints[i]);
@@ -231,7 +300,8 @@ namespace SceneReplay.Unity.Editor
                 if (rows.Count==0) throw Invalid("no measurable joint edits to compare.");
                 var result=new JObject { ["clip"]=clip.name,["seconds"]=seconds,["joints"]=rows,
                     ["layers"]=LayerInfo(animator.runtimeAnimatorController),
-                    ["scope"]="singleClip",["retained"]=rows.All(row=>(string)row["status"]=="retained") };
+                    ["scope"]=playback ? "controllerDefaults" : "singleClip",["retained"]=rows.All(row=>(string)row["status"]=="retained") };
+                if (playback) result["activeClips"]=active;
                 if (retarget)
                 {
                     var left=animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
