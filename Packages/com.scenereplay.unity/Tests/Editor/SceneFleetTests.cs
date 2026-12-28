@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SceneReplay.Unity.Editor;
@@ -66,6 +67,108 @@ namespace SceneReplay.Unity.Tests
             Assert.AreNotEqual((string)first["rows"][0]["id"],(string)second["rows"][0]["id"]);
             root.transform.GetChild(4).name="Renamed";
             Assert.Throws<InvalidOperationException>(()=>UnitySceneFleet.Run(root,query));
+        }
+
+        private JObject Nearby()=>new JObject {
+            ["action"]="inventory",["spatial"]=new JObject { ["referenceId"]=UnitySessionId.Selector(a) }
+        };
+
+        [Test]
+        public void CombinesRoleEvidenceNameAndActivityWithSurfaceDistance()
+        {
+            a.name="Door";
+            b.name=c.name="Chair";
+            b.position=Vector3.right*3;
+            c.position=Vector3.right*2.75f;
+            var query=Nearby();
+            query["kind"]="static";
+            query["role"]="furniture";
+            query["name"]="Chai";
+            query["evidence"]="name";
+            query["active"]=true;
+            query["spatial"]["direction"]="right";
+            var stamp=UnitySelectionStamp.Capture(root);
+            var rows=UnitySceneFleet.Run(root,query)["rows"];
+            Assert.AreEqual(2,rows.Count());
+            // The larger box has a more distant pivot but a closer surface.
+            Assert.AreEqual(UnitySessionId.Selector(b),(string)rows[0]["id"]);
+            Assert.AreEqual(1.5f,(float)rows[0]["distance"],1e-5f);
+            query["spatial"]["order"]="farthest";
+            Assert.AreEqual(UnitySessionId.Selector(c),(string)UnitySceneFleet.Run(root,query)["rows"][0]["id"]);
+            query["spatial"]["maxDistance"]=1.5;
+            Assert.AreEqual(1,(int)UnitySceneFleet.Run(root,query)["matched"]);
+            query["evidence"]="override";
+            Assert.AreEqual(0,(int)UnitySceneFleet.Run(root,query)["matched"]);
+            Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
+            query.Remove("spatial");
+            query["active"]=false;
+            query["evidence"]="name";
+            c.gameObject.SetActive(false);
+            Assert.AreEqual(UnitySessionId.Selector(c),(string)UnitySceneFleet.Run(root,query)["rows"][0]["id"]);
+        }
+
+        [TestCase("left",-1,0,0)]
+        [TestCase("right",1,0,0)]
+        [TestCase("above",0,1,0)]
+        [TestCase("below",0,-1,0)]
+        [TestCase("front",0,0,1)]
+        [TestCase("behind",0,0,-1)]
+        public void DirectionsUseSeparatedWorldBoxes(string direction,int x,int y,int z)
+        {
+            root.transform.rotation=Quaternion.Euler(0,90,0);
+            c.position=new Vector3(x,y,z)*3;
+            b.position=c.position*.1f; // center is on that side, bounds overlap
+            var query=Nearby();
+            query["spatial"]["direction"]=direction;
+            var page=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(1,(int)page["matched"]);
+            Assert.AreEqual(UnitySessionId.Selector(c),(string)page["rows"][0]["id"]);
+            Assert.AreEqual(2,(float)page["rows"][0]["distance"],1e-4f);
+        }
+
+        [TestCase("move")]
+        [TestCase("bounds")]
+        [TestCase("order")]
+        [TestCase("anchor")]
+        public void SpatialPagesPinReferenceBoundsAndOrder(string change)
+        {
+            b.position=Vector3.right*3.5f;
+            c.position=Vector3.left*3;
+            var query=Nearby();
+            query["limit"]=1;
+            var first=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(UnitySessionId.Selector(b),(string)first["rows"][0]["id"]);
+            query["offset"]=first["next"];
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,query));
+            query["revision"]=first["revision"];
+            Assert.AreEqual(UnitySessionId.Selector(c),(string)UnitySceneFleet.Run(root,query)["rows"][0]["id"]);
+            if (change=="move") a.position+=Vector3.forward;
+            if (change=="bounds") b.GetComponent<Renderer>().bounds=new Bounds(b.position,Vector3.one);
+            if (change=="order") query["spatial"]["order"]="farthest";
+            if (change=="anchor") query["spatial"]["referenceId"]=UnitySessionId.Selector(c);
+            Assert.Throws<InvalidOperationException>(()=>UnitySceneFleet.Run(root,query));
+        }
+
+        [Test]
+        public void RejectsAmbiguousNamesOutsideSelectionAndInvalidSpatialFields()
+        {
+            var query=Nearby();
+            void Reject()=>Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,query));
+            query["spatial"]["referenceId"]="Case1";
+            Reject();
+            query=Nearby();
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(b.gameObject,query));
+            query["spatial"]["direction"]="east";
+            Reject();
+            query=Nearby();
+            query["spatial"]["maxDistance"]=-1;
+            Reject();
+            query=Nearby();
+            query["active"]=0;
+            Reject();
+            query=Nearby();
+            a.GetComponent<MeshRenderer>().enabled=false;
+            Reject();
         }
 
         private JObject Layout()

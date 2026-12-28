@@ -58,6 +58,13 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(self.call.call_args.args[1]["json"]),
                          dict(mode="scene", action="inventory", kind="static", offset=1, limit=1, revision="v"))
 
+    async def test_inventory_spatial(self):
+        self.call.return_value = dict(revision="v", rows=[], next=None, matched=0)
+        filters = dict(active=True, evidence="name", spatial=dict(referenceId="unity:7", direction="left"))
+        self.assertEqual([r async for r in self.sdk.inventory(**filters)], [])
+        self.assertEqual(json.loads(self.call.call_args.args[1]["json"]),
+                         dict(mode="scene", action="inventory", offset=0, limit=100, **filters))
+
     async def test_inventory_stops_on_inconsistency(self):
         for revision, key, cursor in [("v2", "b", None), ("v", "a", None), ("v", "b", 1)]:
             self.call.side_effect = [

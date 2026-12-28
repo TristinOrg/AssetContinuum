@@ -125,11 +125,33 @@ namespace SceneReplay.Unity.Editor
                 ["renamed"]=target.name!=(string)bookmark["name"],["position"]=UnityMeshRegions.Vec(target.position) };
         }
 
+        // Inventory compares individual visible static surfaces. Layout measures subtrees.
+        private static bool Surface(Transform node,out Bounds box)
+        {
+            box=default;
+            if (!node.gameObject.activeInHierarchy || !node.TryGetComponent<MeshRenderer>(out var renderer) ||
+                !renderer.enabled || renderer.forceRenderingOff || node.GetComponentInParent<SkinnedMeshRenderer>() ||
+                !node.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh || filter.sharedMesh.vertexCount==0)
+                return false;
+            box=renderer.bounds;
+            if (!float.IsFinite(box.center.sqrMagnitude+box.size.sqrMagnitude))
+                throw new ArgumentException("shape.scene.spatial: invalid world bounds.");
+            return true;
+        }
+
+        private static bool OnSide(Bounds a,Bounds b,string side)=>side switch
+        {
+            "left"=>a.max.x<=b.min.x, "right"=>a.min.x>=b.max.x,
+            "below"=>a.max.y<=b.min.y, "above"=>a.min.y>=b.max.y,
+            "behind"=>a.max.z<=b.min.z, "front"=>a.min.z>=b.max.z,
+            _=>true
+        };
+
         private static JObject Inventory(GameObject root,JObject request)
         {
-            UnityMeshEdit.Fields(request,"action","name","role","kind","offset","limit","revision");
+            UnityMeshEdit.Fields(request,"action","name","role","kind","offset","limit","revision","active","evidence","spatial");
             int offset=Integer(request,"offset",0,0,50000), limit=Integer(request,"limit",50,1,200);
-            foreach (var field in new[]{"name","role","kind","revision"})
+            foreach (var field in new[]{"name","role","kind","revision","evidence"})
                 if (request[field]!=null && (request[field].Type!=JTokenType.String || ((string)request[field]).Length>128))
                     throw new ArgumentException("shape.scene.filter: invalid "+field);
             string name=(string)request["name"],role=(string)request["role"],kind=(string)request["kind"];
@@ -140,6 +162,47 @@ namespace SceneReplay.Unity.Editor
             revision.Append(name??"");
             revision.Append(role??"");
             revision.Append(kind??"");
+            if (request["active"]!=null && request["active"].Type!=JTokenType.Boolean)
+                throw new ArgumentException("shape.scene.filter: active must be boolean.");
+            bool? active=(bool?)request["active"];
+            string evidence=(string)request["evidence"];
+            revision.Append(active?.ToString()??"any");
+            revision.Append(evidence??"");
+            Transform anchor=null;
+            Bounds origin=default;
+            string direction=null;
+            bool farthest=false;
+            float radius=float.PositiveInfinity;
+            List<(Transform node,UnityPartRecognition.Match match,long faces,float distance)> hits=null;
+            if (request["spatial"] is JToken token)
+            {
+                var spatial=token as JObject;
+                UnityMeshEdit.Fields(spatial,"referenceId","direction","maxDistance","order");
+                if (spatial["referenceId"]?.Type!=JTokenType.String || ((string)spatial["referenceId"]).Length>128 ||
+                    (spatial["direction"]!=null && spatial["direction"].Type!=JTokenType.String) ||
+                    (spatial["order"]!=null && spatial["order"].Type!=JTokenType.String) ||
+                    (direction=(string)spatial["direction"]) is not (null or "left" or "right" or "above" or "below" or "front" or "behind") ||
+                    (string)spatial["order"] is not (null or "nearest" or "farthest") ||
+                    kind is not (null or "static") || active==false || (offset>0 && request["revision"]==null))
+                    throw new ArgumentException("shape.scene.spatial: use active static meshes, a referenceId and a revision for later pages.");
+                anchor=UnitySessionId.Resolve((string)spatial["referenceId"]);
+                if (!anchor || Id(anchor)!=(string)spatial["referenceId"] || !anchor.IsChildOf(root.transform) || !Surface(anchor,out origin))
+                    throw new ArgumentException("shape.scene.spatial: select an in-scope visible static mesh as reference.");
+                if (spatial["maxDistance"]!=null) radius=UnityMeshEdit.Number(spatial["maxDistance"],0,100000);
+                farthest=(string)spatial["order"]=="farthest";
+                revision.Append("worldAabb");
+                UnitySessionId.Append(ref revision,anchor);
+                revision.Append(ref origin);
+                revision.Append(direction??"");
+                revision.Append(ref radius);
+                revision.Append(farthest?1:0);
+                hits=new();
+            }
+            JObject Row(Transform node,string type,UnityPartRecognition.Match match,long faces) =>
+                new JObject { ["id"]=Id(node),["parent"]=node==root.transform?null:Id(node.parent),
+                    ["name"]=node.name,["kind"]=type,["role"]=match.Role,["evidence"]=match.Evidence,
+                    ["active"]=node.gameObject.activeInHierarchy,["triangles"]=faces,
+                    ["position"]=UnityMeshRegions.Vec(node.position) };
             var stack=new Stack<Transform>();
             stack.Push(root.transform);
             int matched=0,visited=0;
@@ -152,6 +215,7 @@ namespace SceneReplay.Unity.Editor
                 if (++visited+node.childCount+stack.Count>50000)
                     throw new ArgumentException("shape.scene.limit: select up to 50000 transforms.");
                 for (int i=node.childCount-1;i>=0;i--) stack.Push(node.GetChild(i));
+                if (active.HasValue && node.gameObject.activeInHierarchy!=active.Value) continue;
                 if (name!=null && node.name.IndexOf(name,StringComparison.OrdinalIgnoreCase)<0) continue;
                 var skin=node.GetComponent<SkinnedMeshRenderer>();
                 var filter=node.GetComponent<MeshFilter>();
@@ -162,6 +226,16 @@ namespace SceneReplay.Unity.Editor
                 meta?.TryGetValue(node,out semantics);
                 var match=UnityPartRecognition.Identify(node,semantics);
                 if (role!=null && role!=match.Role) continue;
+                if (evidence!=null && evidence!=match.Evidence) continue;
+                float distance=0;
+                if (hits!=null)
+                {
+                    if (type!="static" || node==anchor || !Surface(node,out var box) || !OnSide(box,origin,direction)) continue;
+                    distance=Vector3.Max(Vector3.zero,UnitySpatialRelations.SignedGap(box,origin)).magnitude;
+                    if (!float.IsFinite(distance)) throw new ArgumentException("shape.scene.spatial: invalid distance.");
+                    if (distance>radius) continue;
+                    revision.Append(ref box);
+                }
                 long faces=0;
                 if (mesh!=null)
                     for (int s=0;s<mesh.subMeshCount;s++)
@@ -171,6 +245,7 @@ namespace SceneReplay.Unity.Editor
                 UnitySessionId.Append(ref revision, node.parent);
                 revision.Append(node.name);
                 revision.Append(match.Role);
+                revision.Append(match.Evidence);
                 revision.Append(type);
                 revision.Append(ref faces);
                 revision.Append(ref matrix);
@@ -178,14 +253,22 @@ namespace SceneReplay.Unity.Editor
                 triangles+=faces;
                 totals.TryGetValue(type,out int number);
                 totals[type]=number+1;
-                if (matched++<offset || rows.Count>=limit) continue;
-                rows.Add(new JObject { ["id"]=Id(node),["parent"]=node==root.transform?null:Id(node.parent),
-                    ["name"]=node.name,["kind"]=type,["role"]=match.Role,["evidence"]=match.Evidence,
-                    ["active"]=node.gameObject.activeInHierarchy,["triangles"]=faces,
-                    ["position"]=UnityMeshRegions.Vec(node.position) });
+                matched++;
+                if (hits!=null) hits.Add((node,match,faces,distance));
+                else if (matched>offset && rows.Count<limit) rows.Add(Row(node,type,match,faces));
             }
             if (request["revision"]!=null && (string)request["revision"]!=revision.ToString())
                 throw new InvalidOperationException("shape.scene.changed: restart paging with the current hierarchy.");
+            if (hits!=null)
+            {
+                // Stable ordering preserves hierarchy traversal for ties. Materialize JSON only on the requested page.
+                foreach (var hit in hits.OrderBy(h=>farthest ? -h.distance : h.distance).Skip(offset).Take(limit))
+                {
+                    var row=Row(hit.node,"static",hit.match,hit.faces);
+                    row["distance"]=hit.distance;
+                    rows.Add(row);
+                }
+            }
             return new JObject { ["matched"]=matched,["visited"]=visited,["counts"]=JObject.FromObject(totals),
                 ["triangles"]=triangles,["revision"]=revision.ToString(),["rows"]=rows,
                 ["next"]=offset+rows.Count<matched?new JValue(offset+rows.Count):JValue.CreateNull() };

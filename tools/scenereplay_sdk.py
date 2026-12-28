@@ -79,8 +79,8 @@ class SceneReplay:
 
     async def inventory(self, *, limit=100, **filters):
         """Iterate rows on one revision. A hierarchy change requires a fresh iteration."""
-        if set(filters) - {"name", "kind", "role"} or type(limit) is not int or not 1 <= limit <= 200:
-            raise ValueError("Use name, kind, role and a page size from 1 to 200")
+        if set(filters) - {"name", "kind", "role", "active", "evidence", "spatial"} or type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError("Use name, kind, role, active, evidence, spatial and a page size from 1 to 200")
         seen = set()
         offset = 0
         revision = None
