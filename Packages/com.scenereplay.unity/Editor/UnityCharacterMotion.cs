@@ -53,7 +53,8 @@ namespace SceneReplay.Unity.Editor
 
         private static (Animator animator,AnimationClip clip) Resolve(GameObject root,JToken options)
         {
-            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "controller" or "seconds" or "requireRetained" or "requireSingleLayer" or "maxOtherDisplacement" or "review" or "contacts" or "requireClear")) ||
+            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "controller" or "seconds" or "requireRetained" or "requireSingleLayer" or "maxOtherDisplacement" or "review" or "contacts" or "requireClear" or "requireNoNewContact")) ||
+                obj["requireNoNewContact"]!=null && (obj["requireNoNewContact"].Type!=JTokenType.Boolean || obj["contacts"]==null) ||
                 obj["requireClear"]!=null && (obj["requireClear"].Type!=JTokenType.Boolean || obj["contacts"]==null) ||
                 obj["controller"]!=null && obj["controller"].Type!=JTokenType.Boolean ||
                 obj["requireSingleLayer"]!=null && obj["requireSingleLayer"].Type!=JTokenType.Boolean ||
@@ -262,6 +263,7 @@ namespace SceneReplay.Unity.Editor
                     bool require=(bool?)samples[i]["requireRetained"]==true;
                     bool ok=(!require || (bool)row["retained"]) && (bool?)row["withinLimit"]!=false;
                     if ((bool?)samples[i]["requireClear"]==true && (bool)row["contacts"]["intersects"]) ok=false;
+                    if ((bool?)samples[i]["requireNoNewContact"]==true && (bool)row["contacts"]["introduced"]) ok=false;
                     row["passed"]=ok;
                     passed&=ok;
                 }
@@ -276,7 +278,14 @@ namespace SceneReplay.Unity.Editor
                         ["retained"]=outcomes.All(row=>(bool)row["retained"])
                     };
                     if (failed.Length>0) summary["firstFailure"]=failed[0];
-                    if (scan["contacts"]!=null) summary["contactSamples"]=hits.Length;
+                    if (scan["contacts"]!=null)
+                    {
+                        summary["contactSamples"]=hits.Length;
+                        summary["originalContactSamples"]=outcomes.Count(row=>(bool)row["contacts"]["before"]);
+                        var added=hits.Where(row=>(bool)row["contacts"]["introduced"]).ToArray();
+                        summary["newContactSamples"]=added.Length;
+                        if (added.Length>0) summary["firstNewContactSeconds"]=added[0]["seconds"];
+                    }
                     if (hits.Length>0) summary["firstContactSeconds"]=hits[0]["seconds"];
                     if (retarget) summary["maxOtherDisplacement"]=outcomes.Max(row=>(float)row["maxOtherDisplacement"]);
                     return (summary,passed);
@@ -361,7 +370,14 @@ namespace SceneReplay.Unity.Editor
                         result["withinLimit"]=max<=(float)options["maxOtherDisplacement"];
                 }
                 if (options["contacts"] is JToken contacts)
-                    result["contacts"]=UnityCharacterContacts.Check(root,contacts,joints,sampled);
+                {
+                    // Persistent contact does not establish whether its area or depth changed.
+                    var originalHit=(bool)UnityCharacterContacts.Check(root,contacts,joints,baseline)["intersects"];
+                    var hit=UnityCharacterContacts.Check(root,contacts,joints,sampled);
+                    hit["before"]=originalHit;
+                    hit["introduced"]=!originalHit && (bool)hit["intersects"];
+                    result["contacts"]=hit;
+                }
                 if ((bool?)options["review"]==true)
                     result["review"]=UnityCharacterReview.Capture(root,"full",joints,baseline,sampled);
                 return result;

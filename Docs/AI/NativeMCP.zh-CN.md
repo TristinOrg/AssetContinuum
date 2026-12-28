@@ -263,6 +263,8 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 同一蒙皮也能对比两块区域，例如 `"contacts":[{"path":"Body","bones":["LeftHand","RightHand"]},{"path":"Body","bones":["Hips","Spine","Chest"]}]`。两组角色骨必须不重叠，只统计三个顶点的唯一主导骨都属于该组的面。混合边界面不参与检查。另一种方法是传两个不同的 `{"path":"Body","submesh":0}` 子网格选择器，索引从零开始。
 
+`motionCheck.contacts` 按同一时间、同一对区域比较原始与编辑后的表面相交。`requireNoNewContact:true` 仅在新增相交时拦截该项，`requireClear:true` 则要求完全无相交。整段扫描返回 `originalContactSamples`、`contactSamples`、`newContactSamples` 和首次新增时间 `firstNewContactSeconds`（如有）。已有接触加深、区域内部接触位置变化、采样间瞬时穿插均可能漏检。
+
 当编辑必须在某个已有动作中保留时，用选中角色自身的控制器片段做对照。核对 `analysis.animators[].clips` 中的唯一名称和时长，取片段内的时间（秒）。例子假设存在名为 `Stance` 的片段。
 
 ```json

@@ -134,6 +134,13 @@ namespace SceneReplay.Unity.Tests
                 Assert.AreEqual(hit,scan["ticket"]==null);
                 Assert.AreEqual(hit,(int)scan["motionCheck"]["contactSamples"]>0);
                 if (hit) Assert.Greater((float)scan["motionCheck"]["firstFailure"]["seconds"],0);
+                options["requireClear"]=false;
+                options["requireNoNewContact"]=true;
+                var compare=Call();
+                Assert.AreEqual((int)scan["motionCheck"]["contactSamples"],(int)compare["motionCheck"]["originalContactSamples"]);
+                Assert.AreEqual(0,(int)compare["motionCheck"]["newContactSamples"]);
+                Assert.IsNotNull(compare["ticket"]);
+                options["requireClear"]=true;
                 options["fps"]=0;
                 Assert.Throws<ArgumentException>(()=>Call());
                 ((JObject)options).Remove("fps");
