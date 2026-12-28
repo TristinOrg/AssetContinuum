@@ -92,8 +92,31 @@ namespace SceneReplay.Unity.Editor
             return (animator,clip);
         }
 
-        private static JToken[] Samples(JToken options)
+        private static JToken[] Samples(GameObject root,JToken options)
         {
+            if (options is JObject request && request["fps"] is JToken fps)
+            {
+                if (fps.Type!=JTokenType.Integer || (double)fps<1 || (double)fps>120 ||
+                    request["seconds"]!=null || request["review"]!=null)
+                    throw Invalid("use fps 1..120 instead of seconds and review for a clip scan.");
+                var frame=(JObject)request.DeepClone();
+                frame.Remove("fps");
+                frame["seconds"]=0;
+                var (actor,clip)=Resolve(root,frame);
+                int rate=(int)fps;
+                double end=clip.length;
+                double intervals=Math.Max(1,Math.Ceiling(end*rate-0.00005));
+                if (!double.IsFinite(end) || intervals>600 ||
+                    (intervals+1)*actor.GetComponentsInChildren<Transform>(true).Length>150000)
+                    throw Invalid("lower fps to stay within 601 samples and 150000 joint poses.");
+                int last=(int)intervals;
+                return Enumerable.Range(0,last+1).Select(i=>
+                {
+                    var row=(JObject)frame.DeepClone();
+                    row["seconds"]=i==last ? end : (double)i/rate;
+                    return (JToken)row;
+                }).ToArray();
+            }
             if (options is not JArray samples) return new[]{options};
             if (samples.Count is <1 or >8) throw Invalid("supply one to eight samples.");
             return samples.ToArray();
@@ -105,7 +128,7 @@ namespace SceneReplay.Unity.Editor
             if (request["motionCheck"] is not JToken options) return stamp;
             try
             {
-                var samples=Samples(options);
+                var samples=Samples(source,options);
                 var resolved=samples.Select(o=>Resolve(source,o)).ToArray();
                 if (samples.Any(o=>(bool?)o["controller"]==true))
                 {
@@ -225,7 +248,7 @@ namespace SceneReplay.Unity.Editor
         // so callers can see which clip or time invalidated the proposed edit.
         internal static Func<(JToken result,bool passed)> Prepare(GameObject root,JToken options,JArray edits,bool retarget)
         {
-            var samples=Samples(options);
+            var samples=Samples(root,options);
             if (samples.OfType<JObject>().Count(o=>o["review"]?.Type==JTokenType.Boolean && (bool)o["review"])>1)
                 throw Invalid("choose at most one sample for material review.");
             var checks=samples.Select(o=>PrepareOne(root,o,edits,retarget)).ToArray();
@@ -241,6 +264,22 @@ namespace SceneReplay.Unity.Editor
                     if ((bool?)samples[i]["requireClear"]==true && (bool)row["contacts"]["intersects"]) ok=false;
                     row["passed"]=ok;
                     passed&=ok;
+                }
+                if (options is JObject scan && scan["fps"]!=null)
+                {
+                    var failed=outcomes.Where(row=>!(bool)row["passed"]).ToArray();
+                    var hits=outcomes.Where(row=>(bool?)row["contacts"]?["intersects"]==true).ToArray();
+                    var summary=new JObject {
+                        ["clip"]=scan["clip"],["scope"]=outcomes[0]["scope"],["fps"]=scan["fps"],
+                        ["samples"]=outcomes.Length,["duration"]=outcomes[outcomes.Length-1]["seconds"],
+                        ["passed"]=passed,["failedSamples"]=failed.Length,
+                        ["retained"]=outcomes.All(row=>(bool)row["retained"])
+                    };
+                    if (failed.Length>0) summary["firstFailure"]=failed[0];
+                    if (scan["contacts"]!=null) summary["contactSamples"]=hits.Length;
+                    if (hits.Length>0) summary["firstContactSeconds"]=hits[0]["seconds"];
+                    if (retarget) summary["maxOtherDisplacement"]=outcomes.Max(row=>(float)row["maxOtherDisplacement"]);
+                    return (summary,passed);
                 }
                 JToken result=options is JArray ? new JArray(outcomes) : outcomes[0];
                 return (result,passed);

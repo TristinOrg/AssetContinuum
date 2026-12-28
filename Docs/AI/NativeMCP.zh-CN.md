@@ -259,6 +259,8 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 检查衣袖与身体是否相交时，可在一个 `motionCheck` 样本内加 `"contacts":["Body","Sleeve"],"requireClear":true`。使用两个不同蒙皮渲染器相对角色根的路径，根为 `.`。`contacts.intersects` 表示采样时刻两表面有接触，包含共面和边缘接触。命中时返回首对三角形索引。默认仅报告，要求 `requireClear` 时接触会拒发票据或回滚。不会检测完全包裹、自交、两帧之间的穿越或布料物理。超预算时缩小检查范围。
 
+要扫完整动作，可单独传 `motionCheck: {"clip":"Walk","fps":24,"requireRetained":true}`。扫描包含首尾，`fps` 为 1–120 的整数，最多 601 次采样、累计 150000 个变换姿势。不同时传 `seconds` 或 `review`。返回 `samples`、`failedSamples`、`firstFailure`，指定接触检查时另有 `contactSamples` 和首次接触时间。任一严格样本失败即拦截整笔应用。复查画面时将失败时间交给单帧请求。离散采样不能排除帧间穿越。
+
 当编辑必须在某个已有动作中保留时，用选中角色自身的控制器片段做对照。核对 `analysis.animators[].clips` 中的唯一名称和时长，取片段内的时间（秒）。例子假设存在名为 `Stance` 的片段。
 
 ```json

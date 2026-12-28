@@ -58,6 +58,16 @@ namespace SceneReplay.Unity.Tests
                 JObject Call()=>UnityModelAgent.Run(root,request.ToString());
                 var options=request["motionCheck"];
                 Assert.IsNotNull(Call()["ticket"]);
+                ((JObject)options).Remove("seconds");
+                options["fps"]=12;
+                var scan=Call();
+                Assert.AreEqual(13,(int)scan["motionCheck"]["samples"]);
+                Assert.AreEqual(hit,scan["ticket"]==null);
+                Assert.AreEqual(hit,(int)scan["motionCheck"]["contactSamples"]>0);
+                if (hit) Assert.Greater((float)scan["motionCheck"]["firstFailure"]["seconds"],0);
+                options["fps"]=0;
+                Assert.Throws<ArgumentException>(()=>Call());
+                ((JObject)options).Remove("fps");
                 options["seconds"]=1;
                 var plan=Call();
                 var report=plan["motionCheck"]["contacts"];
