@@ -40,21 +40,18 @@ namespace SceneReplay.Unity.Editor
             foreach (var a in root.GetComponentsInChildren<Animator>(true)) animators.Add((a,a.avatar,a.runtimeAnimatorController));
             foreach (var t in transforms)
             {
-                if (preview)
-                {
-                    names.Add((t.gameObject,t.name));
-                    if (PrefabUtility.IsPartOfPrefabInstance(t))
-                        foreach (var component in t.GetComponents<Component>())
-                        {
-                            if (component is MeshFilter filter) filters.Add((filter,filter.sharedMesh));
-                            else if (component is MeshRenderer renderer) renderers.Add((renderer,renderer.sharedMaterials));
-                            else if (component is Collider collider)
-                                colliders.Add((collider,collider.sharedMaterial,(collider as MeshCollider)?.sharedMesh));
-                            else continue;
-                            if (component is not MeshFilter)
-                                components.Add((component,EditorJsonUtility.ToJson(component)));
-                        }
-                }
+                names.Add((t.gameObject,t.name));
+                if (PrefabUtility.IsPartOfPrefabInstance(t))
+                    foreach (var component in t.GetComponents<Component>())
+                    {
+                        if (component is MeshFilter filter) filters.Add((filter,filter.sharedMesh));
+                        else if (component is MeshRenderer renderer) renderers.Add((renderer,renderer.sharedMaterials));
+                        else if (component is Collider collider)
+                            colliders.Add((collider,collider.sharedMaterial,(collider as MeshCollider)?.sharedMesh));
+                        else continue;
+                        if (component is not MeshFilter)
+                            components.Add((component,EditorJsonUtility.ToJson(component)));
+                    }
                 bones.Add((t,t.localPosition,t.localRotation,t.localScale));
             }
             foreach (var s in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -66,7 +63,10 @@ namespace SceneReplay.Unity.Editor
             }
             if (!preview)
                 Undo.RegisterCompleteObjectUndo(bones.Select(p=>(Object)p.bone).Concat(skins.Select(p=>p.skin))
-                    .Concat(animators.Select(p=>p.animator)).ToArray(),
+                    .Concat(animators.Select(p=>p.animator))
+                    .Concat(components.Select(p=>p.component))
+                    .Concat(filters.Select(p=>p.filter))
+                    .Concat(names.Select(p=>p.node)).ToArray(),
                     "Preserve character pose");
         }
 

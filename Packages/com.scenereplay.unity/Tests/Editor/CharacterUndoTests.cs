@@ -34,6 +34,9 @@ namespace SceneReplay.Unity.Tests
                 sample.Mesh.boneWeights=weights;
                 AssetDatabase.CreateAsset(sample.Mesh,folder+"/Skin.asset");
                 sample.Root.AddComponent<Animator>();
+                var prop=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                prop.name="Watch";
+                prop.transform.SetParent(sample.Root.transform,false);
                 var asset=PrefabUtility.SaveAsPrefabAsset(sample.Root,folder+"/Actor.prefab");
                 instance=(GameObject)PrefabUtility.InstantiatePrefab(asset);
                 Selection.activeGameObject=instance;
@@ -45,12 +48,19 @@ namespace SceneReplay.Unity.Tests
                 // A previous script posed both bones without recording prefab overrides.
                 var before=head.localRotation=Quaternion.Euler(8,7,-13);
                 var other=sibling.localRotation=Quaternion.Euler(3,7,-1);
+                var watch=instance.transform.Find("Watch");
+                watch.GetComponent<MeshRenderer>().enabled=false;
+                watch.GetComponent<Collider>().enabled=false;
+                watch.GetComponent<MeshFilter>().sharedMesh=null;
                 var skin=instance.GetComponent<SkinnedMeshRenderer>();
                 bool receive=skin.receiveShadows=!skin.receiveShadows;
                 bool offscreen=skin.updateWhenOffscreen=!skin.updateWhenOffscreen;
                 skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.TwoSided;
                 void Check(Quaternion expected)
                 {
+                    Assert.IsFalse(watch.GetComponent<MeshRenderer>().enabled);
+                    Assert.IsFalse(watch.GetComponent<Collider>().enabled);
+                    Assert.IsNull(watch.GetComponent<MeshFilter>().sharedMesh);
                     Assert.AreEqual(receive,skin.receiveShadows);
                     Assert.AreEqual(offscreen,skin.updateWhenOffscreen);
                     Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.TwoSided,skin.shadowCastingMode);
