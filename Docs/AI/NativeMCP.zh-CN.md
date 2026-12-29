@@ -449,14 +449,15 @@ summary, images = sdk.split_reviews(proposal)
 下面是编辑器 C# 接口。使用独立场景实例，先从原始绑定姿态确认朝向、眼高、下巴和脸部半宽，选择皮肤所在子网格索引。头骨局部 +Y 向上、+Z 向前，距离以头骨绑定空间单位计。以下为示例输入。
 
 ```csharp
-var contour = UnityCharacterSkin.FaceContourCopy(face, head, faceSlot,
-    eyeY: .054f, chinY: -.042f, halfWidth: .068f,
+var surface = UnityCharacterSkin.MeasureFaceSurface(face, head, eyeY: .054f, halfWidth: .068f);
+var contour = UnityCharacterSkin.FaceContourCopy(face, head, surface.slot,
+    eyeY: .054f, chinY: surface.chinY, halfWidth: .068f,
     cheekInset: .005f, jawInset: .0045f, chinDrop: .002f);
 var locks = UnityCharacterSkin.LayeredHairCopy(hair, head, span,
     stagger: .06f * span, sweep: -.06f * span, depth: .024f * span);
 ```
 
-脸颊、下颌内收为正，下巴向下为正。眼口分槽时，共享索引和其他槽的顶点被排除。单槽模型只能依靠空间衰减，不保证口型。保留表情增量与原着色法线，切换表情检查嘴角、眼睑及下颌明暗。需要保护五官宽高比时将 headRatio 的 widthFactor 设为 1。
+MeasureFaceSurface 要求独立面部蒙皮，使用中央前方最低点估计下巴，再按两颊与下巴覆盖确认唯一子网格。眼高和脸部半宽仍需调用方提供。已有下巴标注时可用 ResolveFaceSlot。脸颊、下颌内收为正，下巴向下为正。眼口分槽时，共享索引和其他槽的顶点被排除。单槽模型只能依靠空间衰减，不保证口型。保留表情增量与原着色法线，切换表情检查嘴角、眼睑及下颌明暗。需要保护五官宽高比时将 headRatio 的 widthFactor 设为 1。
 
 发束按三角形连接和头部下方重合点分组，使用发尖决定错层、偏转和深度。只适用于发片分离的竖直短发，连成整片、平顶、发髻或发饰应另行处理。两个返回值均为调用方拥有的新网格，按下文的副本流程处理。不得修改原 VRM。
 

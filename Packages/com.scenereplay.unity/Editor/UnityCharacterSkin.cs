@@ -9,6 +9,32 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Inspect live blend weights and immutable mesh skinning data without baking a pose.</summary>
     public static class UnityCharacterSkin
     {
+        /// <summary>Estimate the chin on a dedicated face mesh, then verify coverage.
+        /// Supply eye height and cheek half-width in head bind coordinates.</summary>
+        public static (int slot,float chinY) MeasureFaceSurface(SkinnedMeshRenderer skin,Transform head,
+            float eyeY,float halfWidth)
+        {
+            if (!skin || !head || !skin.sharedMesh || !skin.sharedMesh.isReadable ||
+                !float.IsFinite(eyeY) || !float.IsFinite(halfWidth) || halfWidth<=0)
+                throw new ArgumentException("shape.skin.face: invalid landmarks or mesh.");
+            var mesh=skin.sharedMesh;
+            int index=Array.IndexOf(skin.bones,head);
+            if (index<0 || index>=mesh.bindposes.Length || mesh.vertexCount>1000000)
+                throw new ArgumentException("shape.skin.face: invalid binding.");
+            var bind=mesh.bindposes[index];
+            float chin=float.PositiveInfinity;
+            foreach (var v in mesh.vertices)
+            {
+                var p=bind.MultiplyPoint3x4(v);
+                if (Mathf.Abs(p.x)<=.2f*halfWidth && p.z>.65f*halfWidth)
+                    chin=Math.Min(chin,p.y);
+            }
+            float proportion=(eyeY-chin)/halfWidth;
+            if (!float.IsFinite(proportion) || proportion<.75f || proportion>2.25f)
+                throw new ArgumentException("shape.skin.face: check chin on a dedicated facial mesh.");
+            return (ResolveFaceSlot(skin,head,eyeY,chin,halfWidth),chin);
+        }
+
         /// <summary>Resolve a separate face surface by bilateral cheek and central chin coverage.
         /// Fails closed when the supplied landmarks match zero or multiple submeshes.</summary>
         public static int ResolveFaceSlot(SkinnedMeshRenderer skin,Transform head,float eyeY,float chinY,float halfWidth)

@@ -202,6 +202,10 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<ArgumentException>(()=>Slot());
             var all=new[]{0,1,2,3,4,5,6,7,8};
             mesh.SetTriangles(all,1);
+            var measured=UnityCharacterSkin.MeasureFaceSurface(sample.Skin,sample.Head,1,1);
+            Assert.AreEqual(1,measured.slot);
+            Assert.AreEqual(0,measured.chinY);
+            Assert.Throws<ArgumentException>(()=>UnityCharacterSkin.MeasureFaceSurface(sample.Skin,sample.Head,4,1));
             Assert.AreEqual(1,Slot());
             mesh.SetTriangles(all,0);
             Assert.Throws<ArgumentException>(()=>Slot());
