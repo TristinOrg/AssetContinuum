@@ -9,6 +9,44 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Inspect live blend weights and immutable mesh skinning data without baking a pose.</summary>
     public static class UnityCharacterSkin
     {
+        /// <summary>Resolve a separate face surface by bilateral cheek and central chin coverage.
+        /// Fails closed when the supplied landmarks match zero or multiple submeshes.</summary>
+        public static int ResolveFaceSlot(SkinnedMeshRenderer skin,Transform head,float eyeY,float chinY,float halfWidth)
+        {
+            float h=eyeY-chinY;
+            if (!skin || !head || !skin.sharedMesh || !skin.sharedMesh.isReadable ||
+                !float.IsFinite(h) || h<=0 || !float.IsFinite(halfWidth) || halfWidth<=0)
+                throw new ArgumentException("shape.skin.face: invalid mesh or landmarks.");
+            var m=skin.sharedMesh;
+            var bones=skin.bones;
+            int bone=Array.IndexOf(bones,head);
+            if (bone<0 || Array.LastIndexOf(bones,head)!=bone || bones.Length!=m.bindposes.Length ||
+                m.vertexCount>1000000)
+                throw new ArgumentException("shape.skin.face: expected one bound head.");
+            var bind=m.bindposes[bone];
+            var points=m.vertices;
+            int candidate=-1;
+            for (int slot=0;slot<m.subMeshCount;slot++)
+            {
+                int chin=0,left=0,right=0;
+                foreach (var i in new HashSet<int>(m.GetIndices(slot)))
+                {
+                    var p=bind.MultiplyPoint3x4(points[i]);
+                    float t=(p.y-chinY)/h,x=p.x/halfWidth;
+                    if (p.z<h*.35f) continue;
+                    if (Mathf.Abs(t)<.1f && Mathf.Abs(x)<.28f) chin++;
+                    if (t<.35f || t>.75f || Mathf.Abs(x)>1.15f) continue;
+                    if (x<-.55f) left++;
+                    if (x>.55f) right++;
+                }
+                if (chin<3 || left<3 || right<3) continue;
+                if (candidate>=0) throw new ArgumentException("shape.skin.face: multiple matching surfaces.");
+                candidate=slot;
+            }
+            if (candidate<0) throw new ArgumentException("shape.skin.face: no matching surface.");
+            return candidate;
+        }
+
         /// <summary>Y-up, Z-forward head bind space. Positive cheek/jaw inset narrows the
         /// silhouette; positive chin drop lengthens it. Blend shape deltas remain additive.</summary>
         public static Mesh FaceContourCopy(SkinnedMeshRenderer skin,Transform head,int faceSlot,

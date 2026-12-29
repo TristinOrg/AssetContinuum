@@ -185,6 +185,28 @@ namespace SceneReplay.Unity.Tests
                 UnityCharacterSkin.LayeredHairCopy(sample.Skin,sample.Head,1,.1f,.05f,.05f)).Message);
         }
 
+        [Test]
+        public void FaceSlotFollowsGeometryAndRejectsDuplicateCoverage()
+        {
+            using var sample=new SkinnedSample();
+            var mesh=sample.Mesh;
+            mesh.ClearBlendShapes();
+            var v=new Vector3[9];
+            for (int i=0;i<9;i++)
+                v[i]=sample.Head.position+new Vector3((i/3-1)*.75f,i/3==1?0:.5f,1+i*.01f);
+            mesh.vertices=v;
+            mesh.subMeshCount=2;
+            mesh.SetTriangles(new[]{0,1,2},0);
+            int Slot()=>UnityCharacterSkin.ResolveFaceSlot(sample.Skin,sample.Head,1,0,1);
+            mesh.SetTriangles(new[]{3,4,5},1);
+            Assert.Throws<ArgumentException>(()=>Slot());
+            var all=new[]{0,1,2,3,4,5,6,7,8};
+            mesh.SetTriangles(all,1);
+            Assert.AreEqual(1,Slot());
+            mesh.SetTriangles(all,0);
+            Assert.Throws<ArgumentException>(()=>Slot());
+        }
+
         private const string Preview="{'mode':'character','action':'preview','edits':[{'kind':'blendShape','name':'Smile','weight':60}]}";
         private JObject Apply(JToken ticket)=>UnityModelAgent.Run(root,
             new JObject { ["mode"]="character",["action"]="apply",["ticket"]=ticket }.ToString());
