@@ -27,6 +27,19 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<ArgumentException>(()=>CharacterSilhouette.CrownErrorDelta(null,null,null));
         }
 
+        [Test]
+        public void CrownSelectionCanKeepOriginalWhenFrontImprovesButSideRegresses()
+        {
+            float[] Row(float x)=>new[]{x,x,x,x,x,x,x,x};
+            var goal=new[]{Row(.12f),Row(.12f),Row(.12f)};
+            var start=new[]{Row(.14f),Row(.12f),Row(.12f)};
+            var risk=new[]{Row(.12f),Row(.121f),Row(.12f)};
+            Assert.AreEqual(-1,CharacterSilhouette.ChooseCrown(goal,start,new[]{risk,start}));
+            Assert.AreEqual(0,CharacterSilhouette.ChooseCrown(goal,start,new[]{risk},.002f));
+            Assert.AreEqual(1,CharacterSilhouette.ChooseCrown(goal,start,new[]{risk,goal,goal}));
+            Assert.Throws<ArgumentException>(()=>CharacterSilhouette.ChooseCrown(goal,start,new[]{risk},float.NaN));
+        }
+
         const int Width = 104, Height = 224;
         static readonly RectInt Crop = new RectInt(4, 2, 96, 220);
 

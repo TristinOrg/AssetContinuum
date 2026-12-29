@@ -8,6 +8,28 @@ namespace SceneReplay.Unity.Editor
     /// from the waist. This does not measure depth or distinguish clothing from skin.</summary>
     public static class CharacterSilhouette
     {
+        /// <summary>Select a candidate only if mean absolute width error improves and every
+        /// view stays within the given normalized tolerance. Returns -1 to keep the original.</summary>
+        public static int ChooseCrown(float[][] reference,float[][] original,float[][][] candidates,float tolerance=0)
+        {
+            if (!float.IsFinite(tolerance) || tolerance<0 || tolerance>.01f ||
+                candidates==null || candidates.Length==0 || candidates.Length>64)
+                throw new ArgumentException("Supply 1–64 candidates and a tolerance up to 1% of stature.");
+            int choice=-1;
+            float best=0;
+            for (int i=0;i<candidates.Length;i++)
+            {
+                var d=CrownErrorDelta(reference,original,candidates[i]);
+                float score=d[0]+d[1]+d[2];
+                if (d[0]<=tolerance && d[1]<=tolerance && d[2]<=tolerance && score<best)
+                {
+                    best=score;
+                    choice=i;
+                }
+            }
+            return choice;
+        }
+
         /// <summary>Eight outer widths across the upper 12% of an upright, single-view crop.
         /// Crop vertically from soles through crown, including clear horizontal margins.</summary>
         public static float[] CrownProfile(Color32[] pixels,int width,int height,RectInt crop)
