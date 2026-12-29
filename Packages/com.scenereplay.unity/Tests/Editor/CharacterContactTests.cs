@@ -68,6 +68,9 @@ namespace SceneReplay.Unity.Tests
                 Assert.AreEqual(1,(int)scan["motionCheck"]["excessGrowthSamples"]);
                 Assert.AreEqual(1,(float)scan["motionCheck"]["firstExcessGrowthSeconds"]);
                 Assert.AreEqual(expected,(float)scan["motionCheck"]["peakContactGrowth"],1e-5f);
+                Assert.AreEqual(1,(float)scan["motionCheck"]["peakContactGrowthSeconds"]);
+                CollectionAssert.AreEqual(result["peakTriangles"].ToObject<int[]>(),
+                    scan["motionCheck"]["peakContactTriangles"].ToObject<int[]>());
                 options["maxContactGrowth"]=.03;
                 Assert.IsNotNull(Call()["ticket"]);
                 options["maxContactGrowth"]=-1;
@@ -212,7 +215,13 @@ namespace SceneReplay.Unity.Tests
                 if (hit) Assert.Greater((float)scan["motionCheck"]["firstFailure"]["seconds"],0);
                 options["requireClear"]=false;
                 options["requireNoNewContact"]=true;
+                options["maxContactGrowth"]=10;
                 var compare=Call();
+                if (!hit)
+                {
+                    Assert.IsNull(compare["motionCheck"]["peakContactGrowthSeconds"]);
+                    Assert.IsNull(compare["motionCheck"]["peakContactTriangles"]);
+                }
                 Assert.AreEqual((int)scan["motionCheck"]["contactSamples"],(int)compare["motionCheck"]["originalContactSamples"]);
                 Assert.AreEqual(0,(int)compare["motionCheck"]["newContactSamples"]);
                 Assert.IsNotNull(compare["ticket"]);

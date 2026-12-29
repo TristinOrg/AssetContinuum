@@ -145,7 +145,7 @@ async def preview_assembly(sdk, reference):
 
 - `layout` 可用 `query` 替代 `ids`，传入原 `inventory` 筛选条件（`kind:"static"` 或 `kind:"assembly"`）和返回的 `revision`，省略分页字段。按布局轴世界包围盒中心升序排列全部匹配项，保留首项，`gap:"auto"` 同时保留末项。只允许 2–128 个可见静态叶节点或整组对象，应用前重查，条件或成员变化须重新预览。
 
-- `layout` 指定 `avoidIds` 和数值 `gap` 后，可选 `skipObstacles:true` 将间距视为下限。沿轴正向越过指定障碍，报告 `extraGap`。首项固定，按 `maxDistance` 限制总位移。只检查目标位置包围盒，不验证移动路径或未列举障碍。不能与固定两端的 `gap:"auto"` 合用。
+- `layout` 指定 `avoidIds` 或 `avoidQuery` 并给出数值 `gap` 后，可选 `skipObstacles:true` 将间距视为下限。沿轴正向越过指定障碍，报告 `extraGap`。首项固定，按 `maxDistance` 限制总位移。只检查目标位置包围盒，不验证移动路径或未列举障碍。不能与固定两端的 `gap:"auto"` 合用。
 
 - 静态行给出 `leaf`。对激活且启用的静态表面，`boundsMin` 和 `boundsMax` 给出世界包围盒。选区根、静态网格替换、子节点数、可测状态或包围盒变化会使对应筛选的旧 `revision` 失效。它不对整份网格内容做逐字节比较。
 
@@ -294,6 +294,8 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 `motionCheck.contacts` 按同一时间、同一对区域比较原始与编辑后的表面相交。`requireNoNewContact:true` 仅在新增相交时拦截该项，`requireClear:true` 则要求完全无相交。整段扫描返回 `originalContactSamples`、`contactSamples`、`newContactSamples` 和首次新增时间 `firstNewContactSeconds`（如有）。已有接触加深、区域内部接触位置变化、采样间瞬时穿插均可能漏检。
 
 同一时刻已经相交时，可在 `motionCheck` 增加非负数 `maxContactGrowth`。每对相交三角形按分离轴计算达到临界接触所需的最小平移距离，再比较两个区域的峰值（角色根局部单位）。`contacts` 返回 `originalPeakSeparation`、`peakSeparation`、`separationGrowth`、`withinGrowthLimit`。整段返回 `peakContactGrowth`、`excessGrowthSamples` 和首次超限时间（如有）。需要遍历全部候选，超出检测预算会拒绝。此值不能代替实体穿透深度，可能漏掉低于峰值的局部恶化，阈值应按资产尺寸和动作实测设定。
+
+有正增长时，整段结果另给 `peakContactGrowthSeconds` 和 `peakContactTriangles`。用同一编辑与同一采样模式，将 `fps` 换成 `seconds` 并传回该时间，即可复核最大增长对应的两个三角面。多个时刻并列时取最早的。首次超限不一定是峰值。
 
 当编辑必须在某个已有动作中保留时，用选中角色自身的控制器片段做对照。核对 `analysis.animators[].clips` 中的唯一名称和时长，取片段内的时间（秒）。例子假设存在名为 `Stance` 的片段。
 

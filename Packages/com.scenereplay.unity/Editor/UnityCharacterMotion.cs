@@ -296,7 +296,15 @@ namespace SceneReplay.Unity.Editor
                         if (scan["maxContactGrowth"]!=null)
                         {
                             var excess=outcomes.Where(row=>!(bool)row["contacts"]["withinGrowthLimit"]).ToArray();
-                            summary["peakContactGrowth"]=outcomes.Max(row=>(float)row["contacts"]["separationGrowth"]);
+                            // Preserve the earliest worst frame, even when a different guard failed first.
+                            var peak=outcomes.Aggregate((best,row)=>
+                                (float)row["contacts"]["separationGrowth"]>(float)best["contacts"]["separationGrowth"] ? row : best);
+                            summary["peakContactGrowth"]=peak["contacts"]["separationGrowth"];
+                            if ((float)summary["peakContactGrowth"]>0)
+                            {
+                                summary["peakContactGrowthSeconds"]=peak["seconds"];
+                                summary["peakContactTriangles"]=peak["contacts"]["peakTriangles"];
+                            }
                             summary["excessGrowthSamples"]=excess.Length;
                             if (excess.Length>0) summary["firstExcessGrowthSeconds"]=excess[0]["seconds"];
                         }
