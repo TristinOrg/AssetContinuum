@@ -81,6 +81,18 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(Original,cloth.color);
         }
 
+        [TestCase("rimStrength",.4)]
+        [TestCase("shadingShift",-.2)]
+        [TestCase("toonStrength",1.5)]
+        public void ToonControlsRejectUnsupportedOrInvalidBeforeWrite(string key,double value)
+        {
+            var edit=Tint(0,"#303454");
+            edit[key]=value;
+            Assert.Throws<ArgumentException>(()=>Run(sample.Root,"edit",edit));
+            Assert.AreSame(cloth,sample.Skin.sharedMaterials[0]);
+            Assert.AreEqual(Original,cloth.color);
+        }
+
         private static JObject Tint(int slot,string color) => new()
         {
             ["kind"]="tint", ["renderer"]=".", ["slot"]=slot, ["material"]="Cloth", ["color"]=color

@@ -161,6 +161,25 @@ namespace SceneReplay.Unity.Editor
                 report["previousShadeColor"]="#"+ColorUtility.ToHtmlStringRGB(prior);
                 report["shadeColor"]=hex;
             }
+            float? Control(string key,string property,float minimum)
+            {
+                var token=request[key];
+                if (token==null) return null;
+                if (token.Type is not (JTokenType.Integer or JTokenType.Float) ||
+                    !double.IsFinite((double)token) || (double)token<minimum || (double)token>1)
+                    throw new ArgumentException("shape.style.range: invalid "+key);
+                bool rim=property=="_RimColor";
+                if (rim ? !view.HasColor(property) : !view.HasFloat(property))
+                    throw new ArgumentException("shape.style.shader: missing "+property);
+                float value=(float)token;
+                changed|=rim ? value!=1 && view.GetColor(property).maxColorComponent>0 :
+                    view.GetFloat(property)!=value;
+                report[key]=value;
+                return value;
+            }
+            var rimStrength=Control("rimStrength","_RimColor",0);
+            var shift=Control("shadingShift","_ShadingShiftFactor",-1);
+            var toon=Control("toonStrength","_ShadingToonyFactor",0);
             Texture texture=null;
             Vector2 tiling=default,offset=default;
             if (request["texture"]!=null)
@@ -196,6 +215,15 @@ namespace SceneReplay.Unity.Editor
                 var copy=new Material(source) { name=keepName ? source.name : source.name+" Styled",hideFlags=HideFlags.None };
                 Undo.RegisterCreatedObjectUndo(copy,"Create styled material");
                 copy.SetOverrideTag(StyleTag,"1");
+                if (rimStrength.HasValue)
+                {
+                    var rim=copy.GetColor("_RimColor");
+                    var reduced=rim*rimStrength.Value;
+                    reduced.a=rim.a;
+                    copy.SetColor("_RimColor",reduced);
+                }
+                if (shift.HasValue) copy.SetFloat("_ShadingShiftFactor",shift.Value);
+                if (toon.HasValue) copy.SetFloat("_ShadingToonyFactor",toon.Value);
                 if (shade) copy.SetColor("_ShadeColor",shadow);
                 if (tint!=null) copy.SetColor(tint,color);
                 if (map!=null)
