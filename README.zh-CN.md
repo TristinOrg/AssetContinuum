@@ -6,6 +6,8 @@
 
 **让 AI 直接编辑 Unity 中已有的模型、人物和场景。** [查询部件、预览修改、应用并使用 Unity 原生撤销](Docs/AI/LiveModelEditing.md)。
 
+**[后续方向](ROADMAP.md#product-direction)** 让创作者继续使用熟悉的建模工具，让 AI 在 Unity 中局部更新资产，并验证原有 Prefab 在重导入后仍能正常使用。
+
 人物优先用 `{"mode":"character","action":"analyze","compact":true}` 查询可用控制项。场景先用 `scene/inventory` 确认对象，再[对齐静态部件并保护指定邻居](Docs/AI/NativeMCP.zh-CN.md#场景装配与预算)。
 
 处理静态 FBX 时，先用 `{"mode":"semantics"}` 查看部件推断、识别依据和可编辑范围。用 `reconstruct` 创建混合副本，保留的原网格仍可用 `mesh` 或 `sculpt` 局部修改。提供已标定的多视图轮廓后，`autoFit` 会定位偏差、试改并返回待确认的方案。[环境检查](tools/scenereplay_doctor.py) · [Python SDK](tools/scenereplay_sdk.py) · [操作示例与实测覆盖率](Docs/AI/NativeMCP.zh-CN.md)
