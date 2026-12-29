@@ -157,6 +157,9 @@ class SceneReplay:
                     isinstance(row.get("id"), str) and row["id"].strip()}
         if len(selected) != len(rows):
             raise ValueError("Expected unique selection IDs")
+        keep_visible = options.get("keepVisible", False)
+        if type(keep_visible) is not bool or (keep_visible and "visibleFrom" not in query):
+            raise ValueError("keepVisible requires a snapshot with visibleFrom")
         blocker_ids = set()
         if obstacles is None and "avoidQuery" in options:
             filters = options.pop("avoidQuery")
@@ -195,6 +198,21 @@ class SceneReplay:
         if (result.get("applied") or result.get("ready") is False
                 or not isinstance(result.get("ticket"), str) or not result["ticket"].strip()):
             raise SceneReplayError("Expected an unapplied layout ticket")
+        if keep_visible:
+            evidence = result.get("sightAfter")
+            if not isinstance(evidence, list) or len(evidence) != len(selected):
+                raise SceneReplayError("Missing final sight evidence")
+            pending = selected.copy()
+            for item in evidence:
+                key = item.get("id") if isinstance(item, dict) else None
+                if not isinstance(key, str) or key not in pending:
+                    raise SceneReplayError("Unexpected final sight target")
+                pending.remove(key)
+                point, tests = item.get("sightPoint"), item.get("sightTests")
+                if (not isinstance(point, list) or len(point) != 3
+                        or not all(type(v) in (int, float) and -3.403e38 < v < 3.403e38 for v in point)
+                        or type(tests) is not int or not 1 <= tests <= 13):
+                    raise SceneReplayError("Invalid final sight sample")
         changes = result.get("changes")
         if not isinstance(changes, list) or not changes:
             raise SceneReplayError("Missing layout changes")

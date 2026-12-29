@@ -118,6 +118,23 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
                 await self.sdk.layout_snapshot()
             self.call.assert_awaited_once()
 
+    async def test_keep_visible_requires_evidence_for_each_reviewed_target(self):
+        self.call.return_value = dict(revision="v", rows=[dict(id=k) for k in "ab"], matched=2)
+        unpinned = await self.sdk.layout_snapshot()
+        with self.assertRaises(ValueError):
+            await self.sdk.preview_layout(unpinned, axis="z", gap=.2, keepVisible=True)
+        snapshot = await self.sdk.layout_snapshot(visibleFrom=[1, 2, 3])
+        a, b = [dict(id=k, sightTests=13, sightPoint=[1, 2, 3]) for k in "ab"]
+        plan = dict(ticket="t", changes=[dict(id="a")], fixedIds=["b"])
+        for evidence in (None, [a], [a, a], [a, dict(b, id="foreign")], [a, dict(b, sightTests=True)],
+                         [b, dict(a, sightPoint=[1, False, 0])], [a, dict(b, sightPoint=[0, float("nan"), 0])]):
+            self.call.return_value = dict(plan, sightAfter=evidence)
+            with self.assertRaises(SceneReplayError):
+                await self.sdk.preview_layout(snapshot, axis="z", gap=.2, keepVisible=True)
+        self.call.return_value = dict(plan, sightAfter=[b, a])
+        result = await self.sdk.preview_layout(snapshot, axis="z", gap=.2, keepVisible=True)
+        self.assertEqual("t", result["ticket"])
+
     async def test_layout_verifies_explicit_and_unrequested_obstacles(self):
         self.call.return_value = dict(revision="r", rows=[dict(id="a"), dict(id="b")], matched=2)
         snapshot = await self.sdk.layout_snapshot()
