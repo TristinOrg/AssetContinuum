@@ -9,7 +9,9 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Check that prefab serialization kept the working hierarchy's asset and rig references.</summary>
     internal static class UnityPrefabBindings
     {
-        internal static void Verify(GameObject original,GameObject saved)
+        internal static void Verify(GameObject original,GameObject saved)=>Compare(original,saved,null);
+
+        internal static void Compare(GameObject original,GameObject saved,SkinnedMeshRenderer reduced)
         {
             InvalidOperationException Changed(string field,Component source=null)
             {
@@ -28,6 +30,10 @@ namespace SceneReplay.Unity.Editor
             {
                 if (before[i].childCount!=after[i].childCount || (i!=0 && before[i].name!=after[i].name))
                     throw Changed("hierarchy",before[i]);
+                if (reduced && ((before[i].localPosition-after[i].localPosition).sqrMagnitude>1e-10f ||
+                    (before[i].localScale-after[i].localScale).sqrMagnitude>1e-10f ||
+                    Mathf.Abs(Quaternion.Dot(before[i].localRotation,after[i].localRotation))<.9999999f))
+                    throw Changed("rest transform",before[i]);
                 nodes.Add(before[i],after[i]);
             }
 
@@ -60,7 +66,7 @@ namespace SceneReplay.Unity.Editor
                 if (!Matches(a.probeAnchor,b.probeAnchor)) throw Changed("probe anchor",a);
                 if (a is not SkinnedMeshRenderer skin) continue;
                 var copy=(SkinnedMeshRenderer)b;
-                if (skin.sharedMesh!=copy.sharedMesh) throw Changed("skinned mesh",a);
+                if (skin!=reduced && skin.sharedMesh!=copy.sharedMesh) throw Changed("skinned mesh",a);
                 if (!Matches(skin.rootBone,copy.rootBone)) throw Changed("root bone",a);
                 var bones=skin.bones;
                 var targets=copy.bones;

@@ -233,6 +233,15 @@ preview_request = collect(obj, payload, 0.011)
 
 如果侧翻等大幅动作在画面边缘突然消失，先在临时实例保持同一动画时刻与相机，分别对照原件、变体和扩大 `localBounds` 后的参考画面。每次切换采样时刻重新创建实例，避免复用上次的计算结果。可对受影响的 `SkinnedMeshRenderer` 试开 `Update When Offscreen` 并复拍。仅在目标设备测过性能且确认需要时再保留该设置。回传不会替你打开它，实际项目还要检查 Animator 的剔除模式与 LOD。
 
+## 减面与重新蒙皮实验
+
+固定拓扑的 `roundtrip` 会拒绝减面后的数据。以下仅用于离线评估。先在隔离工程准备一份没有动画采样残留的原始 Prefab 实例，另建实例播放动画。避免在同一帧替换正在绘制的蒙皮网格。
+
+1. 从 Unity 导出普通数组格式的静止网格数据，沿用上一节的 `positions`、`submeshes` 和 `stamp`。增加逐顶点 `uv` 数组和 `weights` 数组。每个 UV 是两个数，每个权重行按 `[骨号0, 权重0, …, 骨号3, 权重3]` 排列并补零。先检查 `Mesh.GetBonesPerVertex()`，排除超过四个影响、含形态键或需要多套 UV 的资产。不要从四权重视图推断原始影响数。
+2. 在 Blender Python 中导入 [blender_reduce_skin](../../tools/blender_reduce_skin.py)，执行 `candidate = reduce_skin(payload, ratio=0.5)` 后调用 `surface_errors(payload, candidate)`。使用 Blender 内置的 Decimate 和 Data Transfer。按槽检查面中心到源表面的距离与 UV 偏移。接缝、重叠表面和重复贴图会影响指标，必须对照实拍。
+3. 在 Unity 编辑器测试脚本中将结果数组组装为独立 Mesh，保留原 bindposes 和有序材质，设置每槽三角形，再重算法线与切线。保存到全新路径的关联变体。重载后调用 `UnityReducedSkin.VerifyBindings(sourcePrefab, savedVariant, sourceSkin)`，最后一项是源资产上的蒙皮组件。检查失败会抛出异常，调用者负责清理自己创建的候选。此接口只读，不负责导入或发布。
+4. 用原片段对照变形表面，并在固定相机和照明下对照外观。通过绑定检查仍可能出现权重漂移、法线差异或局部贴图错误。未覆盖重建骨架、四边形布线、布料和表情迁移。
+
 ## 编辑已有蒙皮角色
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。
