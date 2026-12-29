@@ -596,7 +596,7 @@ async def check_visual_loop(project, call):
     match = await sdk.part_snapshot(where)
     if match["total"] != 1 or match["truncated"] or match["parts"][0]["name"] != "Left":
         raise RuntimeError("Unexpected literal part selection")
-    batch = await sdk.preview_parts(match, translate=[0, .1, 0])
+    batch = await sdk.preview_parts(match, translate_world=[0, .1, 0])
     if batch["affectedTransforms"] != 1 or (await sdk.compare(ref))["minIoU"] != 1:
         raise RuntimeError("Batch preview changed the selection or its scope")
     if (await sdk.apply(batch))["changed"] != 1 or (await sdk.compare(ref))["minIoU"] >= 1:

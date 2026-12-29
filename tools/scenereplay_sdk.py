@@ -251,10 +251,13 @@ class SceneReplay:
         self._part_count(report)
         return dict(report, where=query)
 
-    async def preview_parts(self, snapshot, *, translate=None, scale_by=None):
-        """Bind a local-space preview to the entire reviewed set, without applying."""
+    async def preview_parts(self, snapshot, *, translate=None, translate_world=None, scale_by=None):
+        """Bind a transform preview to the entire reviewed set, without applying."""
         count = self._part_count(snapshot)
-        edit = {k: v for k, v in (("translate", translate), ("scaleBy", scale_by)) if v is not None}
+        if translate is not None and translate_world is not None:
+            raise ValueError("Choose local or world translation")
+        edit = {k: v for k, v in (("translate", translate), ("translateWorld", translate_world),
+                                  ("scaleBy", scale_by)) if v is not None}
         if not edit or not isinstance(snapshot.get("where"), dict) or not snapshot["where"]:
             raise ValueError("Expected reviewed predicates and a transform edit")
         plan = await self.agent("parts", where=snapshot["where"], expectedCount=count,

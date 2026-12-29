@@ -26,6 +26,16 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
             "mode": "parts", "where": {"exactName": "Coffee"}, "expectedCount": 1,
             "expectedSet": ["root", "object"], "edit": {"scaleBy": [1, 2, 1]}})
 
+    async def test_world_translation_is_explicit_and_exclusive(self):
+        snapshot = {"total": 1, "parts": [{"id": "a"}], "truncated": False,
+                    "selectionSet": ["live:root", "live:a"], "where": {"exactName": "A"}}
+        with self.assertRaises(ValueError):
+            await self.sdk.preview_parts(snapshot, translate=[1, 0, 0], translate_world=[0, 1, 0])
+        self.call.assert_not_awaited()
+        self.call.return_value = {"ticket": "t", "changes": [{"id": "a"}], "affectedTransforms": 1}
+        await self.sdk.preview_parts(snapshot, translate_world=[0, .2, 0])
+        self.assertEqual(json.loads(self.call.call_args.args[1]["json"])["edit"], {"translateWorld": [0, .2, 0]})
+
     async def test_incomplete_or_duplicate_part_sets_are_rejected(self):
         report = {"total": 2, "parts": [{"id": "a"}, {"id": "b"}], "truncated": False,
                   "selectionSet": ["root", "a", "b"]}
