@@ -18,6 +18,8 @@ namespace SceneReplay.Unity.Editor
         private sealed class Body
         {
             internal Bounds Box;
+            internal Bounds LocalBox;
+            internal Matrix4x4 Frame;
             internal readonly List<Face> Faces=new();
         }
 
@@ -69,6 +71,7 @@ namespace SceneReplay.Unity.Editor
                 bodies.Add(node,body);
                 UnitySessionId.Append(ref revision,node);
                 var matrix=node.localToWorldMatrix;
+                body.Frame=matrix;
                 revision.Append(ref matrix);
                 revision.Append(mesh.vertexCount);
                 revision.Append(mesh.subMeshCount);
@@ -85,6 +88,8 @@ namespace SceneReplay.Unity.Editor
                         throw new ArgumentException("shape.scene.sight: non-finite geometry.");
                     if (i==0) body.Box=new Bounds(pos,Vector3.zero);
                     else body.Box.Encapsulate(pos);
+                    if (i==0) body.LocalBox=new Bounds(points[i],Vector3.zero);
+                    else body.LocalBox.Encapsulate(points[i]);
                 }
                 for (int i=0;i<mesh.subMeshCount;i++)
                 {
@@ -125,10 +130,17 @@ namespace SceneReplay.Unity.Editor
         {
             if (!bodies.TryGetValue(node,out var target)) return false;
             int count=Math.Min(5,target.Faces.Count);
-            for (int i=0;i<count;i++)
+            // On small meshes a narrow blocker may hide every sampled face center.
+            // Box corners only aim rays. A real surface hit is still required.
+            int attempts=count>0 && target.Faces.Count<=128 ? count+8 : count;
+            for (int i=0;i<attempts;i++)
             {
-                // Evenly spaced indices are deterministic, including across pagination.
-                var segment=target.Faces[(2*i+1)*target.Faces.Count/(2*count)].Center-eye;
+                int k=i-count;
+                var direction=new Vector3((k&1)==0?-1:1,(k&2)==0?-1:1,(k&4)==0?-1:1);
+                var sample=k<0 ? target.Faces[(2*i+1)*target.Faces.Count/(2*count)].Center :
+                    target.Frame.MultiplyPoint3x4(target.LocalBox.center+
+                        Vector3.Scale(target.LocalBox.extents,direction)*.95f);
+                var segment=sample-eye;
                 if (segment.sqrMagnitude==0) continue;
                 float first=float.PositiveInfinity;
                 if ((remaining-=target.Faces.Count)<0) throw Limit();

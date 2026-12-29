@@ -87,6 +87,28 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(2,(int)UnitySceneFleet.Run(root,Sight())["matched"]);
         }
 
+        [TestCase(0f)]
+        [TestCase(30f)]
+        public void SightFindsExposedEdgesWhenAllFaceSamplesAreBlocked(float angle)
+        {
+            b.gameObject.SetActive(false);
+            c.position=Vector3.back*5;
+            var quad=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            a.GetComponent<MeshFilter>().sharedMesh=quad.GetComponent<MeshFilter>().sharedMesh;
+            Object.DestroyImmediate(quad);
+            a.rotation=Quaternion.Euler(0,0,angle);
+            c.rotation=a.rotation;
+            c.localScale=new Vector3(.38f,2,.1f);
+            var page=UnitySceneFleet.Run(root,Sight());
+            Assert.AreEqual(1,(int)page["matched"]);
+            var row=page["rows"][0];
+            Assert.Greater((int)row["sightTests"],2);
+            var point=row["sightPoint"].Values<float>().ToArray();
+            Assert.Greater(Mathf.Abs(a.InverseTransformPoint(new Vector3(point[0],point[1],point[2])).x),.38f);
+            c.localScale=new Vector3(.6f,2,.1f);
+            Assert.AreEqual(0,(int)UnitySceneFleet.Run(root,Sight())["matched"]);
+        }
+
         [Test]
         public void SightChecksTriangleHolesAndSameBoundsGeometryChanges()
         {
