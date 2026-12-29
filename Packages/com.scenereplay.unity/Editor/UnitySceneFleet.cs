@@ -4,6 +4,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Animations;
 
 namespace SceneReplay.Unity.Editor
 {
@@ -446,7 +447,8 @@ namespace SceneReplay.Unity.Editor
         }
 
         // Clothing renderers can live on siblings of the bones they reference.
-        internal static void RequireStatic(GameObject root,IEnumerable<Transform> targets)
+        internal static void RequireStatic(GameObject root,IEnumerable<Transform> targets,
+            IEnumerable<Transform> moving=null)
         {
             var selected=targets.ToHashSet();
             void Check(Transform t)
@@ -470,6 +472,35 @@ namespace SceneReplay.Unity.Editor
                 if (scene!=root.scene && scene.isLoaded) trees.AddRange(scene.GetRootGameObjects());
             }
             // LOD renderers can be siblings of the group, or live under a different parent.
+            // A live constraint can overwrite the destination or carry an object
+            // outside the reviewed hierarchy along with a moving source.
+            var writes=moving?.ToHashSet() ?? selected;
+            bool Moves(Transform t)
+            {
+                for (;t;t=t.parent) if (writes.Contains(t)) return true;
+                return false;
+            }
+            foreach (var tree in trees)
+            foreach (var constraint in tree.GetComponentsInChildren<IConstraint>(true))
+            {
+                if (constraint is not Behaviour driver || !driver.isActiveAndEnabled ||
+                    !constraint.constraintActive || constraint.weight==0) continue;
+                void Reject(Transform source)
+                {
+                    throw new ArgumentException($"shape.scene.constraint: {driver.GetType().Name} on {Id(driver.transform)} depends on moving or driven transform {Id(source)}.");
+                }
+                if (Moves(driver.transform)) Reject(driver.transform);
+                for (int i=0;i<constraint.sourceCount;i++)
+                {
+                    var binding=constraint.GetSource(i);
+                    if (binding.weight!=0 && Moves(binding.sourceTransform)) Reject(binding.sourceTransform);
+                }
+                if (constraint is LookAtConstraint look && look.useUpObject && Moves(look.worldUpObject))
+                    Reject(look.worldUpObject);
+                if (constraint is AimConstraint aim &&
+                    aim.worldUpType is AimConstraint.WorldUpType.ObjectUp or AimConstraint.WorldUpType.ObjectRotationUp &&
+                    Moves(aim.worldUpObject)) Reject(aim.worldUpObject);
+            }
             foreach (var tree in trees)
             foreach (var group in tree.GetComponentsInChildren<LODGroup>(true))
             {
@@ -592,7 +623,7 @@ namespace SceneReplay.Unity.Editor
             int stop=distribute ? parts.Length-1 : parts.Length;
             float limit=request["maxDistance"]==null?100:UnityMeshEdit.Number(request["maxDistance"],0,100000);
             RequireUncontrolled(parts);
-            RequireStatic(root,scope);
+            RequireStatic(root,scope,parts.Skip(1).Take(stop-1));
             var boxes=scope.Select(Measure).ToArray();
             // Test final world AABBs only. Contact is allowed at zero clearance, penetration never is.
             int Blocker(Bounds box,out float distance)
@@ -790,7 +821,7 @@ namespace SceneReplay.Unity.Editor
                 }
                 if (avoidQuery!=null) Inventory(root,avoidQuery);
                 RequireUncontrolled(parts);
-                RequireStatic(root,scope);
+                RequireStatic(root,scope,parts.Skip(1).Take(stop-1));
                 for (int i=0;i<scope.Length;i++)
                     if (stamps[i]!=UnitySelectionStamp.Capture(scope[i].gameObject) || !boxes[i].Equals(Measure(scope[i])))
                         throw new InvalidOperationException("shape.scene.stale: layout source changed.");

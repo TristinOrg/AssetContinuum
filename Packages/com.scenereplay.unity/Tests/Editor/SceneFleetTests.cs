@@ -855,6 +855,37 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RejectsExternalFollowerAtPreviewAndAtApproval(bool late)
+        {
+            var extra=UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+            try
+            {
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root,extra);
+                var outside=new GameObject("Follower");
+                try
+                {
+                    var ticket=late ? (string)UnitySceneFleet.Run(root,Layout())["ticket"] : null;
+                    var driver=outside.AddComponent<UnityEngine.Animations.PositionConstraint>();
+                    driver.AddSource(new UnityEngine.Animations.ConstraintSource { sourceTransform=b,weight=1 });
+                    driver.weight=1;
+                    driver.constraintActive=true;
+                    var error=Assert.Throws<ArgumentException>(()=>
+                    {
+                        if (late) UnityEditPreview.Apply(root,ticket);
+                        else UnitySceneFleet.Run(root,Layout());
+                    });
+                    StringAssert.Contains("shape.scene.constraint",error.Message);
+                    Assert.AreEqual(Vector3.zero,b.position);
+                    driver.constraintActive=false;
+                    Assert.IsNotNull(UnitySceneFleet.Run(root,Layout())["ticket"]);
+                }
+                finally { Object.DestroyImmediate(outside); }
+            }
+            finally { UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(extra); }
+        }
+
         [Test]
         public void LayoutUndoKeepsPendingPrefabChildValues()
         {
