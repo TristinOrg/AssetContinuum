@@ -860,7 +860,15 @@ namespace SceneReplay.Unity.Tests
         public void PlannerRefusesAmbiguousAndTrailingInstructions()
         {
             Chair();
-            Assert.Throws<ArgumentException>(() => UnityModelPlanner.Plan(root, "move leg up 1cm"));
+            var many=Assert.Throws<ArgumentException>(() => UnityModelPlanner.Plan(root, "move leg up 1cm"));
+            var none=Assert.Throws<ArgumentException>(() => UnityModelPlanner.Plan(root, "move r999 up 1cm"));
+            Assert.AreEqual("shape.region.ambiguous",SceneReplayAutomationBridge.DescribeFailure(many).Code);
+            Assert.AreEqual("shape.region.unresolved",SceneReplayAutomationBridge.DescribeFailure(none).Code);
+            var selection=(JObject)many.Data["regionSelection"];
+            Assert.AreEqual(4,(int)selection["matches"]);
+            Assert.AreEqual(4,selection["regions"].Count());
+            Assert.AreEqual(0,(int)((JObject)none.Data["regionSelection"])["matches"]);
+            Assert.AreSame(mesh,root.GetComponent<MeshFilter>().sharedMesh);
             Assert.Throws<ArgumentException>(() => UnityModelPlanner.Plan(root, "move seat up 1cm and delete"));
         }
 

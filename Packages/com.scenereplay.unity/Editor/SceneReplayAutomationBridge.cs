@@ -36,11 +36,14 @@ namespace SceneReplay.Unity.Editor
             catch (Exception exception)
             {
                 var diagnostic = DescribeFailure(exception);
+                var data = JObject.FromObject(diagnostic, JsonSerializer.Create(Settings));
+                if (exception.Data["regionSelection"] is JObject selection)
+                    data["regionSelection"] = selection;
                 WriteResult(new AutomationResult
                 {
                     Success = false,
                     Error = exception.Message,
-                    Data = JToken.FromObject(diagnostic, JsonSerializer.Create(Settings))
+                    Data = data
                 });
             }
         }

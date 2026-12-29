@@ -34,7 +34,33 @@ namespace SceneReplay.Unity.Editor
             var scan = new UnityMeshRegions(root, focus);
             var matches = scan.Parts.Where(p => p.Id == target || p.Role == target).ToArray();
             if (matches.Length != 1)
-                throw new ArgumentException("Need one target. Matching region IDs: " + string.Join(",",matches.Select(p => p.Id)));
+            {
+                bool missing = matches.Length == 0;
+                var code = missing ? "shape.region.unresolved" : "shape.region.ambiguous";
+                var message = missing ? $"No region identified as {target} among {scan.Parts.Count} regions." :
+                    $"{matches.Length} matches for {target}: " + string.Join(",", matches.Take(8).Select(p => p.Id));
+                var error = new ArgumentException($"{code}: {message} Inspect scene-regions before selecting an explicit ID.");
+                var pool = missing ? scan.Parts.AsEnumerable() : matches.AsEnumerable();
+                var regions = pool.Where(r => !r.Degenerate).OrderByDescending(r => r.Faces.Count).Take(8);
+                var matrix = scan.Filter.transform.localToWorldMatrix;
+                var candidates = new JArray();
+                foreach (var region in regions)
+                {
+                    var bounds = new Bounds(matrix.MultiplyPoint3x4(scan.Points[region.Vertices[0]]), Vector3.zero);
+                    foreach (int vertex in region.Vertices)
+                        bounds.Encapsulate(matrix.MultiplyPoint3x4(scan.Points[vertex]));
+                    candidates.Add(new JObject {
+                        ["id"] = region.Id, ["role"] = region.Role, ["triangles"] = region.Faces.Count,
+                        ["worldCenter"] = UnityMeshRegions.Vec(bounds.center), ["worldSize"] = UnityMeshRegions.Vec(bounds.size)
+                    });
+                }
+                error.Data["regionSelection"] = new JObject {
+                    ["target"] = target, ["matches"] = matches.Length, ["total"] = scan.Parts.Count,
+                    ["basis"] = missing ? "largest by triangle count, not matches" : "matching regions",
+                    ["regions"] = candidates
+                };
+                throw error;
+            }
             float value = float.Parse(match.Groups["value"].Value, CultureInfo.InvariantCulture);
             if (!float.IsFinite(value) || value <= 0) throw new ArgumentException("Expected a positive finite amount.");
             var edit = new JObject { ["region"] = matches[0].Id };
