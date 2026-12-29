@@ -1,0 +1,37 @@
+"""Run with blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/test_blender_reduce_skin.py."""
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+    import bpy
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from blender_reduce_skin import reduce_skin
+
+    size = 8
+    points = [[i, j, i * j * .01] for i in range(size) for j in range(size)]
+    slots = [[], []]
+    for i in range(size - 1):
+        for j in range(size - 1):
+            a = i * size + j
+            b = a + size
+            slots[int(i >= 4)].extend([a, b, b + 1, a, b + 1, a + 1])
+    source = dict(stamp="test", positions=points, submeshes=slots,
+                  uv=[[x / size, y / size] for x, y, _ in points],
+                  weights=[[2, x / size, 7, 1 - x / size, 0, 0, 0, 0] for x, _, _ in points])
+    active = bpy.context.view_layer.objects.active
+    before = len(bpy.data.objects), len(bpy.data.meshes)
+    result = reduce_skin(source)
+    assert all(result["submeshes"])
+    assert sum(map(len, result["submeshes"])) < sum(map(len, slots))
+    for p, u, row in zip(result["positions"], result["uv"], result["weights"]):
+        assert abs(sum(row[1::2]) - 1) < 1e-6
+        assert all(b in (2, 7) for b, v in zip(row[::2], row[1::2]) if v)
+    for change in (dict(uv=[]), dict(weights=[[0] * 8] * len(points))):
+        try:
+            reduce_skin(dict(source, **change))
+        except ValueError:
+            continue
+        raise AssertionError("Malformed source accepted")
+    assert active == bpy.context.view_layer.objects.active
+    assert before == (len(bpy.data.objects), len(bpy.data.meshes))
+    print("PASS reduction, two slots, sparse bone IDs, validation and cleanup")
