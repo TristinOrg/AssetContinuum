@@ -94,9 +94,18 @@ namespace SceneReplay.Unity.Editor
         internal static string Albedo(Material material)
         {
             if (!material || !material.shader) return null;
-            string property=material.HasColor("_BaseColor") ? "_BaseColor" :
-                material.HasColor("_Color") ? "_Color" : null;
-            return property==null ? null : "#"+ColorUtility.ToHtmlStringRGB(material.GetColor(property));
+            // Shader property reads can lazily change a legacy asset's CRC.
+            var view=EditorUtility.IsPersistent(material) ? new Material(material) : material;
+            try
+            {
+                string property=view.HasColor("_BaseColor") ? "_BaseColor" :
+                    view.HasColor("_Color") ? "_Color" : null;
+                return property==null ? null : "#"+ColorUtility.ToHtmlStringRGB(view.GetColor(property));
+            }
+            finally
+            {
+                if (view!=material) UnityEngine.Object.DestroyImmediate(view);
+            }
         }
 
         internal static Action PrepareStyle(Renderer renderer,JObject request,int slot,JObject report,bool keepName=false)

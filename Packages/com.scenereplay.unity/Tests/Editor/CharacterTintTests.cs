@@ -31,6 +31,23 @@ namespace SceneReplay.Unity.Tests
             Selection.activeGameObject=sample.Root;
         }
 
+        [Test]
+        public void InspectPersistentAlbedoPreservesSignatureAndReleasesTemporaryMaterials()
+        {
+            sourceFolder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","AlbedoRead"));
+            var asset=new Material(cloth);
+            AssetDatabase.CreateAsset(asset,sourceFolder+"/Source.mat");
+            sample.Skin.sharedMaterials=new[]{asset,asset};
+            var stamp=UnitySelectionStamp.Capture(sample.Root);
+            var dirty=EditorUtility.IsDirty(asset);
+            var count=Resources.FindObjectsOfTypeAll<Material>().Length;
+            for (int i=0;i<3;i++)
+                UnityModelAgent.Run(sample.Root,"{'mode':'character','action':'analyze'}");
+            Assert.AreEqual(stamp,UnitySelectionStamp.Capture(sample.Root));
+            Assert.AreEqual(dirty,EditorUtility.IsDirty(asset));
+            Assert.AreEqual(count,Resources.FindObjectsOfTypeAll<Material>().Length);
+        }
+
         [TearDown]
         public void TearDown()
         {
