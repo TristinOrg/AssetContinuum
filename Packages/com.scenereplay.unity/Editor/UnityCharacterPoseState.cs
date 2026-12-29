@@ -18,7 +18,7 @@ namespace SceneReplay.Unity.Editor
         private readonly List<(GameObject owner,PropertyModification[] overrides)> instances=new();
         private readonly List<(Component component,string json)> components=new();
         private readonly List<(MeshFilter filter,Mesh mesh)> filters=new();
-        private readonly List<(MeshRenderer renderer,Material[] slots)> renderers=new();
+        private readonly List<(MeshRenderer renderer,Material[] slots,Mesh streams)> renderers=new();
         private readonly List<(Collider collider,ContactMaterial material,Mesh mesh)> colliders=new();
         private readonly List<(GameObject node,string name,bool active,int layer)> nodes=new();
         private readonly List<(Animator animator,Avatar avatar,RuntimeAnimatorController controller)> animators=new();
@@ -45,7 +45,7 @@ namespace SceneReplay.Unity.Editor
                     foreach (var component in t.GetComponents<Component>())
                     {
                         if (component is MeshFilter filter) filters.Add((filter,filter.sharedMesh));
-                        else if (component is MeshRenderer renderer) renderers.Add((renderer,renderer.sharedMaterials));
+                        else if (component is MeshRenderer renderer) renderers.Add((renderer,renderer.sharedMaterials,renderer.additionalVertexStreams));
                         else if (component is Collider collider)
                             colliders.Add((collider,collider.sharedMaterial,(collider as MeshCollider)?.sharedMesh));
                         else continue;
@@ -99,8 +99,11 @@ namespace SceneReplay.Unity.Editor
             // Editor JSON cannot round-trip transient asset references.
             foreach (var (filter,mesh) in filters)
                 if (filter.sharedMesh!=mesh) filter.sharedMesh=mesh;
-            foreach (var (renderer,slots) in renderers)
+            foreach (var (renderer,slots,streams) in renderers)
+            {
                 if (!renderer.sharedMaterials.SequenceEqual(slots)) renderer.sharedMaterials=slots;
+                if (renderer.additionalVertexStreams!=streams) renderer.additionalVertexStreams=streams;
+            }
             foreach (var (collider,material,mesh) in colliders)
             {
                 if (collider.sharedMaterial!=material) collider.sharedMaterial=material;

@@ -380,6 +380,7 @@ namespace SceneReplay.Unity.Editor
                 hash.Append(renderer.enabled ? 1 : 0);
                 hash.Append(renderer.forceRenderingOff ? 1 : 0);
                 if (renderer is SkinnedMeshRenderer skin) Skin(skin);
+                if (renderer is MeshRenderer surface) Geometry(surface.additionalVertexStreams);
                 var materials = renderer.sharedMaterials;
                 if (materials.Length>1024 || (properties -= materials.Length)<0) throw Limit();
                 hash.Append(materials.Length);

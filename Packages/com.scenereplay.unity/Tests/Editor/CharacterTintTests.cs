@@ -109,6 +109,28 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void ChangedAccessoryVertexStreamInvalidatesTintApproval()
+        {
+            var badge=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            badge.transform.SetParent(sample.Root.transform,false);
+            var mesh=Object.Instantiate(badge.GetComponent<MeshFilter>().sharedMesh);
+            try
+            {
+                var renderer=badge.GetComponent<MeshRenderer>();
+                var colors=new Color[mesh.vertexCount];
+                mesh.colors=colors;
+                renderer.additionalVertexStreams=mesh;
+                var preview=Run(sample.Root,"preview",Tint(1,"#00FF00"));
+                Assert.AreSame(mesh,renderer.additionalVertexStreams);
+                colors[0]=Color.red;
+                mesh.colors=colors;
+                Assert.Throws<InvalidOperationException>(()=>Apply(preview["ticket"]));
+                AssertShared();
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        [Test]
         public void AChangedSourceColorInvalidatesThePreview()
         {
             var preview=Run(sample.Root,"preview",Tint(1,"#00FF00"));
