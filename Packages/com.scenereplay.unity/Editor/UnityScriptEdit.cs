@@ -108,8 +108,6 @@ namespace SceneReplay.Unity.Editor
             bool allowMissingBox = false)
         {
             UnityEditPreview.Clear();
-            if (allowMissingBox && !refitBox)
-                throw new ArgumentException("shape.script.box: allowMissingBox requires refitBox.", nameof(allowMissingBox));
             UnityModelEdit.RequireScene(root);
             if (instances == null || instances.Length is < 1 or > 32 ||
                 instances.Any(a => !a || !a.transform.IsChildOf(root.transform) ||
@@ -117,6 +115,33 @@ namespace SceneReplay.Unity.Editor
                 throw new ArgumentException("shape.script.batch: select 1 to 32 disjoint instances under this root.");
 
             var targets = instances.Select(go => Resolve(go, focus)).ToArray();
+            return StageBatch(root, targets, script, intent, refitBox, check, allowMissingBox, false);
+        }
+
+        /// <summary>Edit exact static mesh components, including a mesh and its nested mesh children.
+        /// No hierarchy or transform writes are permitted. Resolve the filters again after reload.</summary>
+        public static string PreviewMeshBatch(GameObject root, MeshFilter[] filters,
+            Func<GameObject, bool> script, ExpectedPosition intent, Func<bool> check = null,
+            bool refitBox = false, bool allowMissingBox = false)
+        {
+            UnityEditPreview.Clear();
+            UnityModelEdit.RequireScene(root);
+            if (filters == null || filters.Length is < 1 or > 32 ||
+                filters.Any(f => !f || !f.transform.IsChildOf(root.transform)) ||
+                filters.Distinct().Count() != filters.Length)
+                throw new ArgumentException("shape.script.batch: select 1 to 32 distinct mesh filters under this root.");
+            var targets = filters.Select(f => Resolve(root, UnitySessionId.Selector(f.transform))).ToArray();
+            if (targets.Where((t, i) => t.Filter != filters[i]).Any())
+                throw new ArgumentException("shape.script.batch: ambiguous mesh filter on the selected object.");
+            return StageBatch(root, targets, script, intent, refitBox, check, allowMissingBox, true);
+        }
+
+        static string StageBatch(GameObject root, UnityMeshEdit.Target[] targets,
+            Func<GameObject, bool> script, ExpectedPosition intent, bool refitBox, Func<bool> check,
+            bool allowMissingBox, bool exact)
+        {
+            if (allowMissingBox && !refitBox)
+                throw new ArgumentException("shape.script.box: allowMissingBox requires refitBox.", nameof(allowMissingBox));
             if (targets.Sum(target => (long)target.Mesh.vertexCount) > 600000)
                 throw new ArgumentException("shape.script.limit: split batches above 600000 vertices.");
             var boxes = targets.Select(t => FittedBox(t, refitBox, allowMissingBox)).ToArray();
@@ -128,9 +153,17 @@ namespace SceneReplay.Unity.Editor
             {
                 var target = targets[i];
                 var patch = Measure(target, script, intent, boxes[i], links[i]);
-                patch.Report["instance"] = UnitySessionId.Of(target.Root);
-                writes[i] = target.Prepare(patch.Report, patch.Write, patch.Finish);
+                var scope = exact ? target.Filter.gameObject : target.Root;
+                patch.Report["instance"] = UnitySessionId.Of(scope);
+                writes[i] = target.Prepare(patch.Report, patch.Write, patch.Finish, scope);
                 changes.Add(patch.Report);
+            }
+            // Parent stamps include descendants. Check and write parents first,
+            // retaining caller order for callbacks, reports and peers at equal depth.
+            if (exact)
+            {
+                int Depth(int i) => targets.Count(t => targets[i].Filter.transform.IsChildOf(t.Filter.transform));
+                writes = Enumerable.Range(0, writes.Length).OrderBy(Depth).Select(i => writes[i]).ToArray();
             }
             return UnityEditPreview.Stage(root, changes, writes.Length, () =>
             {

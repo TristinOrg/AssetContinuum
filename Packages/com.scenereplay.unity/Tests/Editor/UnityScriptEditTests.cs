@@ -410,6 +410,41 @@ namespace SceneReplay.Unity.Tests
             Assert.AreSame(source, filter.sharedMesh);
         }
 
+        [TestCase("success")]
+        [TestCase("rollback")]
+        [TestCase("late")]
+        public void ExactMeshBatchCanEditChildBeforeParentInTheRequest(string scenario)
+        {
+            var child = Object.Instantiate(root, root.transform);
+            var protectedPart = Object.Instantiate(child, child.transform);
+            var nested = child.GetComponent<MeshFilter>();
+            var untouched = protectedPart.GetComponent<MeshFilter>();
+            int calls = 0;
+            bool Trial(GameObject go) { calls++; return Edit(go); }
+            Assert.Throws<ArgumentException>(() => UnityScriptEdit.PreviewMeshBatch(root,
+                new[] { filter, filter }, Trial, Stretch));
+            Assert.Zero(calls);
+            var report = JObject.Parse(UnityScriptEdit.PreviewMeshBatch(root,
+                new[] { nested, filter }, Trial, Stretch, () => scenario != "rollback", refitBox: true));
+            Assert.AreEqual(UnitySessionId.Selector(child.transform), (string)report["changes"][0]["focus"]);
+            var ticket = (string)report["ticket"];
+            if (scenario == "late") protectedPart.transform.localPosition = Vector3.up;
+            var before = UnitySelectionStamp.Capture(root);
+            if (scenario == "success")
+            {
+                Assert.AreEqual(2, UnityEditPreview.Apply(root, ticket));
+                Assert.AreNotSame(source, filter.sharedMesh);
+                Assert.AreNotSame(source, nested.sharedMesh);
+                Assert.AreNotSame(filter.sharedMesh, nested.sharedMesh);
+                Assert.AreSame(source, untouched.sharedMesh);
+                Assert.AreEqual(nested.sharedMesh.bounds.size, child.GetComponent<BoxCollider>().size);
+                Undo.PerformUndo();
+            }
+            else Assert.Throws<InvalidOperationException>(() => UnityEditPreview.Apply(root, ticket));
+            Assert.AreEqual(2, calls);
+            Assert.AreEqual(before, UnitySelectionStamp.Capture(root));
+        }
+
         [Test]
         public void ZeroHeightAtEndOfBatchIdentifiesPartBeforeAnyCallback()
         {
