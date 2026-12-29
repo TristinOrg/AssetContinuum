@@ -26,6 +26,13 @@ if __name__ == "__main__":
     for p, u, row in zip(result["positions"], result["uv"], result["weights"]):
         assert abs(sum(row[1::2]) - 1) < 1e-6
         assert all(b in (2, 7) for b, v in zip(row[::2], row[1::2]) if v)
+    for field in ("blendShapes", "uv1", "colors", "weights1"):
+        try:
+            reduce_skin(dict(source, **{field: [1]}))
+        except ValueError as exc:
+            assert field in str(exc)
+        else:
+            raise AssertionError("Silently dropped " + field)
     for change in (dict(uv=[]), dict(weights=[[0] * 8] * len(points))):
         try:
             reduce_skin(dict(source, **change))

@@ -237,7 +237,7 @@ preview_request = collect(obj, payload, 0.011)
 
 固定拓扑的 `roundtrip` 会拒绝减面后的数据。以下仅用于离线评估。先在隔离工程准备一份没有动画采样残留的原始 Prefab 实例，另建实例播放动画。避免在同一帧替换正在绘制的蒙皮网格。
 
-1. 从 Unity 导出普通数组格式的静止网格数据，沿用上一节的 `positions`、`submeshes` 和 `stamp`。增加逐顶点 `uv` 数组和 `weights` 数组。每个 UV 是两个数，每个权重行按 `[骨号0, 权重0, …, 骨号3, 权重3]` 排列并补零。先检查 `Mesh.GetBonesPerVertex()`，排除超过四个影响、含形态键或需要多套 UV 的资产。不要从四权重视图推断原始影响数。
+1. 从 Unity 导出普通数组格式的静止网格数据，沿用上一节的 `positions`、`submeshes` 和 `stamp`。增加逐顶点 `uv` 数组和 `weights` 数组。每个 UV 是两个数，每个权重行按 `[骨号0, 权重0, …, 骨号3, 权重3]` 排列并补零。先检查 `Mesh.GetBonesPerVertex()`，排除超过四个影响、含形态键或需要多套 UV 的资产。不要从四权重视图推断原始影响数。适配器会拒绝额外字段（如 blendShapes、uv1），无法发现导出前已丢弃的通道。遇到此错误应保留原件，切勿删除字段绕过。
 2. 在 Blender Python 中导入 [blender_reduce_skin](../../tools/blender_reduce_skin.py)，执行 `candidate = reduce_skin(payload, ratio=0.5)` 后调用 `surface_errors(payload, candidate)`。使用 Blender 内置的 Decimate 和 Data Transfer。按槽检查面中心到源表面的距离与 UV 偏移。反向检查返回原始引用顶点到同槽候选三角面的最大距离 `maxMissingDistance` 和原顶点 `sourceVertex`，优先检查该处的细小结构。接缝、重叠表面和重复贴图会影响指标，必须对照实拍。
 3. 在 Unity 编辑器测试脚本中将结果数组组装为独立 Mesh，保留原 bindposes 和有序材质，设置每槽三角形，再重算法线与切线。保存到全新路径的关联变体。重载后调用 `UnityReducedSkin.VerifyBindings(sourcePrefab, savedVariant, sourceSkin)`，最后一项是源资产上的蒙皮组件。检查失败会抛出异常，调用者负责清理自己创建的候选。此接口只读，不负责导入或发布。
 4. 用原片段对照变形表面，并在固定相机和照明下对照外观。通过绑定检查仍可能出现权重漂移、法线差异或局部贴图错误。未覆盖重建骨架、四边形布线、布料和表情迁移。

@@ -15,6 +15,12 @@ def reduce_skin(payload, ratio=0.5):
     """
     if not 0 < ratio < 1 or bpy.context.mode != "OBJECT":
         raise ValueError("Choose a reduction ratio in (0,1) in Object Mode")
+    # Unhandled channels cannot follow a change of topology. Never silently strip them.
+    supported = {"stamp", "positions", "submeshes", "uv", "weights",
+                 "mesh", "renderer", "path", "compact"}
+    extra = sorted(payload.keys() - supported)
+    if extra:
+        raise ValueError("Unsupported reduction fields: " + ", ".join(extra))
     count = len(payload["positions"])
     weights, uv = payload["weights"], payload["uv"]
     if len(weights) != count or len(uv) != count or payload.get("compact"):
