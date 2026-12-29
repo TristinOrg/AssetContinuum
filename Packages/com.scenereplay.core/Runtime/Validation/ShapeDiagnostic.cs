@@ -54,6 +54,7 @@ namespace SceneReplay
             "shape.transform.finite" => "Use finite position, Euler angles and scale components.",
             _ when Code.StartsWith("shape.patch.", StringComparison.Ordinal) =>
                 "Refresh the node inventory and retry the indicated operation on the current revision.",
+            "shape.task.binding" => "Run scenereplay_bind on the intended scene instance, then inspect again before retrying the task.",
             "shape.region.instance" => "Select the original mesh instance. Do not strip the region guard.",
             "shape.region.stale" => "Mesh data changed. Inspect scene-regions and confirm a new selection.",
             "shape.region.unresolved" => "Inspect scene-regions. Listed large regions are not semantic matches.",

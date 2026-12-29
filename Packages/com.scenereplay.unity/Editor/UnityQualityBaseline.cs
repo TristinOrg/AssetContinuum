@@ -15,7 +15,7 @@ namespace SceneReplay.Unity.Editor
         public static JObject Capture(GameObject root)
         {
             UnityModelEdit.RequireScene(root);
-            if (!root.TryGetComponent<UnityShapeModel>(out var model)) throw new ArgumentException("Bind the root first.");
+            if (!root.TryGetComponent<UnityShapeModel>(out var model)) throw new ArgumentException("shape.task.binding: Bind the selected scene root before capturing a quality baseline.");
             var ids = model.EnumerateBindings().ToDictionary(p => p.Key, p => p.Value);
             var active = root.GetComponentsInChildren<Renderer>()
                 .Where(r => r.enabled && (r is MeshRenderer || r is SkinnedMeshRenderer))

@@ -396,8 +396,15 @@ async def exercise(project, env, server):
                     await asyncio.sleep(.25)
                 else:
                     raise TimeoutError("Region selection failed")
+                if (await call("regions"))["taskBinding"] != "bind":
+                    raise RuntimeError("Missing scene binding hint")
+                await call("task", json=json.dumps({"steps": [{"instruction": "move r0 up 1cm"}]}),
+                           expected_code="shape.task.binding")
                 await call("bind")
-                rows = (await call("regions"))["regions"]
+                inspection = await call("regions")
+                if inspection["taskBinding"] != "present":
+                    raise RuntimeError("Binding was not detected")
+                rows = inspection["regions"]
                 ambiguous = await call("regions", instruction="move leg up 1cm", expected_code="shape.region.ambiguous")
                 choices = ambiguous.get("regionSelection", {})
                 if ambiguous.get("Code") != "shape.region.ambiguous" or choices.get("matches") != 4 or {r["guardedId"] for r in choices["regions"]} != {

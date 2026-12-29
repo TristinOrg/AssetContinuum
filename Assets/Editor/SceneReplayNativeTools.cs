@@ -201,7 +201,7 @@ namespace SceneReplay.Integration.Editor
             NativeRequest.Run(root => UnityQualityBaseline.Capture(root));
     }
 
-    [McpForUnityTool("scenereplay_task", Description = "Execute validated modeling steps with visual rollback. Applies changes on success.")]
+    [McpForUnityTool("scenereplay_task", Description = "Execute validated modeling steps with visual rollback. For ordinary scene instances check regions.taskBinding and bind before running. Applies changes on success.")]
     public static class SceneReplayTask
     {
         public class Parameters

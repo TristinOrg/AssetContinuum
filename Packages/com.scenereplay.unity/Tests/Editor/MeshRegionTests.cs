@@ -892,7 +892,13 @@ namespace SceneReplay.Unity.Tests
             root.transform.position=Vector3.right*4;
             root.transform.localScale=new Vector3(3,1,1);
             Assert.IsNull(UnityMeshRegions.Inspect(root)["regions"][0]["guardedId"]);
-            var rows=UnityModelPlanner.InspectGuarded(root,null)["regions"];
+            var inspection=UnityModelPlanner.InspectGuarded(root,null);
+            Assert.AreEqual("bind",(string)inspection["taskBinding"]);
+            var error=Assert.Throws<ArgumentException>(()=>UnityQualityBaseline.Capture(root));
+            Assert.AreEqual("shape.task.binding",SceneReplayAutomationBridge.DescribeFailure(error).Code);
+            UnityNativeBinding.Bind(root);
+            Assert.AreEqual("present",(string)UnityModelPlanner.InspectGuarded(root)["taskBinding"]);
+            var rows=inspection["regions"];
             Assert.AreEqual(6,rows.Count());
             Assert.AreEqual(4,(float)rows[0]["worldCenter"][0],.001);
             Assert.AreEqual(6,(float)rows[0]["worldSize"][0],.001);

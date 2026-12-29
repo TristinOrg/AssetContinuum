@@ -34,6 +34,8 @@ namespace SceneReplay.Unity.Editor
             var scan = new UnityMeshRegions(root, focus);
             string suffix = "@" + UnitySelectionStamp.MeshContent(scan.Mesh) + "@" + InstanceKey(scan.Filter);
             var result = scan.Report(false);
+            result["taskBinding"] = EditorUtility.IsPersistent(root) ? "instantiate" :
+                root.GetComponent<UnityShapeModel>() ? "present" : "bind";
             var matrix = scan.Filter.transform.localToWorldMatrix;
             for (int i = 0; i < scan.Parts.Count; i++)
             {
