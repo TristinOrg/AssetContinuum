@@ -110,6 +110,36 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void DetailedMeshUsesProjectedExtremesBeyondHiddenCenters()
+        {
+            b.gameObject.SetActive(false);
+            c.position=Vector3.back*5;
+            c.localScale=new Vector3(.5f,2,.1f);
+            var mesh=new Mesh();
+            try
+            {
+                var vertices=new Vector3[150*3];
+                for (int i=0;i<150;i++)
+                {
+                    var center=new Vector3(i==149 ? 1 : 0,i*.002f,0);
+                    vertices[3*i]=center;
+                    vertices[3*i+1]=center+Vector3.right*.02f;
+                    vertices[3*i+2]=center+Vector3.up*.02f;
+                }
+                mesh.vertices=vertices;
+                mesh.triangles=Enumerable.Range(0,vertices.Length).ToArray();
+                a.GetComponent<MeshFilter>().sharedMesh=mesh;
+                var page=UnitySceneFleet.Run(root,Sight());
+                Assert.AreEqual(1,(int)page["matched"]);
+                Assert.That((int)page["rows"][0]["sightTests"],Is.InRange(6,13));
+                Assert.GreaterOrEqual((float)page["rows"][0]["sightPoint"][0],1f);
+                c.localScale=Vector3.one*2;
+                Assert.AreEqual(0,(int)UnitySceneFleet.Run(root,Sight())["matched"]);
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        [Test]
         public void SightChecksTriangleHolesAndSameBoundsGeometryChanges()
         {
             b.position=Vector3.right*8;

@@ -126,18 +126,54 @@ namespace SceneReplay.Unity.Editor
             return false;
         }
 
+        // Sample real triangle centers near the projected silhouette, not empty
+        // corners of a complex mesh. This only aims rays, never declares a hit.
+        private Vector3[] Outline(Body target)
+        {
+            var forward=(target.Box.center-eye).normalized;
+            var right=Vector3.Cross(Mathf.Abs(forward.y)<.9f ? Vector3.up : Vector3.right,forward).normalized;
+            var up=Vector3.Cross(forward,right);
+            var points=new Vector3[8];
+            var scores=new float[8];
+            for (int i=0;i<scores.Length;i++) scores[i]=float.NegativeInfinity;
+            foreach (var face in target.Faces)
+            {
+                var point=face.Center;
+                var delta=point-eye;
+                float depth=Vector3.Dot(delta,forward);
+                if (depth<=0) continue;
+                float x=Vector3.Dot(delta,right)/depth, y=Vector3.Dot(delta,up)/depth;
+                for (int i=0;i<8;i++)
+                {
+                    float value=(i/2) switch { 0=>x, 1=>y, 2=>x+y, _=>x-y };
+                    if ((i&1)!=0) value=-value;
+                    if (value<=scores[i]) continue;
+                    scores[i]=value;
+                    points[i]=point;
+                }
+            }
+            return float.IsNegativeInfinity(scores[0]) ? null : points;
+        }
+
         private bool Visible(Transform node)
         {
             if (!bodies.TryGetValue(node,out var target)) return false;
             int count=Math.Min(5,target.Faces.Count);
             // On small meshes a narrow blocker may hide every sampled face center.
             // Box corners only aim rays. A real surface hit is still required.
-            int attempts=count>0 && target.Faces.Count<=128 ? count+8 : count;
+            Vector3[] outline=null;
+            int attempts=count>0 ? count+8 : 0;
             for (int i=0;i<attempts;i++)
             {
                 int k=i-count;
                 var direction=new Vector3((k&1)==0?-1:1,(k&2)==0?-1:1,(k&4)==0?-1:1);
+                if (k==0 && target.Faces.Count>128)
+                {
+                    outline=Outline(target);
+                    if (outline==null) return false;
+                }
                 var sample=k<0 ? target.Faces[(2*i+1)*target.Faces.Count/(2*count)].Center :
+                    outline!=null ? outline[k] :
                     target.Frame.MultiplyPoint3x4(target.LocalBox.center+
                         Vector3.Scale(target.LocalBox.extents,direction)*.95f);
                 var segment=sample-eye;
