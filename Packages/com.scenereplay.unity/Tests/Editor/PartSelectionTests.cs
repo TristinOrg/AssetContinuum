@@ -177,6 +177,21 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void AConstraintAddedAfterPreviewCannotRedirectTheBatch()
+        {
+            const string request = "{'where':{'colorRole':'roof'},'edit':{'translateWorld':[0,1,0]}}";
+            var ticket = JsonUtility.FromJson<Result>(UnityPartSelection.Select(root, request)).ticket;
+            var follower = root.transform.GetChild(2).gameObject.AddComponent<UnityEngine.Animations.PositionConstraint>();
+            follower.AddSource(new UnityEngine.Animations.ConstraintSource { sourceTransform=root.transform.GetChild(0), weight=1 });
+            follower.constraintActive=true;
+            follower.weight=1;
+            var error=Assert.Throws<System.ArgumentException>(()=>UnityEditPreview.Apply(root,ticket));
+            StringAssert.Contains("shape.scene.constraint",error.Message);
+            Assert.AreEqual(Vector3.zero, root.transform.GetChild(0).localPosition);
+            Assert.Throws<System.ArgumentException>(()=>UnityPartSelection.Select(root, request));
+        }
+
+        [Test]
         public void AncestorRotationCannotRedirectApprovedMotion()
         {
             var preview = UnityPartSelection.Select(root, "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]}}");

@@ -447,22 +447,8 @@ namespace SceneReplay.Unity.Editor
         }
 
         // Clothing renderers can live on siblings of the bones they reference.
-        internal static void RequireStatic(GameObject root,IEnumerable<Transform> targets,
-            IEnumerable<Transform> moving=null)
+        private static List<GameObject> LoadedTrees(GameObject root)
         {
-            var selected=targets.ToHashSet();
-            void Check(Transform t)
-            {
-                for (;t!=null;t=t.parent)
-                    if (selected.Contains(t))
-                        throw new ArgumentException("shape.scene.skin: use character editing for bound transforms.");
-            }
-            Transform Owner(Transform node)
-            {
-                for (;node!=null;node=node.parent)
-                    if (selected.Contains(node)) return node;
-                return null;
-            }
             // Bindings are live object references. An additive scene may drive this selection
             // even when the references cannot be serialized across scene files.
             var trees=new List<GameObject>(root.scene.GetRootGameObjects());
@@ -471,10 +457,18 @@ namespace SceneReplay.Unity.Editor
                 var scene=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
                 if (scene!=root.scene && scene.isLoaded) trees.AddRange(scene.GetRootGameObjects());
             }
-            // LOD renderers can be siblings of the group, or live under a different parent.
+            return trees;
+        }
+
+        internal static void RequireConstraintIsolation(GameObject root,HashSet<Transform> writes)
+        {
+            if (writes.Count>0) RequireConstraintIsolation(LoadedTrees(root),writes);
+        }
+
+        private static void RequireConstraintIsolation(IEnumerable<GameObject> trees,HashSet<Transform> writes)
+        {
             // A live constraint can overwrite the destination or carry an object
             // outside the reviewed hierarchy along with a moving source.
-            var writes=moving?.ToHashSet() ?? selected;
             bool Moves(Transform t)
             {
                 for (;t;t=t.parent) if (writes.Contains(t)) return true;
@@ -501,6 +495,27 @@ namespace SceneReplay.Unity.Editor
                     aim.worldUpType is AimConstraint.WorldUpType.ObjectUp or AimConstraint.WorldUpType.ObjectRotationUp &&
                     Moves(aim.worldUpObject)) Reject(aim.worldUpObject);
             }
+        }
+
+        internal static void RequireStatic(GameObject root,IEnumerable<Transform> targets,
+            IEnumerable<Transform> moving=null)
+        {
+            var selected=targets.ToHashSet();
+            void Check(Transform t)
+            {
+                for (;t!=null;t=t.parent)
+                    if (selected.Contains(t))
+                        throw new ArgumentException("shape.scene.skin: use character editing for bound transforms.");
+            }
+            Transform Owner(Transform node)
+            {
+                for (;node!=null;node=node.parent)
+                    if (selected.Contains(node)) return node;
+                return null;
+            }
+            var trees=LoadedTrees(root);
+            RequireConstraintIsolation(trees,moving?.ToHashSet() ?? selected);
+            // LOD renderers can be siblings of the group, or live under a different parent.
             foreach (var tree in trees)
             foreach (var group in tree.GetComponentsInChildren<LODGroup>(true))
             {

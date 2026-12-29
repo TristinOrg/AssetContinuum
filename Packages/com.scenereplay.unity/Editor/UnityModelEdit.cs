@@ -51,6 +51,7 @@ namespace SceneReplay.Unity.Editor
                 }
                 changes.Add(new Change(target, update));
             }
+            UnitySceneFleet.RequireConstraintIsolation(root, affected);
         }
 
         internal static void RequireScene(GameObject root)
@@ -83,6 +84,7 @@ namespace SceneReplay.Unity.Editor
             RequireScene(root);
             if (applied) throw new InvalidOperationException("shape.patch.applied: create a fresh preview.");
             foreach (var change in changes) change.Check(root.transform);
+            UnitySceneFleet.RequireConstraintIsolation(root, affected);
         }
 
         internal IEnumerable<GameObject> PrefabOwners =>
