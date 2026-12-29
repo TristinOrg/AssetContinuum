@@ -200,6 +200,8 @@ async def preview_assembly(sdk, reference):
 
 显式角色均唯一时，响应中的 `recipe` 是完整的 assemble 请求。换到另一套标注好的装配体后，将它直接传入 agent 重新预览。它不含旧节点 ID，也不属于 batch 用的编辑配方。缺少或重名的角色会阻止预览。
 
+跨装配复用时，先确认目标的插头和插座均以局部 +Z 为朝外方向，+Y 为上方。用目标装配重新评估 `maxDistance` 和 `gap`（世界单位），保留原配方，使用新预览返回的票据。遇到 `shape.socket.role` 时先核对目标角色的数量和归属，避免按同名节点的遍历顺序猜测。应用后核对插头位置与插座沿 +Z 偏移 `gap` 后的位置，以及两者朝向是否相反。
+
 ### 接入其他 AI 客户端
 
 仓库中的 [Python SDK](../../tools/scenereplay_sdk.py) 不依赖特定 MCP 客户端。传入异步调用函数 `call(tool_name, arguments)`，返回 MCP CallToolResult 或解析后的 JSON。下例在同一已连接的会话里运行，`reference` 可用 `await sdk.capture()` 预先从目标模型采集。
