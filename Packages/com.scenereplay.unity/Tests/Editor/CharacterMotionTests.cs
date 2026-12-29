@@ -11,6 +11,33 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class CharacterMotionTests
     {
+        [TestCase("","Smile",true)]
+        [TestCase("Hips","Smile",false)]
+        [TestCase("","SmileWide",false)]
+        public void ExpressionPreviewReportsOnlyExactControllerCurves(string path,string channel,bool match)
+        {
+            using var actor=new SkinnedSample();
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","ExpressionMotion"));
+            Assert.IsNotEmpty(folder);
+            try
+            {
+                var clip=new AnimationClip();
+                AssetDatabase.CreateAsset(clip,folder+"/Override.anim");
+                var binding=EditorCurveBinding.FloatCurve(path,typeof(SkinnedMeshRenderer),"blendShape."+channel);
+                AnimationUtility.SetEditorCurve(clip,binding,AnimationCurve.Linear(0,10,1,40));
+                actor.Root.AddComponent<Animator>().runtimeAnimatorController=
+                    AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Override.controller",clip);
+                var plan=UnityModelAgent.Run(actor.Root,"{'mode':'character','action':'preview','compact':true,"+
+                    "'edits':[{'kind':'blendShape','name':'Smile','weight':65}]}");
+                var curves=plan["changes"][0]["controllerCurves"];
+                Assert.AreEqual(match,curves!=null);
+                if (match) Assert.AreEqual(clip.name,(string)curves[0]["clip"]);
+                Assert.AreEqual(0,actor.Skin.GetBlendShapeWeight(0));
+                Assert.AreEqual(65,(float)plan["changes"][0]["after"]);
+            }
+            finally { AssetDatabase.DeleteAsset(folder); }
+        }
+
         [Test]
         public void LongControllerScanEnforcesCumulativePlaybackBudget()
         {

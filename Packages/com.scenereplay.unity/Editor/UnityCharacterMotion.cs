@@ -15,6 +15,33 @@ namespace SceneReplay.Unity.Editor
     {
         private const int Limit=64;
 
+        // A binding is evidence of a possible override, not an active state or layer.
+        internal static void DescribeBlendCurves(SkinnedMeshRenderer skin,string name,JObject change)
+        {
+            var hits=new JArray();
+            int remaining=Limit;
+            foreach (var animator in skin.GetComponentsInParent<Animator>(true))
+            {
+                var controller=animator.runtimeAnimatorController;
+                if (!controller) continue;
+                string path=AnimationUtility.CalculateTransformPath(skin.transform,animator.transform);
+                foreach (var clip in controller.animationClips.Where(c=>c).Distinct().OrderBy(c=>c.name,StringComparer.Ordinal))
+                {
+                    if (remaining--==0)
+                    {
+                        change["controllerCurvesTruncated"]=true;
+                        break;
+                    }
+                    if (AnimationUtility.GetCurveBindings(clip).Any(b=>b.type==typeof(SkinnedMeshRenderer) &&
+                        b.path==path && b.propertyName=="blendShape."+name))
+                        hits.Add(new JObject { ["controller"]=controller.name, ["clip"]=clip.name,
+                            ["path"]=path, ["enabled"]=animator.isActiveAndEnabled });
+                }
+                if (remaining<0) break;
+            }
+            if (hits.Count>0) change["controllerCurves"]=hits;
+        }
+
         // The clip graph never evaluates layer blending or OnAnimatorIK.
         private static JObject LayerInfo(RuntimeAnimatorController source)
         {

@@ -256,9 +256,11 @@ namespace SceneReplay.Unity.Editor
             PrefabUtility.RecordPrefabInstancePropertyModifications(skin);
             float after = skin.GetBlendShapeWeight(index);
             if (after != weight) throw new InvalidOperationException("shape.character.weight: weight mismatch.");
-            return new JObject { ["kind"]="blendShape", ["name"]=name,
+            var change=new JObject { ["kind"]="blendShape", ["name"]=name,
                 ["renderer"]=AnimationUtility.CalculateTransformPath(skin.transform,root.transform),
                 ["before"]=before, ["after"]=after };
+            UnityCharacterMotion.DescribeBlendCurves(skin,name,change);
+            return change;
         }
 
         private static JObject Rotate(string label, Transform target, Quaternion increment)
