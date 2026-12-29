@@ -10,7 +10,7 @@
 {"mode":"parts","where":{"exactName":"Coffee"},"captureSet":true}
 ```
 
-对已保存且无未保存修改的场景，把返回的 `selectionSet` 原样放到下一次请求的 `expectedSet` 中。重开工程也可使用。它核验选中根和命中对象的身份，不会检查网格内容和姿态。临时场景可用 `"captureSet":"live"`，返回的集合只在当前编辑器域有效。也可用下面的数量检查，但同名等量替换无法仅靠数量发现。
+对已保存且无未保存修改的场景，把返回的 `selectionSet` 原样放到下一次请求的 `expectedSet` 中。重开工程也可使用。创建持久集合要求场景已保存且干净，复核已有集合时不要求先保存其他改动。它核验选中根和命中对象的身份，不会检查网格内容和姿态。临时场景可用 `"captureSet":"live"`，返回的集合只在当前编辑器域有效。也可用下面的数量检查，但同名等量替换无法仅靠数量发现。
 
 ```json
 {"mode":"parts","where":{"exactName":"Coffee"},"expectedCount":3,"edit":{"translate":[0,0.2,0]}}

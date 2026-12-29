@@ -88,7 +88,9 @@ namespace SceneReplay.Unity.Editor
             {
                 if (hits < 1 || hits > 64)
                     throw new InvalidOperationException("shape.selection.set: select 1 to 64 parts.");
-                if (!live && (string.IsNullOrEmpty(root.scene.path) || root.scene.isDirty))
+                // Only mint persistent sets from clean scenes. Rechecking an existing
+                // set uses round-tripped IDs and must not require saving unrelated work.
+                if (!live && (string.IsNullOrEmpty(root.scene.path) || reviewed == null && root.scene.isDirty))
                     throw new InvalidOperationException("shape.selection.set: save the scene or capture a live set.");
                 string Key(Transform t) => live ? Session + UnitySessionId.Selector(t) : PersistentId(t);
                 identity = new JArray(Key(root.transform));
