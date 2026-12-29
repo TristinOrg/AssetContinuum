@@ -41,8 +41,16 @@ public static class ResumeTrial
     // Reuse the first assignment for a delayed edit. A rejection never rewinds user changes.
     static void Edits(JObject records)
     {
+        Edits(records, false, false);
+        if (Environment.GetEnvironmentVariable("SCENEREPLAY_TIME_RESUME") != "1") return;
+        // Keep the normal smoke run as warm-up. Reverse order on alternate rounds.
+        for (int round = 0; round < 10; round++) Edits(records, true, round % 2 == 0);
+    }
+
+    static void Edits(JObject records, bool timed, bool checkedFirst)
+    {
         int count = 0;
-        foreach (bool guarded in new[] { false, true })
+        foreach (bool guarded in new[] { checkedFirst, !checkedFirst })
         foreach (string change in new[] { "clean", "rename", "before", "after", "pose", "clone", "unrelated" })
         {
             string arm = guarded ? "checked" : "native";
@@ -58,7 +66,13 @@ public static class ResumeTrial
             var saved = (string)records["child"][arm];
             string Original() => SceneReplay.Unity.Editor.UnitySelectionStamp.Capture(root);
             var before = Original();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var apply = guarded ? CheckedStretchTask.Prepare(root, saved) : NativeStretchTask.Prepare(root, saved);
+            clock.Stop();
+            void Report(string result)
+            {
+                if (timed) Debug.Log($"RESUME_COST {arm} {change} {result} {clock.ElapsedTicks} {System.Diagnostics.Stopwatch.Frequency}");
+            }
             if ((apply == null) != (change == "before") || before != Original())
                 throw new Exception(arm + " preparation failed: " + change);
             count++;
@@ -66,6 +80,7 @@ public static class ResumeTrial
             {
                 if (trigger.size != Vector3.one * 1.3f || filter.sharedMesh != source)
                     throw new Exception(arm + " modified an already stale target");
+                Report("stale");
                 continue;
             }
             if (change == "unrelated") other.name = "Unrelated rename";
@@ -74,7 +89,10 @@ public static class ResumeTrial
             if (change == "clone") filter.sharedMesh = Object.Instantiate(source);
             before = Original();
             bool expected = change == "clean" || change == "rename" || change == "unrelated";
-            if (apply() != expected || apply()) throw new Exception(arm + " decision failed: " + change);
+            clock.Start();
+            bool accepted = apply();
+            clock.Stop();
+            if (accepted != expected || apply()) throw new Exception(arm + " decision failed: " + change);
             if (expected)
             {
                 var result = filter.sharedMesh;
@@ -87,9 +105,10 @@ public static class ResumeTrial
             var center = change == "after" ? Vector3.back * .15f : Vector3.zero;
             if (trigger.center != center || !trigger.isTrigger || before != Original())
                 throw new Exception(arm + " changed protected state: " + change);
+            Report(expected ? "accepted" : "refused");
             if (change == "clone") Object.DestroyImmediate(filter.sharedMesh);
         }
-        Debug.Log("REWORK_EDITS " + count);
+        if (!timed) Debug.Log("REWORK_EDITS " + count);
     }
 
     public static void Restore()

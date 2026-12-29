@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import os
+from statistics import median
 from pathlib import Path
 import shutil
 import subprocess
@@ -54,6 +56,26 @@ def verify(path: Path) -> None:
         raise SystemExit(f"Incomplete EditMode run. Missing suites: {sorted(missing)}")
 
 
+def resume_cost(lines: list[str]) -> dict[str, float]:
+    """Median milliseconds of preparation and first execution, excluding scene I/O and test checks."""
+    decisions = {"clean": "accepted", "rename": "accepted", "unrelated": "accepted",
+                 "before": "stale", "after": "refused", "pose": "refused", "clone": "refused"}
+    samples = {(arm, case): [] for arm in ("native", "checked") for case in decisions}
+    for line in lines:
+        if not line.startswith("RESUME_COST "):
+            continue
+        _, arm, case, result, ticks, frequency = line.split()
+        if ((arm, case) not in samples or result != decisions[case]
+                or int(ticks) < 0 or int(frequency) <= 0):
+            raise ValueError(f"Unexpected measurement: {line}")
+        samples[arm, case].append(int(ticks) * 1000 / int(frequency))
+    if any(len(values) != 10 for values in samples.values()):
+        raise ValueError("Expected ten paired rounds for each saved edit")
+    return {f"{arm}.{result}": round(median(
+        value for case in decisions if decisions[case] == result for value in samples[arm, case]
+    ), 4) for arm in ("native", "checked") for result in ("accepted", "stale", "refused")}
+
+
 def exercise_agent(project: Path, run: Path, editor: Path, timeout: int) -> None:
     """Use two fresh Editor processes, the actual menu bridge, and an independent GLB readback."""
     from scenereplay_glb_validate import _read_glb, validate_glb
@@ -87,6 +109,8 @@ def exercise_agent(project: Path, run: Path, editor: Path, timeout: int) -> None
     resume = log.read_text(encoding="utf-8", errors="replace").splitlines()
     if "REWORK_RESULT cases=25 failures=" not in resume or "REWORK_EDITS 14" not in resume:
         raise SystemExit(f"Missing or failed saved-part comparison. See {log}")
+    if os.environ.get("SCENEREPLAY_TIME_RESUME") == "1":
+        print("Saved edit median ms:", resume_cost(resume))
     if "CHARACTER_PASS Restore" not in log.read_text(encoding="utf-8", errors="replace"):
         raise SystemExit(f"Character prefab reload not verified. See {log}")
     print("Character source and edited variant reloaded with skin, head pose, proportions, expression, slot tint and follow-up Undo.")
