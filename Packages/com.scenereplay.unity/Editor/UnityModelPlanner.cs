@@ -50,7 +50,13 @@ namespace SceneReplay.Unity.Editor
                     "上" or "up" => Vector3.up, "下" or "down" => Vector3.down,
                     "左" or "left" => Vector3.left, _ => Vector3.right
                 };
-                edit["translate"] = UnityMeshRegions.Vec(direction * (value * units));
+                var world = direction * (value * units);
+                var transform = scan.Filter.transform;
+                var local = transform.InverseTransformVector(world);
+                var error = (transform.TransformVector(local) - world).magnitude;
+                if (!(world.magnitude > 0) || !(error <= world.magnitude * 1e-4f))
+                    throw new ArgumentException("Cannot map world movement through this mesh transform.");
+                edit["translate"] = UnityMeshRegions.Vec(local);
             }
             else
             {

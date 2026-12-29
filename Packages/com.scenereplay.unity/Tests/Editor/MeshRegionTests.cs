@@ -801,6 +801,30 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => UnitySilhouetteFit.Preview(root, "{'passes':9}"));
         }
 
+        [TestCase(100f)]
+        [TestCase(-2f)]
+        public void PlannerMovesInWorldCentimetersThroughImportedAxes(float scale)
+        {
+            Chair();
+            root.transform.rotation=Quaternion.Euler(-90,0,0);
+            root.transform.localScale=new Vector3(2,100,scale);
+            var plan=UnityModelPlanner.Plan(root,"move r1 up 5cm");
+            var before=mesh.vertices;
+            UnityEditPreview.Apply(root,(string)plan["ticket"]);
+            var after=root.GetComponent<MeshFilter>().sharedMesh.vertices;
+            int moved=0;
+            for (int i=0;i<before.Length;i++)
+            {
+                var delta=root.transform.TransformVector(after[i]-before[i]);
+                if (delta.magnitude<1e-6f) continue;
+                Assert.Less((delta-Vector3.up*.05f).magnitude,1e-5f);
+                moved++;
+            }
+            Assert.Greater(moved,0);
+            Assert.Less(moved,before.Length);
+            Undo.PerformUndo();
+        }
+
         [Test]
         public void BilingualRequestsResolveGeometryAndPreviewOnly()
         {
