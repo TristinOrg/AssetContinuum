@@ -86,6 +86,12 @@ public static class SmokeBridge
                 Selection.activeObject = AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/merged-chair.fbx");
                 File.WriteAllText("reselect.done","ok");
             }
+            if (File.Exists("regions.request") && !File.Exists("regions.done"))
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/merged-chair.fbx");
+                Selection.activeGameObject = (UnityEngine.GameObject)PrefabUtility.InstantiatePrefab(asset);
+                File.WriteAllText("regions.done","ok");
+            }
             if (File.Exists("lamp.request") && !File.Exists("lamp.done"))
             {
                 Selection.activeObject = AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/hybrid-lamp.fbx");
@@ -380,6 +386,26 @@ async def exercise(project, env, server):
                     else:
                         raise TimeoutError(f"Character selection failed for {label}")
                     await check_character(project, call, label)
+                (project / "regions.request").touch()
+                for _ in range(120):
+                    if (project / "regions.done").exists():
+                        break
+                    await asyncio.sleep(.25)
+                else:
+                    raise TimeoutError("Region selection failed")
+                rows = (await call("regions"))["regions"]
+                seat, = [row for row in rows if row["role"] == "furniture.seat"]
+                instruction = "move " + seat["guardedId"] + " up 5cm"
+                preview = await call("regions", instruction=instruction)
+                if (await call("regions"))["regions"] != rows:
+                    raise RuntimeError("Preview mutated the mesh")
+                await call("apply", ticket=preview["ticket"])
+                after = (await call("regions"))["regions"]
+                for old, new in zip(rows, after, strict=True):
+                    delta = .05 if old["id"] == seat["id"] else 0
+                    if abs(new["worldCenter"][1] - old["worldCenter"][1] - delta) > 1e-5:
+                        raise RuntimeError("Unexpected region displacement")
+                print("Guarded region preview and apply passed", flush=True)
                 if set(names) != called:
                     raise RuntimeError(f"Tool coverage mismatch: {set(names) ^ called}")
                 print("All native tools passed including scene reload, goal search and mixed FBX editing", flush=True)

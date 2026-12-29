@@ -114,11 +114,19 @@ namespace SceneReplay.Integration.Editor
             NativeRequest.Run(root => JObject.Parse(UnityNativeBinding.Bind(root)));
     }
 
-    [McpForUnityTool("scenereplay_regions", Description = "Inspect geometry and inferred roles of one selected static mesh.")]
+    [McpForUnityTool("scenereplay_regions", Description = "Inspect one static mesh with world bounds and guardedId. Pass instruction to preview a region move or scale, then scenereplay_apply.")]
     public static class SceneReplayRegions
     {
         public static object HandleCommand(JObject input) =>
-            NativeRequest.Run(root => UnityMeshRegions.Inspect(root));
+            NativeRequest.Run(root => input?["instruction"] == null || input["instruction"].Type == JTokenType.Null
+                ? UnityModelPlanner.InspectGuarded(root)
+                : UnityModelPlanner.Plan(root, NativeRequest.Text(input, "instruction")));
+
+        public class Parameters
+        {
+            [ToolParameter("Optional preview, e.g. move <guardedId> up 5cm. Omit to inspect.", Required = false)]
+            public string instruction { get; set; }
+        }
     }
 
     [McpForUnityTool("scenereplay_fit_report", Description = "Rank primitive and profile candidates for the selected static mesh.")]
@@ -173,7 +181,7 @@ namespace SceneReplay.Integration.Editor
     {
         public class Parameters
         {
-            [ToolParameter("Single-use ticket from geometry or graph")]
+            [ToolParameter("Single-use preview ticket including regions, geometry or graph")]
             public string ticket { get; set; }
         }
 
