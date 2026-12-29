@@ -199,6 +199,37 @@ namespace SceneReplay.Unity.Tests
             finally { Object.DestroyImmediate(mesh); }
         }
 
+        [TestCase("static")]
+        [TestCase("assembly")]
+        public void KeepVisibleTestsFinalPositionsBeforeTicketAndOnCommit(string kind)
+        {
+            a.localScale=Vector3.one*2;
+            b.localScale=Vector3.one;
+            a.position=Vector3.zero;
+            b.position=new Vector3(3,0,4);
+            c.position=Vector3.up*10;
+            var query=Sight();
+            query["kind"]=kind;
+            query["visibleFrom"]=new JArray(-10,0,0);
+            var page=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(2,(int)page["matched"]);
+            query.Remove("action");
+            query["revision"]=page["revision"];
+            var request=new JObject { ["action"]="layout",["query"]=query,["axis"]="x",["gap"]=.25,
+                ["keepVisible"]=true, ["align"]=new JObject { ["z"]="center" } };
+            var start=b.position;
+            StringAssert.Contains("shape.scene.occluded",Assert.Throws<InvalidOperationException>(()=>
+                UnitySceneFleet.Run(root,request)).Message);
+            Assert.AreEqual(start,b.position);
+            request.Remove("align");
+            var plan=UnitySceneFleet.Run(root,request);
+            Assert.AreEqual(2,plan["sightAfter"].Count());
+            UnityEditPreview.Apply(root,(string)plan["ticket"]);
+            Assert.AreNotEqual(start,b.position);
+            Undo.PerformUndo();
+            Assert.AreEqual(start,b.position);
+        }
+
         [Test]
         public void SightPinsTheObserverAndUnselectedBlockersBeforeApply()
         {

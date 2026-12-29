@@ -95,7 +95,8 @@ namespace SceneReplay.Unity.Editor
         private static ArgumentException Limit()=>new(
             "shape.scene.sightLimit: narrow the root or selection (4096 meshes, 1000000 vertices, 500000 faces, 8000000 ray tests).");
 
-        internal UnitySceneSight(GameObject root,Vector3 eye,ref Hash128 revision)
+        internal UnitySceneSight(GameObject root,Vector3 eye,ref Hash128 revision,
+            Dictionary<Transform,Vector3> offsets=null)
         {
             this.eye=eye;
             revision.Append("visibleFrom");
@@ -112,6 +113,12 @@ namespace SceneReplay.Unity.Editor
                 bodies.Add(node,body);
                 UnitySessionId.Append(ref revision,node);
                 var matrix=node.localToWorldMatrix;
+                if (offsets!=null && offsets.TryGetValue(node,out var delta))
+                {
+                    matrix.m03+=delta.x;
+                    matrix.m13+=delta.y;
+                    matrix.m23+=delta.z;
+                }
                 body.Frame=matrix;
                 revision.Append(ref matrix);
                 revision.Append(mesh.vertexCount);

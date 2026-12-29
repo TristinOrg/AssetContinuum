@@ -549,7 +549,7 @@ namespace SceneReplay.Unity.Editor
         private static JObject Layout(GameObject root,JObject request)
         {
             UnityEditPreview.Clear();
-            UnityMeshEdit.Fields(request,"action","ids","query","axis","gap","maxDistance","align","avoidIds","avoidQuery","clearance","skipObstacles");
+            UnityMeshEdit.Fields(request,"action","ids","query","axis","gap","maxDistance","align","avoidIds","avoidQuery","clearance","skipObstacles","keepVisible");
             int axis=Axis((string)request["axis"]);
             var ids=LayoutIds(root,request,"ids","query",out var query);
             if (axis<0 || ids==null || ids.Count is <2 or >128 || ids.Any(i=>i.Type!=JTokenType.String))
@@ -564,6 +564,11 @@ namespace SceneReplay.Unity.Editor
             var model=root.GetComponent<UnityShapeModel>();
             Transform Resolve(JToken id)=>UnityModelEdit.Resolve(root,model,(string)id);
             var parts=ids.Select(Resolve).ToArray();
+            if (request["keepVisible"] is JToken keep && (keep.Type!=JTokenType.Boolean ||
+                (bool)keep && query?["visibleFrom"]==null))
+                throw new ArgumentException("shape.scene.sight: keepVisible needs a query with visibleFrom.");
+            bool keepVisible=(bool?)request["keepVisible"]==true;
+            var eye=keepVisible ? UnityMeshEdit.Vector(query["visibleFrom"]) : Vector3.zero;
             bool leaves=(string)query?["kind"]=="static";
             if (query!=null)
             {
@@ -744,6 +749,34 @@ namespace SceneReplay.Unity.Editor
             }
             if (distribute && Mathf.Abs(boxes[stop].min[axis]-destinations[stop-1].max[axis]-gap)>1e-4f)
                 throw new ArgumentException("shape.scene.precision: final endpoint gap exceeds world coordinate precision.");
+            JArray CheckSight(bool predict)
+            {
+                if (!keepVisible) return null;
+                var groups=new List<Transform>[parts.Length];
+                var offsets=predict ? new Dictionary<Transform,Vector3>() : null;
+                for (int i=0;i<parts.Length;i++)
+                {
+                    var members=leaves ? new List<Transform>{parts[i]} :
+                        AssemblyInfo.Read(parts[i],out _)?.surfaces;
+                    if (members==null) throw new InvalidOperationException("shape.scene.sight: missing assembly.");
+                    groups[i]=members;
+                    if (predict)
+                        foreach (var member in members) offsets.Add(member,next[i]-parts[i].position);
+                }
+                var revision=new Hash128();
+                var sight=new UnitySceneSight(root,eye,ref revision,offsets);
+                var evidence=new JArray();
+                for (int i=0;i<parts.Length;i++)
+                {
+                    if (!sight.Visible(parts[i],groups[i]))
+                        throw new InvalidOperationException("shape.scene.occluded: no final sight sample for "+Id(parts[i])+".");
+                    var row=new JObject { ["id"]=Id(parts[i]) };
+                    sight.Describe(parts[i],row);
+                    evidence.Add(row);
+                }
+                return evidence;
+            }
+            var sightAfter=CheckSight(true);
             var preview=JObject.Parse(UnityEditPreview.Stage(root,changes,stop-1,()=>
             {
                 UnityModelEdit.RequireScene(root);
@@ -784,9 +817,11 @@ namespace SceneReplay.Unity.Editor
                     }
                     if (distribute && Mathf.Abs(Measure(parts[stop]).min[axis]-end-gap)>1e-4f)
                         throw new InvalidOperationException("shape.scene.layout: final endpoint gap changed.");
+                    CheckSight(false);
                 });
                 return stop-1;
             }));
+            if (keepVisible) preview["sightAfter"]=sightAfter;
             preview["targetMembers"]=inScope;
             preview["axis"]=request["axis"];
             preview["fixedIds"]=distribute ? new JArray(Id(parts[0]),Id(parts[stop])) : new JArray(Id(parts[0]));
