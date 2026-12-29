@@ -9,6 +9,10 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class ReducedSkinTests
     {
+        [TestCase("disabled")]
+        [TestCase("rootMotion")]
+        [TestCase("culling")]
+        [TestCase("updateMode")]
         [TestCase("preserved")]
         [TestCase("expression")]
         [TestCase("controller")]
@@ -45,6 +49,10 @@ namespace SceneReplay.Unity.Tests
                 target.sharedMesh=copy;
                 var sibling=instance.transform.Find("Face").GetComponent<SkinnedMeshRenderer>();
                 var animator=instance.GetComponent<Animator>();
+                if (fault=="disabled") animator.enabled=false;
+                if (fault=="rootMotion") animator.applyRootMotion=!animator.applyRootMotion;
+                if (fault=="culling") animator.cullingMode=AnimatorCullingMode.CullCompletely;
+                if (fault=="updateMode") animator.updateMode=AnimatorUpdateMode.UnscaledTime;
                 if (fault=="expression") sibling.SetBlendShapeWeight(0,0);
                 if (fault=="controller") animator.runtimeAnimatorController=null;
                 foreach (var item in new Object[]{target,sibling,sibling.gameObject,animator})

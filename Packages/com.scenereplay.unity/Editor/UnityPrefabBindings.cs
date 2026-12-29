@@ -97,8 +97,15 @@ namespace SceneReplay.Unity.Editor
                 }
             }
             foreach (var (a,b) in Pairs<Animator>())
+            {
                 if (a.avatar!=b.avatar || a.runtimeAnimatorController!=b.runtimeAnimatorController)
                     throw Changed("Avatar or controller",a);
+                if (!reduced) continue;
+                if (a.enabled!=b.enabled) throw Changed("Animator enabled",a);
+                if (a.applyRootMotion!=b.applyRootMotion) throw Changed("root motion",a);
+                if (a.cullingMode!=b.cullingMode || a.updateMode!=b.updateMode)
+                    throw Changed("Animator playback mode",a);
+            }
             foreach (var (a,b) in Pairs<Animation>())
                 if (a.clip!=b.clip || !AnimationUtility.GetAnimationClips(a.gameObject)
                         .SequenceEqual(AnimationUtility.GetAnimationClips(b.gameObject)))
