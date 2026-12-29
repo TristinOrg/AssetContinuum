@@ -105,6 +105,24 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<ArgumentException>(()=>Run(ticket));
         }
 
+        [Test]
+        public void UnrecordedSlotChangesCannotBeDiscardedBySavingFromSource()
+        {
+            instance.GetComponent<SkinnedMeshRenderer>().sharedMaterials=
+                instance.GetComponent<SkinnedMeshRenderer>().sharedMaterials.Reverse().ToArray();
+            if (PrefabUtility.HasPrefabInstanceAnyOverrides(instance,false))
+                Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(instance,"{'mode':'roundtrip','action':'export','renderer':0}"));
+            else
+            {
+                var data=UnityModelAgent.Run(instance,"{'mode':'roundtrip','action':'export','renderer':0}");
+                request["stamp"]=data["stamp"];
+                var ticket=SaveRequest();
+                var folders=AssetDatabase.GetSubFolders("Assets");
+                StringAssert.Contains("material slots",Assert.Throws<InvalidOperationException>(()=>Run(ticket)).Message);
+                CollectionAssert.AreEquivalent(folders,AssetDatabase.GetSubFolders("Assets"));
+            }
+        }
+
         [TestCase("swap")]
         [TestCase("move")]
         [TestCase("override")]

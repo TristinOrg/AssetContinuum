@@ -90,20 +90,11 @@ namespace SceneReplay.Unity.Editor
                 var prefab=PrefabUtility.SaveAsPrefabAsset(selected,path,out bool saved);
                 if (!saved || prefab==null)
                     throw new InvalidOperationException("shape.character.asset: prefab creation failed.");
-                var exported=prefab.GetComponentsInChildren<Animator>(true);
-                if (exported.Length!=animators.Length || !animators.Zip(exported,(a,b)=>
-                        a.avatar==b.avatar && a.runtimeAnimatorController==b.runtimeAnimatorController &&
-                        AnimationUtility.CalculateTransformPath(a.transform,selected.transform)==
-                        AnimationUtility.CalculateTransformPath(b.transform,prefab.transform)).All(same=>same))
-                    throw new InvalidOperationException("shape.character.asset: saved Avatar or controller binding changed.");
-                var check=prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-                if (check.Length!=skins.Length || check.Any(r=>r.sharedMesh==null || !EditorUtility.IsPersistent(r.sharedMesh)) ||
-                    !(bool)UnityCharacterSkin.Analyze(prefab,false)["valid"])
+                // The source skin was validated above. Require the same assets and ordered
+                // bindings on the saved prefab, including slots without any style edits.
+                UnityPrefabBindings.Verify(selected,prefab);
+                if (!(bool)UnityCharacterSkin.Analyze(prefab,false)["valid"])
                     throw new InvalidOperationException("shape.character.asset: incomplete saved skin.");
-                if (styled.Length>0)
-                    for (int i=0;i<skins.Length;i++)
-                        if (!skins[i].sharedMaterials.SequenceEqual(check[i].sharedMaterials))
-                            throw new InvalidOperationException("shape.character.asset: material slots changed during save.");
                 response["prefab"]=path;
                 response["applied"]=true;
                 complete=true;

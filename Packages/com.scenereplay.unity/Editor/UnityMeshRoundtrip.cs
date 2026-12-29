@@ -108,6 +108,7 @@ namespace SceneReplay.Unity.Editor
             try
             {
                 var instance=(GameObject)PrefabUtility.InstantiatePrefab(source,scene);
+                UnityPrefabBindings.Verify(target.Root,instance);
                 var renderer=instance.GetComponentsInChildren<Renderer>(true)[target.Index];
                 if (Original(renderer)!=target.Mesh) throw Error("renderer no longer matches its Prefab.");
                 copy=UnityEngine.Object.Instantiate(target.Mesh);
@@ -139,6 +140,9 @@ namespace SceneReplay.Unity.Editor
                     Original(prefab.GetComponentsInChildren<Renderer>(true)[target.Index])!=copy ||
                     !copy.vertices.SequenceEqual(positions))
                     throw Error("saved variant did not preserve source link or mesh.");
+                UnityPrefabBindings.Verify(instance,prefab);
+                if (renderer is SkinnedMeshRenderer && !(bool)UnityCharacterSkin.Analyze(prefab,false)["valid"])
+                    throw Error("saved variant has invalid skin data.");
                 complete=true;
                 return new JObject { ["applied"]=true, ["prefab"]=path, ["mesh"]=meshPath };
             }

@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+
+namespace SceneReplay.Unity.Editor
+{
+    /// <summary>Check that prefab serialization kept the working hierarchy's asset and rig references.</summary>
+    internal static class UnityPrefabBindings
+    {
+        internal static void Verify(GameObject original,GameObject saved)
+        {
+            InvalidOperationException Changed(string field,Component source=null)
+            {
+                string where=source==null ? "" : " on "+source.name;
+                return new InvalidOperationException($"shape.prefab.bindings: {field} changed during save{where}.");
+            }
+
+            if (!original || !saved) throw Changed("prefab root");
+            // Preorder plus child counts identifies each sibling index path, even for duplicate names.
+            // The saved root alone may acquire the prefab file name.
+            var before=original.GetComponentsInChildren<Transform>(true);
+            var after=saved.GetComponentsInChildren<Transform>(true);
+            if (before.Length!=after.Length) throw Changed("hierarchy");
+            var nodes=new Dictionary<Transform,Transform>(before.Length);
+            for (int i=0;i<before.Length;i++)
+            {
+                if (before[i].childCount!=after[i].childCount || (i!=0 && before[i].name!=after[i].name))
+                    throw Changed("hierarchy",before[i]);
+                nodes.Add(before[i],after[i]);
+            }
+
+            bool Matches(Transform a,Transform b) =>
+                a==null ? b==null : nodes.TryGetValue(a,out var mapped) && mapped==b;
+
+            IEnumerable<(T,T)> Pairs<T>() where T:Component
+            {
+                var left=original.GetComponentsInChildren<T>(true);
+                var right=saved.GetComponentsInChildren<T>(true);
+                if (left.Length!=right.Length) throw Changed(typeof(T).Name+" count");
+                for (int i=0;i<left.Length;i++)
+                {
+                    if (left[i].GetType()!=right[i].GetType() || !Matches(left[i].transform,right[i].transform))
+                        throw Changed(typeof(T).Name+" location",left[i]);
+                    yield return (left[i],right[i]);
+                }
+            }
+
+            foreach (var (a,b) in Pairs<MeshFilter>())
+                if (a.sharedMesh!=b.sharedMesh) throw Changed("filter mesh",a);
+            foreach (var (a,b) in Pairs<MeshCollider>())
+                if (a.sharedMesh!=b.sharedMesh) throw Changed("collider mesh",a);
+
+            var renderers=new Dictionary<Renderer,Renderer>();
+            foreach (var (a,b) in Pairs<Renderer>())
+            {
+                renderers.Add(a,b);
+                if (!a.sharedMaterials.SequenceEqual(b.sharedMaterials)) throw Changed("material slots",a);
+                if (!Matches(a.probeAnchor,b.probeAnchor)) throw Changed("probe anchor",a);
+                if (a is not SkinnedMeshRenderer skin) continue;
+                var copy=(SkinnedMeshRenderer)b;
+                if (skin.sharedMesh!=copy.sharedMesh) throw Changed("skinned mesh",a);
+                if (!Matches(skin.rootBone,copy.rootBone)) throw Changed("root bone",a);
+                var bones=skin.bones;
+                var targets=copy.bones;
+                if (bones.Length!=targets.Length) throw Changed("bone count",a);
+                for (int i=0;i<bones.Length;i++)
+                    if (!Matches(bones[i],targets[i])) throw Changed("bone "+i,a);
+                var mesh=skin.sharedMesh;
+                if (mesh==null) continue;
+                for (int i=0;i<mesh.blendShapeCount;i++)
+                    if (skin.GetBlendShapeWeight(i)!=copy.GetBlendShapeWeight(i))
+                        throw Changed("blend shape "+mesh.GetBlendShapeName(i),a);
+            }
+
+            foreach (var (a,b) in Pairs<LODGroup>())
+            {
+                var levels=a.GetLODs();
+                var copies=b.GetLODs();
+                if (levels.Length!=copies.Length) throw Changed("LOD count",a);
+                for (int i=0;i<levels.Length;i++)
+                {
+                    var left=levels[i].renderers;
+                    var right=copies[i].renderers;
+                    if (left.Length!=right.Length) throw Changed("LOD renderer count",a);
+                    for (int j=0;j<left.Length;j++)
+                        if (left[j]==null ? right[j]!=null :
+                            !renderers.TryGetValue(left[j],out var mapped) || mapped!=right[j])
+                            throw Changed("LOD "+i+" renderer",a);
+                }
+            }
+            foreach (var (a,b) in Pairs<Animator>())
+                if (a.avatar!=b.avatar || a.runtimeAnimatorController!=b.runtimeAnimatorController)
+                    throw Changed("Avatar or controller",a);
+            foreach (var (a,b) in Pairs<Animation>())
+                if (a.clip!=b.clip || !AnimationUtility.GetAnimationClips(a.gameObject)
+                        .SequenceEqual(AnimationUtility.GetAnimationClips(b.gameObject)))
+                    throw Changed("legacy animation clips",a);
+        }
+    }
+}
