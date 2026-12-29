@@ -188,6 +188,9 @@ namespace SceneReplay.Unity.Editor
                         First(animator.avatar);
                         First(animator.runtimeAnimatorController);
                         hash.Append(animator.enabled ? 1 : 0);
+                        hash.Append(animator.applyRootMotion ? 1 : 0);
+                        hash.Append((int)animator.cullingMode);
+                        hash.Append((int)animator.updateMode);
                     }
                 }
             }

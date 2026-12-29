@@ -21,7 +21,8 @@ namespace SceneReplay.Unity.Editor
         private readonly List<(MeshRenderer renderer,Material[] slots,Mesh streams)> renderers=new();
         private readonly List<(Collider collider,ContactMaterial material,Mesh mesh)> colliders=new();
         private readonly List<(GameObject node,string name,bool active,int layer)> nodes=new();
-        private readonly List<(Animator animator,Avatar avatar,RuntimeAnimatorController controller)> animators=new();
+        private readonly List<(Animator animator,Avatar avatar,RuntimeAnimatorController controller,
+            bool enabled,bool rootMotion,AnimatorCullingMode culling,AnimatorUpdateMode update)> animators=new();
         private readonly List<(Transform bone,Vector3 position,Quaternion rotation,Vector3 scale)> bones=new();
         private readonly List<(SkinnedMeshRenderer skin,bool enabled,bool receive,
             UnityEngine.Rendering.ShadowCastingMode cast,bool offscreen)> visibility=new();
@@ -37,7 +38,8 @@ namespace SceneReplay.Unity.Editor
                 if (PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject))
                     instances.Add((t.gameObject,Overrides(t.gameObject)));
             if (instances.Count==0 && !rebinding) return;
-            foreach (var a in root.GetComponentsInChildren<Animator>(true)) animators.Add((a,a.avatar,a.runtimeAnimatorController));
+            foreach (var a in root.GetComponentsInChildren<Animator>(true))
+                animators.Add((a,a.avatar,a.runtimeAnimatorController,a.enabled,a.applyRootMotion,a.cullingMode,a.updateMode));
             foreach (var t in transforms)
             {
                 nodes.Add((t.gameObject,t.name,t.gameObject.activeSelf,t.gameObject.layer));
@@ -109,10 +111,15 @@ namespace SceneReplay.Unity.Editor
                 if (collider.sharedMaterial!=material) collider.sharedMaterial=material;
                 if (collider is MeshCollider mc && mc.sharedMesh!=mesh) mc.sharedMesh=mesh;
             }
-            foreach (var (a,avatar,controller) in animators)
+            foreach (var (a,avatar,controller,enabled,rootMotion,culling,update) in animators)
             {
+                if (!enabled && a.enabled) a.enabled=false;
                 if (a.avatar!=avatar) a.avatar=avatar;
                 if (a.runtimeAnimatorController!=controller) a.runtimeAnimatorController=controller;
+                if (a.applyRootMotion!=rootMotion) a.applyRootMotion=rootMotion;
+                if (a.cullingMode!=culling) a.cullingMode=culling;
+                if (a.updateMode!=update) a.updateMode=update;
+                if (enabled && !a.enabled) a.enabled=true;
             }
             RestorePose();
             foreach (var (s,enabled,receive,cast,offscreen) in visibility)

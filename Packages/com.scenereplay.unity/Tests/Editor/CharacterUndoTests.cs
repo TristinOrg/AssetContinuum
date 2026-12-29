@@ -45,6 +45,10 @@ namespace SceneReplay.Unity.Tests
                 var animator=instance.GetComponent<Animator>();
                 var controller=UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(folder+"/Live.controller");
                 animator.runtimeAnimatorController=controller;
+                animator.enabled=false;
+                animator.applyRootMotion=true;
+                animator.updateMode=AnimatorUpdateMode.UnscaledTime;
+                animator.cullingMode=AnimatorCullingMode.CullCompletely;
                 // A previous script posed both bones without recording prefab overrides.
                 var before=head.localRotation=Quaternion.Euler(8,7,-13);
                 var other=sibling.localRotation=Quaternion.Euler(3,7,-1);
@@ -69,6 +73,10 @@ namespace SceneReplay.Unity.Tests
                     Assert.AreEqual(offscreen,skin.updateWhenOffscreen);
                     Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.TwoSided,skin.shadowCastingMode);
                     Assert.AreSame(controller,animator.runtimeAnimatorController);
+                    Assert.IsFalse(animator.enabled);
+                    Assert.IsTrue(animator.applyRootMotion);
+                    Assert.AreEqual(AnimatorUpdateMode.UnscaledTime,animator.updateMode);
+                    Assert.AreEqual(AnimatorCullingMode.CullCompletely,animator.cullingMode);
                     Assert.Less(Quaternion.Angle(expected,head.localRotation),.08f,"head");
                     Assert.Less(Quaternion.Angle(other,sibling.localRotation),.08f,"sibling");
                     Assert.AreEqual(Quaternion.identity,asset.transform.Find("Hips/Head").localRotation);
