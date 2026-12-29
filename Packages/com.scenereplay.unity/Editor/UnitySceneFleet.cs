@@ -676,6 +676,12 @@ namespace SceneReplay.Unity.Editor
                     throw new ArgumentException("shape.scene.travel: layout exceeds maxDistance.");
                 var destination=boxes[i];
                 destination.center+=delta;
+                float priorEnd = i == 1 ? boxes[0].max[axis] : destinations[i-1].max[axis];
+                if (Mathf.Abs(destination.min[axis]-priorEnd-gap-extra[i])>1e-4f)
+                    throw new ArgumentException("shape.scene.precision: requested gap is not representable here. Move the group nearer the world origin or adjust the spacing.");
+                for (int d=0;d<3;d++)
+                    if (d!=axis && Mathf.Abs(Correction(i,destination,d))>1e-4f)
+                        throw new ArgumentException("shape.scene.precision: alignment exceeds world coordinate precision.");
                 RequireClear(i,destination);
                 next[i]+=delta;
                 destinations[i]=destination;
@@ -689,6 +695,8 @@ namespace SceneReplay.Unity.Editor
                 if (advance) changes.Last["extraGap"]=extra[i];
                 edge=boxes[i].max[axis]+delta[axis];
             }
+            if (distribute && Mathf.Abs(boxes[stop].min[axis]-destinations[stop-1].max[axis]-gap)>1e-4f)
+                throw new ArgumentException("shape.scene.precision: final endpoint gap exceeds world coordinate precision.");
             var preview=JObject.Parse(UnityEditPreview.Stage(root,changes,stop-1,()=>
             {
                 UnityModelEdit.RequireScene(root);

@@ -146,7 +146,7 @@ async def preview_assembly(sdk, reference):
 
 - `layout` 可用 `query` 替代 `ids`，传入原 `inventory` 筛选条件（`kind:"static"` 或 `kind:"assembly"`）和返回的 `revision`，省略分页字段。按布局轴世界包围盒中心升序排列全部匹配项，保留首项，`gap:"auto"` 同时保留末项。只允许 2–128 个可见静态叶节点或整组对象，应用前重查，条件或成员变化须重新预览。
 
-- `layout` 指定 `avoidIds` 或 `avoidQuery` 并给出数值 `gap` 后，可选 `skipObstacles:true` 将间距视为下限。沿轴正向越过指定障碍，报告 `extraGap`。首项固定，按 `maxDistance` 限制总位移。只检查目标位置包围盒，不验证移动路径或未列举障碍。不能与固定两端的 `gap:"auto"` 合用。
+- `layout` 指定 `avoidIds` 或 `avoidQuery` 并给出数值 `gap` 后，可选 `skipObstacles:true` 将间距视为下限。沿轴正向越过指定障碍，报告 `extraGap`。向前跳障时为避免变换舍入引起的净距不足，可包含最多 0.05 毫米的余量。若世界坐标无法按提交容差表示预期间距或对齐，预览会返回 `shape.scene.precision`。请调整间距或在更接近原点的坐标系中操作。首项固定，按 `maxDistance` 限制总位移。只检查目标位置包围盒，不验证移动路径或未列举障碍。不能与固定两端的 `gap:"auto"` 合用。
 
 - 静态行给出 `leaf`。对激活且启用的静态表面，`boundsMin` 和 `boundsMax` 给出世界包围盒。选区根、静态网格替换、子节点数、可测状态或包围盒变化会使对应筛选的旧 `revision` 失效。它不对整份网格内容做逐字节比较。
 

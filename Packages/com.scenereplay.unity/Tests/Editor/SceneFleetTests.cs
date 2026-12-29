@@ -851,6 +851,24 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(new Vector3(3.5f,2,0),c.position);
         }
 
+        [Test]
+        public void RejectsUnrepresentableSpacingBeforeStagingButAllowsExactLargeCoordinates()
+        {
+            a.position=Vector3.right*5000;
+            b.position=Vector3.right*5010;
+            c.position=Vector3.right*5020;
+            var request=Layout();
+            request["gap"]=.3502f;
+            StringAssert.Contains("shape.scene.precision",Assert.Throws<ArgumentException>(()=>
+                UnitySceneFleet.Run(root,request)).Message);
+            Assert.AreEqual(5010,b.position.x);
+            request["gap"]=.25f;
+            var plan=UnitySceneFleet.Run(root,request);
+            UnityEditPreview.Apply(root,(string)plan["ticket"]);
+            Assert.AreEqual(5001.75f,b.position.x);
+            Undo.PerformUndo();
+        }
+
         [TestCase(0f)]
         [TestCase(40f)]
         public void RotatedParentKeepsFractionalObstacleClearance(float origin)
