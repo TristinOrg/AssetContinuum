@@ -461,7 +461,14 @@ namespace SceneReplay.Unity.Editor
                     if (selected.Contains(node)) return node;
                 return null;
             }
-            var trees=root.scene.GetRootGameObjects();
+            // Bindings are live object references. An additive scene may drive this selection
+            // even when the references cannot be serialized across scene files.
+            var trees=new List<GameObject>(root.scene.GetRootGameObjects());
+            for (int i=0;i<UnityEngine.SceneManagement.SceneManager.sceneCount;i++)
+            {
+                var scene=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                if (scene!=root.scene && scene.isLoaded) trees.AddRange(scene.GetRootGameObjects());
+            }
             // LOD renderers can be siblings of the group, or live under a different parent.
             foreach (var tree in trees)
             foreach (var group in tree.GetComponentsInChildren<LODGroup>(true))

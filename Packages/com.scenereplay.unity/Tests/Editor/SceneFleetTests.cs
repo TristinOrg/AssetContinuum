@@ -462,6 +462,45 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,WithBlockers()));
         }
 
+        [TestCase(true,false)]
+        [TestCase(false,false)]
+        [TestCase(true,true)]
+        [TestCase(false,true)]
+        public void ExternalLoadedSceneCannotDriveLayoutTargets(bool lod,bool afterPreview)
+        {
+            // Do not save or replace the developer's open scene to create a second hierarchy.
+            var extra=UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+            var external=new GameObject("External");
+            try
+            {
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root,extra);
+                var ticket=afterPreview?(string)UnitySceneFleet.Run(root,Layout())["ticket"]:null;
+                if (lod)
+                {
+                    var other=Object.Instantiate(b,external.transform);
+                    external.AddComponent<LODGroup>().SetLODs(new[] {
+                        new LOD(.5f,new Renderer[]{b.GetComponent<Renderer>()}),
+                        new LOD(.1f,new Renderer[]{other.GetComponent<Renderer>()}) });
+                }
+                else external.AddComponent<SkinnedMeshRenderer>().bones=new[]{b};
+                external.SetActive(false);
+                var error=Assert.Throws<ArgumentException>(()=>
+                {
+                    if (afterPreview) UnityEditPreview.Apply(root,ticket);
+                    else UnitySceneFleet.Run(root,Layout());
+                });
+                StringAssert.Contains(lod?"shape.scene.lod":"shape.scene.skin",error.Message);
+                Assert.AreEqual(Vector3.zero,b.position);
+                Assert.IsFalse(external.activeSelf);
+            }
+            finally
+            {
+                Object.DestroyImmediate(external);
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root,UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(extra);
+            }
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");
