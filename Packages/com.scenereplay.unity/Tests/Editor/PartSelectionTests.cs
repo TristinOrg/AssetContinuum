@@ -118,6 +118,17 @@ namespace SceneReplay.Unity.Tests
                 "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]},'expectedCount':" + value + "}"));
 
         [Test]
+        public void AncestorRotationCannotRedirectApprovedMotion()
+        {
+            var preview = UnityPartSelection.Select(root, "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]}}");
+            root.transform.rotation = Quaternion.Euler(0, 0, 90);
+            var error = Assert.Throws<System.InvalidOperationException>(() =>
+                UnityEditPreview.Apply(root, JsonUtility.FromJson<Result>(preview).ticket));
+            StringAssert.Contains("shape.selection.stale", error.Message);
+            Assert.AreEqual(Vector3.zero, root.transform.GetChild(0).localPosition);
+        }
+
+        [Test]
         public void ChangedTagCannotRedirectApprovedBatch()
         {
             var child = root.transform.GetChild(0);

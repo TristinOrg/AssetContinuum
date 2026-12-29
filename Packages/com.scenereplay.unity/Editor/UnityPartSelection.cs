@@ -103,13 +103,13 @@ namespace SceneReplay.Unity.Editor
             if (expected != null && hits != (int)expected)
                 throw new ArgumentException($"shape.selection.count: expected {expected}, matched {hits}. Review the new set.");
             if (hits == 0) throw new ArgumentException("shape.selection.empty: no matching parts.");
-            IEnumerable<(Transform, Transform)> Affected() => selected
-                .SelectMany(t => t.GetComponentsInChildren<Transform>(true)).Select(t => (t, t.parent));
-            var affected = new HashSet<(Transform, Transform)>(Affected());
+            IEnumerable<(Transform, Transform, Matrix4x4)> Affected() => selected
+                .SelectMany(t => t.GetComponentsInChildren<Transform>(true)).Select(t => (t, t.parent, t.localToWorldMatrix));
+            var affected = new HashSet<(Transform, Transform, Matrix4x4)>(Affected());
             void Verify()
             {
                 if (!targets.SetEquals(Find(root, where)) || !affected.SetEquals(Affected()))
-                    throw new InvalidOperationException("shape.selection.stale: matching parts or affected hierarchy changed.");
+                    throw new InvalidOperationException("shape.selection.stale: matching parts, hierarchy or world pose changed.");
             }
             return UnityEditPreview.Preview(root, new ShapeJsonSerializer().Serialize(patch), Verify);
         }
