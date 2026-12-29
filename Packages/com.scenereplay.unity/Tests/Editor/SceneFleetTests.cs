@@ -385,6 +385,36 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(4,b.position.x);
         }
 
+        [Test]
+        public void PreviewReportsNestedImpactAndPredictedWorldBounds()
+        {
+            var first=Bundle(a,0);
+            var second=Bundle(b,5);
+            var request=Layout();
+            request["ids"]=new JArray(UnitySessionId.Selector(first),UnitySessionId.Selector(second));
+            var plan=UnitySceneFleet.Run(root,request);
+            Assert.AreEqual(1,(int)plan["affectedTransforms"]);
+            Assert.AreEqual(3,(int)plan["targetMembers"]);
+            Assert.AreEqual(UnitySessionId.Selector(first),(string)plan["fixedIds"][0]);
+            var change=plan["changes"][0];
+            Assert.AreEqual(5,(float)change["from"][0]);
+            Assert.AreEqual(0.25f,(float)change["gap"]);
+            Assert.AreEqual(5,second.position.x);
+            UnityEditPreview.Apply(root,(string)plan["ticket"]);
+            Assert.AreEqual((float)change["boundsMin"][0],b.GetComponent<Renderer>().bounds.min.x);
+            Assert.AreEqual((float)change["boundsMax"][0],b.GetComponent<Renderer>().bounds.max.x);
+            Undo.PerformUndo();
+        }
+
+        [Test]
+        public void DeletedTargetInvalidatesTheEntireTicket()
+        {
+            var plan=UnitySceneFleet.Run(root,Layout());
+            Object.DestroyImmediate(c.gameObject);
+            Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(Vector3.zero,b.position);
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");

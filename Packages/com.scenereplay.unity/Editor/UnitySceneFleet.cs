@@ -622,6 +622,8 @@ namespace SceneReplay.Unity.Editor
             var next=parts.Select(p=>p.position).ToArray();
             float edge=boxes[0].max[axis];
             var changes=new JArray();
+            int inScope=0;
+            var destinations=new Bounds[stop];
             for (int i=1;i<stop;i++)
             {
                 var delta=Vector3.zero;
@@ -648,13 +650,22 @@ namespace SceneReplay.Unity.Editor
                 destination.center+=delta;
                 RequireClear(i,destination);
                 next[i]+=delta;
-                changes.Add(new JObject { ["id"]=Id(parts[i]),["offset"]=delta[axis],["to"]=UnityMeshRegions.Vec(next[i]) });
+                destinations[i]=destination;
+                int members=Traverse(parts[i].gameObject).Count();
+                inScope+=members;
+                changes.Add(new JObject { ["id"]=Id(parts[i]),["name"]=parts[i].name,
+                    ["members"]=members,["from"]=UnityMeshRegions.Vec(parts[i].position),
+                    ["offset"]=delta[axis],["to"]=UnityMeshRegions.Vec(next[i]),["gap"]=gap+extra[i],
+                    ["boundsMin"]=UnityMeshRegions.Vec(destination.min),
+                    ["boundsMax"]=UnityMeshRegions.Vec(destination.max) });
                 if (advance) changes.Last["extraGap"]=extra[i];
                 edge=boxes[i].max[axis]+delta[axis];
             }
-            return JObject.Parse(UnityEditPreview.Stage(root,changes,stop-1,()=>
+            var preview=JObject.Parse(UnityEditPreview.Stage(root,changes,stop-1,()=>
             {
                 UnityModelEdit.RequireScene(root);
+                if (scope.Any(t=>!t || !t.IsChildOf(root.transform)))
+                    throw new InvalidOperationException("shape.scene.stale: layout source left the selection.");
                 if (query!=null)
                 {
                     Inventory(root,query);
@@ -664,8 +675,7 @@ namespace SceneReplay.Unity.Editor
                 RequireUncontrolled(parts);
                 RequireStatic(root,scope);
                 for (int i=0;i<scope.Length;i++)
-                    if (scope[i]==null || !scope[i].IsChildOf(root.transform) ||
-                        stamps[i]!=UnitySelectionStamp.Capture(scope[i].gameObject) || !boxes[i].Equals(Measure(scope[i])))
+                    if (stamps[i]!=UnitySelectionStamp.Capture(scope[i].gameObject) || !boxes[i].Equals(Measure(scope[i])))
                         throw new InvalidOperationException("shape.scene.stale: layout source changed.");
                 UnityModelEdit.Commit(()=>
                 {
@@ -682,6 +692,10 @@ namespace SceneReplay.Unity.Editor
                         for (int d=0;d<3;d++)
                             if (d!=axis && Mathf.Abs(Correction(i,current,d))>1e-4f)
                                 throw new InvalidOperationException("shape.scene.align: requested alignment could not be verified.");
+                        if ((current.min-destinations[i].min).sqrMagnitude>1e-8f ||
+                            (current.max-destinations[i].max).sqrMagnitude>1e-8f ||
+                            (parts[i].position-next[i]).sqrMagnitude>1e-8f)
+                            throw new InvalidOperationException("shape.scene.layout: actual position or bounds differ from preview.");
                         end=current.max[axis];
                     }
                     if (distribute && Mathf.Abs(Measure(parts[stop]).min[axis]-end-gap)>1e-4f)
@@ -689,6 +703,11 @@ namespace SceneReplay.Unity.Editor
                 });
                 return stop-1;
             }));
+            preview["targetMembers"]=inScope;
+            preview["axis"]=request["axis"];
+            preview["fixedIds"]=distribute ? new JArray(Id(parts[0]),Id(parts[stop])) : new JArray(Id(parts[0]));
+            preview["obstacles"]=new JArray(scope.Skip(parts.Length).Select(Id));
+            return preview;
         }
     }
 }
