@@ -93,11 +93,14 @@ namespace SceneReplay.Unity.Editor
             Func<GameObject, bool> script, ExpectedPosition intent, Func<bool> check = null)
             => PreviewBatch(root, instances, focus, script, intent, false, check);
 
-        /// <summary>Opt in only when every target has one solid, fitted box.</summary>
+        /// <summary>Refit solid fitted boxes. Explicitly allow missing boxes for mixed sets.</summary>
         public static string PreviewBatch(GameObject root, GameObject[] instances, JToken focus,
-            Func<GameObject, bool> script, ExpectedPosition intent, bool refitBox, Func<bool> check = null)
+            Func<GameObject, bool> script, ExpectedPosition intent, bool refitBox, Func<bool> check = null,
+            bool allowMissingBox = false)
         {
             UnityEditPreview.Clear();
+            if (allowMissingBox && !refitBox)
+                throw new ArgumentException("shape.script.box: allowMissingBox requires refitBox.", nameof(allowMissingBox));
             UnityModelEdit.RequireScene(root);
             if (instances == null || instances.Length is < 1 or > 32 ||
                 instances.Any(a => !a || !a.transform.IsChildOf(root.transform) ||
@@ -108,7 +111,7 @@ namespace SceneReplay.Unity.Editor
             var targets = instances.Select(go => Resolve(go, focus)).ToArray();
             if (targets.Sum(target => (long)target.Mesh.vertexCount) > 600000)
                 throw new ArgumentException("shape.script.limit: split batches above 600000 vertices.");
-            var boxes = targets.Select(t => FittedBox(t, refitBox)).ToArray();
+            var boxes = targets.Select(t => FittedBox(t, refitBox, allowMissingBox)).ToArray();
             var changes = new JArray();
             var writes = new Action[targets.Length];
             for (int i = 0; i < targets.Length; i++)
@@ -134,12 +137,14 @@ namespace SceneReplay.Unity.Editor
             });
         }
 
-        static BoxCollider FittedBox(UnityMeshEdit.Target target, bool refitBox)
+        static BoxCollider FittedBox(UnityMeshEdit.Target target, bool refitBox, bool allowMissingBox = false)
         {
             BoxCollider box = null;
             if (refitBox)
             {
                 box = target.Filter.GetComponent<BoxCollider>();
+                if (!box && allowMissingBox && target.Filter.GetComponents<Collider>().All(c => c is MeshCollider))
+                    return null;
                 if (!box || !box.enabled || box.isTrigger ||
                     target.Filter.GetComponents<Collider>().Any(c => c != box && !(c is MeshCollider)) ||
                     !box.center.Equals(target.Mesh.bounds.center) || !box.size.Equals(target.Mesh.bounds.size))

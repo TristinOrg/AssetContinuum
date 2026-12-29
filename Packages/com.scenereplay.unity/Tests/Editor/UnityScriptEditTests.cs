@@ -402,6 +402,43 @@ namespace SceneReplay.Unity.Tests
             Assert.AreSame(source, filter.sharedMesh);
         }
 
+        [Test]
+        public void MixedBoxesRequireOptInAndNeverReplaceAnUnrelatedCollider()
+        {
+            var group = new GameObject("Assembly");
+            root.transform.SetParent(group.transform);
+            var other = Object.Instantiate(root, group.transform);
+            Object.DestroyImmediate(other.GetComponent<BoxCollider>());
+            var instances = new[] { root, other };
+            int calls = 0;
+            string Preview(bool allow) => UnityScriptEdit.PreviewBatch(group, instances, null,
+                go => { calls++; return Edit(go); }, Stretch, refitBox: true, allowMissingBox: allow);
+            try
+            {
+                Assert.Throws<ArgumentException>(() => Preview(false));
+                var sphere = other.AddComponent<SphereCollider>();
+                Assert.Throws<ArgumentException>(() => Preview(true));
+                Assert.Zero(calls);
+                Object.DestroyImmediate(sphere);
+                var before = UnitySelectionStamp.Capture(group);
+                var preview = JObject.Parse(Preview(true));
+                Assert.IsNotNull(preview["changes"][0]["box"]);
+                Assert.IsNull(preview["changes"][1]["box"]);
+                Assert.AreEqual(2, UnityEditPreview.Apply(group, (string)preview["ticket"]));
+                Assert.AreEqual(2, calls);
+                Assert.AreEqual(filter.sharedMesh.bounds.size, root.GetComponent<BoxCollider>().size);
+                Assert.IsNull(other.GetComponent<BoxCollider>());
+                Assert.AreSame(other.GetComponent<MeshFilter>().sharedMesh, other.GetComponent<MeshCollider>().sharedMesh);
+                Undo.PerformUndo();
+                Assert.AreEqual(before, UnitySelectionStamp.Capture(group));
+            }
+            finally
+            {
+                root.transform.SetParent(null);
+                Object.DestroyImmediate(group);
+            }
+        }
+
         [TestCase("accept")]
         [TestCase("reject")]
         [TestCase("trigger")]
