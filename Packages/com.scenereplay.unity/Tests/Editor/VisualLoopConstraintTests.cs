@@ -42,6 +42,38 @@ namespace SceneReplay.Unity.Tests
         [TearDown] public void End()=>Object.DestroyImmediate(root);
         private JObject Preview()=>UnityModelAgent.Run(root,request.ToString());
 
+        [Test]
+        public void IncompatibleReferenceCannotAuthorizePartialScaleCorrection()
+        {
+            var other=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var filter=right.GetComponent<MeshFilter>();
+            var original=filter.sharedMesh;
+            try
+            {
+                left.localScale=Vector3.one;
+                filter.sharedMesh=other.GetComponent<MeshFilter>().sharedMesh;
+                request["reference"]=UnityVisualReference.Run(root,new JObject { ["action"]="capture" })["reference"];
+            }
+            finally
+            {
+                filter.sharedMesh=original;
+                Object.DestroyImmediate(other);
+            }
+            left.localScale=.8f*Vector3.one;
+            right.localScale=1.2f*Vector3.one;
+            request.Remove("checks");
+            request["minIoU"]=.95;
+            request["maxRounds"]=3;
+            request["passes"]=2;
+            var stamp=UnitySelectionStamp.Capture(root);
+            var plan=Preview();
+            Assert.IsTrue((bool)plan["improved"]);
+            Assert.IsFalse((bool)plan["ready"]);
+            Assert.IsNull(plan["ticket"]);
+            Assert.Less((float)plan["holdout"]["allViewsMinIoU"],.95f);
+            Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
+        }
+
         [TestCase(.8f,1.2f)]
         [TestCase(.87f,1.13f)]
         public void OverlappingPartsRecoverUniformScaleWithoutUsingHoldout(float small,float large)
