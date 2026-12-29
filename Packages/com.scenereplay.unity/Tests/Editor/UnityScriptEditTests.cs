@@ -266,6 +266,58 @@ namespace SceneReplay.Unity.Tests
             }
         }
 
+        [Test]
+        public void NonReadableImportedMeshKeepsImporterAndSourceAcrossUndo()
+        {
+            string path=AssetDatabase.GenerateUniqueAssetPath("Assets/ScriptPlate.obj");
+            try
+            {
+                System.IO.File.WriteAllLines(path,new[] {
+                    "o Plate","v 0 0 0","v 1 0 0","v 1 1 0","v 0 1 0",
+                    "vt 0 0","vt 1 0","vt 1 1","vt 0 1","f 1/1 2/2 3/3","f 1/1 3/3 4/4" });
+                AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+                var importer=(ModelImporter)AssetImporter.GetAtPath(path);
+                importer.isReadable=false;
+                importer.SaveAndReimport();
+                var imported=AssetDatabase.LoadAssetAtPath<GameObject>(path)
+                    .GetComponentInChildren<MeshFilter>().sharedMesh;
+                Assert.IsFalse(imported.isReadable);
+                filter.sharedMesh=root.GetComponent<MeshCollider>().sharedMesh=imported;
+                var hash=AssetDatabase.GetAssetDependencyHash(path);
+                bool Change(GameObject go)
+                {
+                    var local=go.GetComponent<MeshFilter>().sharedMesh;
+                    Assert.IsTrue(local.isReadable);
+                    Assert.AreNotSame(imported,local);
+                    local.vertices=local.vertices.Select(v=>Stretch(local.bounds,v)).ToArray();
+                    return true;
+                }
+                var ticket=Ticket(UnityScriptEdit.Preview(root,null,Change,Stretch));
+                Assert.AreSame(imported,filter.sharedMesh);
+                UnityEditPreview.Apply(root,ticket);
+                var edited=filter.sharedMesh;
+                Assert.IsTrue(edited.isReadable);
+                Assert.AreSame(edited,root.GetComponent<MeshCollider>().sharedMesh);
+                Assert.AreEqual(imported.bounds.size.y*1.2f,edited.bounds.size.y,1e-5);
+                CollectionAssert.AreEqual(imported.uv,edited.uv);
+                var points=edited.vertices;
+                var indices=edited.triangles;
+                Undo.PerformUndo();
+                Assert.AreSame(imported,filter.sharedMesh);
+                Undo.PerformRedo();
+                // Unity can recreate a managed wrapper for the redone mesh.
+                Assert.AreNotSame(imported,filter.sharedMesh);
+                Assert.AreSame(filter.sharedMesh,root.GetComponent<MeshCollider>().sharedMesh);
+                CollectionAssert.AreEqual(points,filter.sharedMesh.vertices);
+                CollectionAssert.AreEqual(indices,filter.sharedMesh.triangles);
+                CollectionAssert.AreEqual(imported.uv,filter.sharedMesh.uv);
+                Assert.IsFalse(imported.isReadable);
+                Assert.IsFalse(((ModelImporter)AssetImporter.GetAtPath(path)).isReadable);
+                Assert.AreEqual(hash,AssetDatabase.GetAssetDependencyHash(path));
+            }
+            finally { AssetDatabase.DeleteAsset(path); }
+        }
+
         [TestCase("partial")]
         [TestCase("uv")]
         [TestCase("faces")]

@@ -158,8 +158,8 @@ namespace SceneReplay.Unity.Editor
         static Patch Measure(UnityMeshEdit.Target target, Func<GameObject, bool> script, ExpectedPosition intent,
             BoxCollider box = null)
         {
-            if (script == null || intent == null || !target.Mesh.isReadable)
-                throw new ArgumentException("shape.script.input: require a readable mesh, script and independent intent.");
+            if (script == null || intent == null)
+                throw new ArgumentException("shape.script.input: require a script and independent intent.");
             var colliders = target.Filter.GetComponents<MeshCollider>();
             if (colliders.Length > 1 || colliders.Any(c => c.sharedMesh != target.Mesh))
                 throw new ArgumentException("shape.script.collider: require at most one linked mesh collider.");
@@ -174,7 +174,7 @@ namespace SceneReplay.Unity.Editor
                 var proxy = new GameObject(target.Filter.name, typeof(MeshFilter));
                 SceneManager.MoveGameObjectToScene(proxy, scene);
                 var filter = proxy.GetComponent<MeshFilter>();
-                input = Object.Instantiate(target.Mesh);
+                input = UnityMeshEdit.EditableCopy(target.Mesh);
                 filter.sharedMesh = input;
                 if (colliders.Length == 1) proxy.AddComponent<MeshCollider>().sharedMesh = input;
                 if (!script(proxy))

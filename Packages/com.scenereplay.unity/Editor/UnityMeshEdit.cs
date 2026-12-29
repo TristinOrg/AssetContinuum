@@ -31,6 +31,41 @@ namespace SceneReplay.Unity.Editor
             return UnityRegionEdit.Vector(token,Vector3.zero);
         }
 
+        // Do not change the importer or reimport other instances for a local edit.
+        internal static Mesh EditableCopy(Mesh source)
+        {
+            if (source.isReadable) return Object.Instantiate(source);
+            if (!EditorUtility.IsPersistent(source) || source.blendShapeCount!=0 || source.bindposeCount!=0)
+                throw new ArgumentException("shape.script.input: require an imported static mesh.");
+            using var data=MeshUtility.AcquireReadOnlyMeshData(source);
+            var view=data[0];
+            var copy=new Mesh { name=source.name };
+            try
+            {
+                copy.SetVertexBufferParams(view.vertexCount,source.GetVertexAttributes());
+                for (int i=0;i<view.vertexBufferCount;i++)
+                {
+                    var bytes=view.GetVertexData<byte>(i);
+                    copy.SetVertexBufferData(bytes,0,0,bytes.Length,i);
+                }
+                var indices=view.GetIndexData<byte>();
+                copy.SetIndexBufferParams(indices.Length/(source.indexFormat==UnityEngine.Rendering.IndexFormat.UInt16?2:4),source.indexFormat);
+                copy.SetIndexBufferData(indices,0,0,indices.Length);
+                copy.subMeshCount=view.subMeshCount;
+                for (int i=0;i<view.subMeshCount;i++)
+                    copy.SetSubMesh(i,view.GetSubMesh(i),UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+                copy.bounds=source.bounds;
+                if (UnitySelectionStamp.MeshContent(source)!=UnitySelectionStamp.MeshContent(copy))
+                    throw new InvalidOperationException("shape.script.input: could not preserve imported mesh buffers.");
+                return copy;
+            }
+            catch
+            {
+                Object.DestroyImmediate(copy);
+                throw;
+            }
+        }
+
         // All variants validate the same source and commit onto a private copy only when a ticket is consumed.
         internal sealed class Target
         {
@@ -128,7 +163,7 @@ namespace SceneReplay.Unity.Editor
                         if (edit!=null)
                         {
                             UnityModelEdit.PreservePrefabOwners(new[] { Filter.transform });
-                            var copy=Object.Instantiate(Mesh);
+                            var copy=EditableCopy(Mesh);
                             Undo.RegisterCreatedObjectUndo(copy,"Create edited mesh");
                             copy.name=Mesh.name+" Edited";
                             edit(copy);
