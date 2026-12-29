@@ -15,14 +15,14 @@ namespace SceneReplay.Unity.Editor
         {
             if (string.IsNullOrWhiteSpace(text) || text.Length > 256) throw new ArgumentException("Supply one short instruction.");
             string prompt = Regex.Replace(text.Trim().ToLowerInvariant(), @"\s+", "");
-            const string part = @"(?<part>r[0-9]+|椅面|座面|靠背|桌面|椅腿|桌腿|seat|backrest|tabletop|leg)";
+            const string part = @"(?<part>r[0-9]+(?:@(?<geometry>[0-9a-f]{32}))?|椅面|座面|靠背|桌面|椅腿|桌腿|seat|backrest|tabletop|leg)";
             var move = Regex.Match(prompt, @"^(?:move|把|将)?" + part +
                 @"(?:向)?(?<dir>上|下|左|右|up|down|left|right)(?:移动|移)?(?<value>[0-9]+(?:\.[0-9]+)?)(?<unit>厘米|毫米|米|cm|mm|m)$");
             var scale = Regex.Match(prompt, @"^(?:scale|把|将)?" + part +
                 @"(?<axis>加宽|加高|加深|wider|taller|deeper)(?<value>[0-9]+(?:\.[0-9]+)?)%$");
             var match = move.Success ? move : scale;
             if (!match.Success) throw new ArgumentException("Expected e.g. move seat up 5cm or 把靠背加宽10%.");
-            string key = match.Groups["part"].Value;
+            string key = match.Groups["part"].Value.Split('@')[0];
             string target = key switch
             {
                 "椅面" or "座面" or "seat" => "furniture.seat",
@@ -32,6 +32,9 @@ namespace SceneReplay.Unity.Editor
                 _ => key
             };
             var scan = new UnityMeshRegions(root, focus);
+            string geometry = UnitySelectionStamp.MeshContent(scan.Mesh);
+            if (match.Groups["geometry"].Success && match.Groups["geometry"].Value != geometry)
+                throw new ArgumentException("shape.region.stale: Mesh data changed. Inspect scene-regions and confirm a new selection.");
             var matches = scan.Parts.Where(p => p.Id == target || p.Role == target).ToArray();
             if (matches.Length != 1)
             {
@@ -50,7 +53,7 @@ namespace SceneReplay.Unity.Editor
                     foreach (int vertex in region.Vertices)
                         bounds.Encapsulate(matrix.MultiplyPoint3x4(scan.Points[vertex]));
                     candidates.Add(new JObject {
-                        ["id"] = region.Id, ["role"] = region.Role, ["triangles"] = region.Faces.Count,
+                        ["id"] = region.Id, ["guardedId"] = region.Id + "@" + geometry, ["role"] = region.Role, ["triangles"] = region.Faces.Count,
                         ["worldCenter"] = UnityMeshRegions.Vec(bounds.center), ["worldSize"] = UnityMeshRegions.Vec(bounds.size)
                     });
                 }
@@ -113,6 +116,7 @@ namespace SceneReplay.Unity.Editor
                 edit["scale"] = UnityMeshRegions.Vec(factor);
             }
             var result = UnityRegionEdit.Preview(root, edit.ToString());
+            result["guardedId"] = matches[0].Id + "@" + geometry;
             result["edit"] = edit;
             result["evidence"] = matches[0].Evidence;
             result["steps"] = new JArray("scene-regions","scene-vertices","scene-apply","scene-review");

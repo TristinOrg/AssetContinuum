@@ -841,6 +841,31 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void GuardedRegionSurvivesIdenticalCopyButRejectsReorderedIndices()
+        {
+            Chair();
+            var filter=root.GetComponent<MeshFilter>();
+            var id=(string)UnityModelPlanner.Plan(root,"move r1 up 1cm")["guardedId"];
+            var copy=UnityEngine.Object.Instantiate(mesh);
+            try
+            {
+                filter.sharedMesh=copy;
+                var plan=UnityModelPlanner.Plan(root,"move "+id+" up 1cm");
+                Assert.AreEqual("r1",(string)plan["edit"]["region"]);
+                var indices=copy.triangles;
+                copy.triangles=indices.Skip(3).Concat(indices.Take(3)).ToArray();
+                var failure=Assert.Throws<ArgumentException>(()=>UnityModelPlanner.Plan(root,"move "+id+" up 1cm"));
+                StringAssert.Contains("shape.region.stale",failure.Message);
+                Assert.AreSame(copy,filter.sharedMesh);
+            }
+            finally
+            {
+                filter.sharedMesh=mesh;
+                UnityEngine.Object.DestroyImmediate(copy);
+            }
+        }
+
+        [Test]
         public void BilingualRequestsResolveGeometryAndPreviewOnly()
         {
             Chair();
