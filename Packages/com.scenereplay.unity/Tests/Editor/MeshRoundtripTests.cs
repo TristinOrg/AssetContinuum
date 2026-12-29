@@ -167,6 +167,41 @@ namespace SceneReplay.Unity.Tests
             CollectionAssert.AreEquivalent(folders,AssetDatabase.GetSubFolders("Assets"));
         }
 
+        [TestCase("valid")]
+        [TestCase("nonfinite")]
+        [TestCase("truncated")]
+        [TestCase("malformed")]
+        [TestCase("slot")]
+        [TestCase("range")]
+        public void CompactPositionsUseTheSameChecks(string change)
+        {
+            var data=UnityModelAgent.Run(instance,"{'mode':'roundtrip','action':'export','renderer':0,'compact':true}");
+            Assert.IsTrue((bool)data["compact"]);
+            var positions=Convert.FromBase64String((string)data["positions"]);
+            Assert.AreEqual(6*12,positions.Length);
+            Assert.AreEqual(.1f,BitConverter.ToSingle(positions,4*12));
+            Assert.AreEqual("AwAAAAQAAAAFAAAA",(string)data["submeshes"][1]);
+            float value=change=="nonfinite" ? float.NaN : .15f;
+            BitConverter.GetBytes(value).CopyTo(positions,4*12);
+            request["compact"]=true;
+            request["positions"]=Convert.ToBase64String(positions);
+            request["submeshes"]=data["submeshes"];
+            switch (change)
+            {
+                case "valid":
+                    var result=Run(request);
+                    Assert.AreEqual(1,(int)result["changed"]);
+                    Assert.AreEqual(.05f,(float)result["peakDisplacement"],1e-6f);
+                    CollectionAssert.AreEqual(new[]{1},result["affectedSlots"].Values<int>());
+                    return;
+                case "truncated": request["positions"]=Convert.ToBase64String(positions,0,positions.Length-1); break;
+                case "malformed": request["positions"]=new string('!',positions.Length/3*4); break;
+                case "slot": request["submeshes"][0]=request["submeshes"][1]; break;
+                case "range": request["maxDisplacement"]=.01; break;
+            }
+            Assert.Throws<ArgumentException>(()=>Run(request));
+        }
+
         [TestCase("winding")]
         [TestCase("slot")]
         [TestCase("stale")]

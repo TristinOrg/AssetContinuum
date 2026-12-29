@@ -208,6 +208,8 @@ async def fit(sdk, reference):
 
 在编辑模式选中无额外覆盖、已连接的最外层 Prefab 实例。用 `scenereplay_agent` 或 `UnityModelAgent.Run(root,json)`。在同一编辑器会话中发送 `{"mode":"roundtrip","action":"export","renderer":0}`，索引采用 `GetComponentsInChildren<Renderer>(true)` 的顺序，包含停用对象。核对返回的 `path` 和 `mesh`。仅支持可读资产、每个节点单渲染器、三角网格，最多 10 万点、40 万面、256 槽。MCP 单次输入仍限 500000 字符，较大数据直接使用编辑器 C# API。
 
+推荐在导出请求加 `"compact":true`。这会用小端 Float32 XYZ 三元组和每槽小端 Int32 三角索引分别编码成 Base64，适配器可直接接收，回传保持相同格式。索引和位移检查不变。由脚本转交载荷，避免让语言模型抄写顶点。超过字符上限时仍需直接用编辑器接口。
+
 用返回的 `stamp`、`positions`、`submeshes` 组成 `mode=roundtrip, action=preview` 请求，并显式给出正的 `maxDisplacement`。坐标是 Unity 网格局部静止位置 XYZ，位移上限也使用该单位。位置按原顶点索引排列，三角形索引按原子网格顺序返回。回传前核对顶点身份，预览会复查来源、索引和位移，返回 `changed`、`affectedSlots` 和 `peakDisplacement`。
 
 仓库的 [Blender 适配器](../../tools/blender_positions.py) 可在 Blender 的 Python 环境中使用。将仓库的 `tools` 加入 `sys.path`，将导出结果作为字典 `payload` 传入。示例假定已核对目标顶点和局部单位。

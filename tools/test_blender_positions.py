@@ -2,8 +2,10 @@
 
 if __name__ == "__main__":
     from array import array
+    from base64 import b64encode
     import json
     from pathlib import Path
+    import struct
     import sys
     import unittest
 
@@ -18,14 +20,15 @@ if __name__ == "__main__":
             self.source = {"stamp": "original", "extra": "ignored",
                            "positions": [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]],
                            "submeshes": [[0, 1, 2], [], [0, 2, 3]]}
-            self.obj = create(self.source)
+            self.load_mesh(self.source)
+
+        def load_mesh(self, payload):
+            self.obj = create(payload)
             self.mesh = self.obj.data
+            self.addCleanup(bpy.data.meshes.remove, self.mesh)
+            self.addCleanup(bpy.data.objects.remove, self.obj, do_unlink=True)
 
-        def tearDown(self):
-            bpy.data.objects.remove(self.obj, do_unlink=True)
-            bpy.data.meshes.remove(self.mesh)
-
-        def test_reorder_and_edit(self):
+        def reorder_and_edit(self):
             bm = bmesh.new()
             try:
                 bm.from_mesh(self.mesh)
@@ -37,11 +40,43 @@ if __name__ == "__main__":
                 bm.free()
             self.assertEqual(4, self.mesh.attributes[_ID].data[0].value)
             self.mesh.vertices[0].co.z = -0.125
+
+        def test_reorder_and_edit(self):
+            self.reorder_and_edit()
             result = json.loads(json.dumps(collect(self.obj, self.source, 0.25), allow_nan=False))
             self.assertEqual(result, {"mode": "roundtrip", "action": "preview", "stamp": "original",
                                       "positions": [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, -0.125]],
                                       "submeshes": self.source["submeshes"], "maxDisplacement": 0.25})
             self.assertEqual([0, 1, 0], self.source["positions"][3])
+
+        @staticmethod
+        def compact(z=0):
+            points = struct.pack("<12f", 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, z)
+            return {"stamp": "original", "compact": True, "positions": b64encode(points).decode("ascii"),
+                    "submeshes": ["AAAAAAEAAAACAAAA", "", "AAAAAAIAAAADAAAA"]}
+
+        def test_compact_reorder_preserves_binary_layout_and_checks_topology(self):
+            payload = self.compact()
+            self.load_mesh(payload)
+            self.reorder_and_edit()
+            result = json.loads(json.dumps(collect(self.obj, payload, 0.25), allow_nan=False))
+            self.assertEqual(result, dict(self.compact(-0.125), mode="roundtrip", action="preview",
+                                          maxDisplacement=0.25))
+            self.assertEqual(payload, self.compact())
+            self.mesh.polygons[0].flip()
+            with self.assertRaisesRegex(ValueError, "Triangle"):
+                collect(self.obj, payload, 0.25)
+
+        def test_compact_malformed_input_cannot_bypass_validation(self):
+            negative = b64encode(struct.pack("<3i", 0, 1, -1)).decode("ascii")
+            for change in ({"compact": 1}, {"positions": "!"}, {"positions": "AAAA"},
+                           {"positions": []}, self.compact(float("nan")), {"submeshes": ["AA=="]},
+                           {"submeshes": [[0, 1, 2]]}, {"submeshes": [negative]}):
+                payload = dict(self.compact(), **change)
+                with self.assertRaises(ValueError):
+                    create(payload)
+                with self.assertRaises(ValueError):
+                    collect(self.obj, payload, 1)
 
         def test_cyclic_permutation_and_topology_errors(self):
             self.mesh.polygons[0].vertices = (1, 2, 0)

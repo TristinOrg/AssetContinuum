@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -45,30 +46,59 @@ namespace SceneReplay.Unity.Editor
                 Stamp=index+"."+Hash128.Compute(index+"."+UnitySelectionStamp.Capture(root));
             }
 
-            internal JObject Export()
+            private static string Encode<T>(T[] items) where T:unmanaged =>
+                Convert.ToBase64String(MemoryMarshal.AsBytes(items.AsSpan()));
+
+            internal JObject Export(bool compact)
             {
                 var slots=new JArray();
-                for (int s=0;s<Mesh.subMeshCount;s++) slots.Add(new JArray(Mesh.GetTriangles(s)));
+                for (int s=0;s<Mesh.subMeshCount;s++)
+                {
+                    var triangles=Mesh.GetTriangles(s);
+                    slots.Add(compact ? new JValue(Encode(triangles)) : new JArray(triangles));
+                }
+                var points=Mesh.vertices;
                 return new JObject { ["stamp"]=Stamp, ["mesh"]=Mesh.name, ["renderer"]=Index,
                     ["path"]=AnimationUtility.CalculateTransformPath(Renderer.transform,Root.transform),
-                    ["positions"]=new JArray(Mesh.vertices.Select(v=>new JArray(v.x,v.y,v.z))),
-                    ["submeshes"]=slots };
+                    ["compact"]=compact, ["positions"]=compact ? new JValue(Encode(points)) :
+                        new JArray(points.Select(v=>new JArray(v.x,v.y,v.z))), ["submeshes"]=slots };
             }
 
-            internal JObject Preview(JObject request)
+            private Vector3[] ReadPositions(JToken input,bool compact)
             {
-                if (request["positions"] is not JArray rows || rows.Count!=Mesh.vertexCount ||
-                    request["submeshes"] is not JArray slots || slots.Count!=Mesh.subMeshCount)
-                    throw Error("vertex or submesh count changed.");
+                int count=Mesh.vertexCount;
+                if (compact)
+                {
+                    // Each XYZ triplet occupies 12 bytes and exactly 16 Base64 characters.
+                    if (input?.Type!=JTokenType.String || ((string)input).Length!=count*16)
+                        throw Error("invalid compact position count.");
+                    byte[] bytes;
+                    try { bytes=Convert.FromBase64String((string)input); }
+                    catch (FormatException) { throw Error("invalid compact position data."); }
+                    if (bytes.Length!=count*12) throw Error("truncated compact position data.");
+                    return MemoryMarshal.Cast<byte,Vector3>(bytes.AsSpan()).ToArray();
+                }
+                if (input is not JArray rows || rows.Count!=count) throw Error("vertex count changed.");
+                var points=new Vector3[count];
+                for (int i=0;i<count;i++)
+                {
+                    if (rows[i] is not JArray xyz || xyz.Count!=3) throw Error("expected XYZ per vertex.");
+                    points[i]=new Vector3(Coordinate(xyz[0]),Coordinate(xyz[1]),Coordinate(xyz[2]));
+                }
+                return points;
+            }
+
+            internal JObject Preview(JObject request,bool compact)
+            {
+                if (request["submeshes"] is not JArray slots || slots.Count!=Mesh.subMeshCount)
+                    throw Error("submesh count changed.");
                 float limit=UnityMeshEdit.Number(request["maxDisplacement"],float.Epsilon,float.MaxValue);
                 var before=Mesh.vertices;
-                var after=new Vector3[before.Length];
+                var after=ReadPositions(request["positions"],compact);
                 int changed=0;
                 float peak=0;
                 for (int i=0;i<after.Length;i++)
                 {
-                    if (rows[i] is not JArray xyz || xyz.Count!=3) throw Error("expected XYZ per vertex.");
-                    after[i]=new Vector3(Coordinate(xyz[0]),Coordinate(xyz[1]),Coordinate(xyz[2]));
                     if (after[i].Equals(before[i])) continue;
                     float d=Vector3.Distance(before[i],after[i]);
                     if (!float.IsFinite(d) || d>limit) throw Error($"vertex {i} exceeds maxDisplacement.");
@@ -79,7 +109,8 @@ namespace SceneReplay.Unity.Editor
                 for (int s=0;s<slots.Count;s++)
                 {
                     var indices=Mesh.GetTriangles(s);
-                    if (slots[s] is not JArray supplied || supplied.Count!=indices.Length ||
+                    if (compact ? slots[s].Type!=JTokenType.String || (string)slots[s]!=Encode(indices) :
+                        slots[s] is not JArray supplied || supplied.Count!=indices.Length ||
                         indices.Where((id,k)=>supplied[k].Type!=JTokenType.Integer || (long)supplied[k]!=id).Any())
                         throw Error($"triangle indices, order or winding changed in slot {s}.");
                     if (indices.Any(i=>!before[i].Equals(after[i]))) touched.Add(s);
@@ -186,20 +217,24 @@ namespace SceneReplay.Unity.Editor
                     throw Error("stale preview, export again.");
                 return Save(plan,plan.Positions);
             }
+            if (request["compact"]!=null && request["compact"].Type!=JTokenType.Boolean)
+                throw Error("compact must be a boolean.");
+            bool compact=(bool?)request["compact"]??false;
+            if (compact && !BitConverter.IsLittleEndian) throw Error("compact requires little endian.");
             if ((string)request["action"]=="export")
             {
-                UnityMeshEdit.Fields(request,"mode","action","renderer");
+                UnityMeshEdit.Fields(request,"mode","action","renderer","compact");
                 if (request["renderer"]?.Type!=JTokenType.Integer || (int)request["renderer"]<0)
                     throw Error("supply a zero-based renderer index.");
-                return new Target(root,(int)request["renderer"]).Export();
+                return new Target(root,(int)request["renderer"]).Export(compact);
             }
             if ((string)request["action"]!="preview") throw Error("expected export, preview or save.");
-            UnityMeshEdit.Fields(request,"mode","action","stamp","positions","submeshes","maxDisplacement");
+            UnityMeshEdit.Fields(request,"mode","action","stamp","positions","submeshes","maxDisplacement","compact");
             if (request["stamp"]?.Type!=JTokenType.String || !int.TryParse(((string)request["stamp"]).Split('.')[0],out int index) || index<0)
                 throw Error("missing source stamp.");
             var target=new Target(root,index);
             if (target.Stamp!=(string)request["stamp"]) throw Error("stale source, export again.");
-            return target.Preview(request);
+            return target.Preview(request,compact);
         }
     }
 }

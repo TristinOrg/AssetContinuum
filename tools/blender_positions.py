@@ -2,9 +2,12 @@
 
 Keep the Unity payload for collect(). Work on the mesh in Edit Mode and return
 to Object Mode before collecting. Unity checks the displacement limit on preview.
+Compact payloads use Base64 little-endian Float32 positions and Int32 indices.
 """
 
+from base64 import b64decode, b64encode
 from collections import Counter
+import struct
 
 import bpy
 
@@ -17,19 +20,35 @@ def _number(value):
     return type(value) in (float, int) and abs(value) <= 3.4028234663852886e38
 
 
+def _triples(value, fmt):
+    if not isinstance(value, str):
+        raise ValueError("Expected compact Base64 string")
+    raw = b64decode(value, validate=True)
+    if len(raw) % 12:
+        raise ValueError("Incomplete compact XYZ or triangle")
+    return struct.iter_unpack(fmt, raw)
+
+
 def _source(payload):
     stamp = payload.get("stamp")
     vertices = payload.get("positions")
     slots = payload.get("submeshes")
     if not isinstance(stamp, str) or not stamp.strip():
         raise ValueError("Missing Unity stamp")
+    if not isinstance(slots, list) or not slots:
+        raise ValueError("Expected a list of submeshes")
+    if not isinstance(payload.get("compact", False), bool):
+        raise ValueError("Expected boolean compact flag")
+    if payload.get("compact"):
+        vertices = list(_triples(vertices, "<3f"))
+        slots = [[i for face in _triples(slot, "<3i") for i in face] for slot in slots]
     if not isinstance(vertices, list) or not vertices or any(
         not isinstance(point, (list, tuple)) or len(point) != 3 or not all(map(_number, point))
         for point in vertices
     ):
         raise ValueError("Expected finite XYZ positions")
     # Check all indices before passing them to Blender's low-level mesh API.
-    if not isinstance(slots, list) or not slots or any(
+    if any(
         not isinstance(slot, list) or len(slot) % 3 or
         any(type(i) is not int or not 0 <= i < len(vertices) for i in slot)
         for slot in slots
@@ -109,6 +128,14 @@ def collect(obj, payload: dict, max_displacement: float) -> dict:
         expected[key] -= 1
     if any(expected.values()) or len(mesh.materials) != len(slots) or any(e.is_loose for e in mesh.edges):
         raise ValueError("Topology or material slot count changed")
-    return {"mode": "roundtrip", "action": "preview", "stamp": stamp,
-            "positions": positions, "submeshes": [slot.copy() for slot in slots],
-            "maxDisplacement": float(max_displacement)}
+    result = {"mode": "roundtrip", "action": "preview", "stamp": stamp,
+              "maxDisplacement": float(max_displacement)}
+    if payload.get("compact"):
+        raw = bytearray(12 * len(positions))
+        for index, point in enumerate(positions):
+            struct.pack_into("<3f", raw, 12 * index, *point)
+        result.update(compact=True, positions=b64encode(raw).decode("ascii"),
+                      submeshes=payload["submeshes"].copy())
+    else:
+        result.update(positions=positions, submeshes=[slot.copy() for slot in slots])
+    return result

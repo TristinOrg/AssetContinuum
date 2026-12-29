@@ -42,7 +42,7 @@ namespace SceneReplay.Integration.Editor
         }
     }
 
-    [McpForUnityTool("scenereplay_agent", Description = "Analyze a static model or skinned character, preview fixed-topology roundtrip positions, reconstruct parts, or verify a modeling goal. Analyze rolls back temporary objects. Edit applies one undoable result.")]
+    [McpForUnityTool("scenereplay_agent", Description = "Analyze a static model or skinned character, use mode roundtrip (export with renderer index and optional compact, preview local positions with maxDisplacement, save with its own ticket to a new linked variant), reconstruct parts, or verify a modeling goal. Analyze rolls back temporary objects. Edit applies one undoable result.")]
     public static class SceneReplayAgent
     {
         public class Parameters
