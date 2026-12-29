@@ -84,7 +84,9 @@ namespace SceneReplay.Unity.Editor
             }
             else if (action=="analyze")
             {
-                Fields(request,"review","includeBindings","compact");
+                Fields(request,"review","includeBindings","compact","headBranches");
+                if (request["headBranches"]!=null && request["headBranches"].Type!=JTokenType.Boolean)
+                    throw new ArgumentException("shape.character.hair: expected boolean headBranches.");
                 if (request["includeBindings"]!=null && request["includeBindings"].Type!=JTokenType.Boolean)
                     throw new ArgumentException("shape.character.bindings: use a boolean includeBindings.");
             }
@@ -131,6 +133,8 @@ namespace SceneReplay.Unity.Editor
                     Undo.RegisterCreatedObjectUndo(root,"Instantiate character");
                 }
                 var analysis=Inspect(root,(bool?)request["includeBindings"]==true);
+                if (!edit && (bool?)request["headBranches"]==true)
+                    analysis["headBranches"]=UnityCharacterEdits.HeadBranches(root);
                 result["analysis"]=analysis;
                 if (!edit && !asset && UnityCharacterRoot.Hint(source) is JObject hint) result["rootHint"]=hint;
                 if (edit)

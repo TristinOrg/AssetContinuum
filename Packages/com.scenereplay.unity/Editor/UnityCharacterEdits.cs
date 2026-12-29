@@ -19,6 +19,7 @@ namespace SceneReplay.Unity.Editor
             UnityModelEdit.RequireScene(root);
             if (edits == null || edits.Count < 1 || edits.Count > 32)
                 throw new ArgumentException("shape.character.limit: supply 1 to 32 edits.");
+            JArray branches=null;
             var operations = new List<Func<JObject>>();
             var targets = new HashSet<string>();
             var aims = new List<Aim>();
@@ -123,30 +124,11 @@ namespace SceneReplay.Unity.Editor
                     var delta=new Vector3(Number(edit["x"],-.03f,.03f),Number(edit["y"],-.03f,.03f),
                         Number(edit["z"],-.03f,.03f));
                     var head=ResolveBone(rig,"Head");
-                    var skins=root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-                    var selected=skins.Where(s=>AnimationUtility.CalculateTransformPath(s.transform,root.transform)==path).ToArray();
-                    var branches=head.Cast<Transform>().Where(b=>b.name==chain).ToArray();
-                    if (selected.Length!=1 || branches.Length!=1 || selected[0].sharedMesh==null ||
+                    branches??=HeadBranches(root);
+                    if (!branches.Any(b=>(string)b["chain"]==chain && (string)b["renderer"]==path) ||
                         delta.sqrMagnitude>0.03f*0.03f || delta==Vector3.zero)
-                        throw new ArgumentException("shape.character.hair: select one renderer and head branch, offset up to 30 mm.");
-                    var branch=branches[0];
-                    bool Uses(SkinnedMeshRenderer s)
-                    {
-                        if (!s.sharedMesh) return false;
-                        var bones=s.bones;
-                        foreach (var w in s.sharedMesh.GetAllBoneWeights())
-                        {
-                            if (!(w.weight>0)) continue;
-                            if (w.boneIndex>=bones.Length || !bones[w.boneIndex])
-                                throw new ArgumentException("shape.character.hair: missing weighted bone.");
-                            if (bones[w.boneIndex].IsChildOf(branch)) return true;
-                        }
-                        return false;
-                    }
-                    if (!Uses(selected[0]) || skins.Any(s=>s!=selected[0] && Uses(s)) ||
-                        rig.Values.Any(b=>b!=null && b.IsChildOf(branch)) ||
-                        branch.GetComponentInChildren<Renderer>(true)!=null)
-                        throw new ArgumentException("shape.character.hair: require an isolated secondary chain.");
+                        throw new ArgumentException("shape.character.hair: select an exclusive secondary chain and offset up to 30 mm.");
+                    var branch=head.Cast<Transform>().Single(b=>b.name==chain);
                     Claim("hair:"+UnitySessionId.Of(branch));
                     operations.Add(()=>
                     {
@@ -261,6 +243,47 @@ namespace SceneReplay.Unity.Editor
             if (ratios[^1]-ratios[0]>.08f*median)
                 throw new ArgumentException("shape.character.reference: inconsistent views, verify landmarks.");
             return median;
+        }
+
+        /// <summary>Exclusive, weighted secondary branches. These can also represent accessories.</summary>
+        public static JArray HeadBranches(GameObject root)
+        {
+            var rig=UnityCharacterRig.Resolve(root);
+            var head=ResolveBone(rig,"Head");
+            var skins=root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            var owners=new Dictionary<Transform,HashSet<SkinnedMeshRenderer>>();
+            foreach (var skin in skins)
+            {
+                if (!skin.sharedMesh) continue;
+                var bones=skin.bones;
+                var used=new HashSet<int>();
+                foreach (var w in skin.sharedMesh.GetAllBoneWeights())
+                {
+                    if (!(w.weight>0) || !used.Add(w.boneIndex)) continue;
+                    if (w.boneIndex>=bones.Length || !bones[w.boneIndex])
+                        throw new ArgumentException("shape.character.hair: missing weighted bone.");
+                    var branch=bones[w.boneIndex];
+                    if (branch==head || !branch.IsChildOf(head)) continue;
+                    while (branch.parent!=head) branch=branch.parent;
+                    if (!owners.TryGetValue(branch,out var set)) owners[branch]=set=new();
+                    set.Add(skin);
+                }
+            }
+            var candidates=new JArray();
+            foreach (Transform b in head)
+            {
+                if (!owners.TryGetValue(b,out var set) || set.Count!=1 ||
+                    rig.Values.Any(v=>v && v.IsChildOf(b)) || b.GetComponentInChildren<Renderer>(true) ||
+                    head.Cast<Transform>().Count(c=>c.name==b.name)!=1) continue;
+                string path=AnimationUtility.CalculateTransformPath(set.Single().transform,root.transform);
+                if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(b.name) ||
+                    path.Length>512 || b.name.Length>512 ||
+                    skins.Count(s=>AnimationUtility.CalculateTransformPath(s.transform,root.transform)==path)!=1) continue;
+                var offset=Quaternion.Inverse(root.transform.rotation)*(b.position-head.position);
+                candidates.Add(new JObject { ["renderer"]=path,["chain"]=b.name,
+                    ["fromHead"]=new JArray(offset.x,offset.y,offset.z) });
+            }
+            return candidates;
         }
 
         private static string Text(JObject edit, string key)

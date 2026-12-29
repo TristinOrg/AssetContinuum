@@ -444,6 +444,21 @@ summary, images = sdk.split_reviews(proposal)
 
 真实材质视图通过独立预览相机拍摄当前蒙皮姿势，使用各槽原材质和固定灯光，不复制角色脚本。限制为 100 万顶点、256 个渲染器，需启用图形设备。头像还需要可识别的头骨。已在内置管线验证，场景灯光、后处理和自定义渲染管线效果可能不同。无图形设备时继续用 `"review":true`，几何四视图只适合核对形状和可见性，不代表贴图或逐槽颜色。
 
+**按参考图微调已有头部与发束**
+
+先用 `{"mode":"character","action":"analyze","compact":true,"headBranches":true}` 读取 `analysis.headBranches`。每项包含唯一蒙皮路径、头部直接子骨链名和相对头骨的 `fromHead`（根旋转坐标系，米）。独占权重也可能属于头饰，请核对渲染器和预览。示例中的路径与骨链名须替换为分析结果。
+
+```json
+{"mode":"character","action":"preview","edits":[
+  {"kind":"hairOffset","renderer":"Style/Fringe","chain":"Lock","x":0,"y":0.009,"z":0.002},
+  {"kind":"headRatio","landmarks":[[7,127,871],[8,127,871]],"widthFactor":1.03}
+]}
+```
+
+每条链偏移长度上限 0.03 米。最后一项拟合头身比，提供 heads 或两至三组从图顶向下量的 [发顶,下巴,鞋底] 像素坐标。下巴不可见时跳过该图。widthFactor 为头骨统一缩放后再乘的局部 X 系数，范围 0.9–1.1。先移动发束再缩放头部会连带影响最终位移。
+
+编辑器 C# 端可对同向正、侧、背全身截图逐一调用 CharacterSilhouette.CrownProfile，传 GetPixels32 及鞋底至发顶的裁剪框，横向留纯色空白。按相同视图顺序将三组宽度数组传给 CrownErrorDelta 和 ChooseCrown。默认不接受任一视角误差上升，返回 -1 时保留原状。上部轮廓包含头饰，不衡量刘海遮眼、表情或动态碰撞。候选拍摄和标点由调用方负责。
+
 人物预览的 `edits` 还支持 `{"kind":"headRatio","heads":3.5}` 和 `{"kind":"wardrobe","name":"Width","weight":30}`。前者要求直立蒙皮角色有独立头骨，目标为 3–10 头身，须放在最后一步。头高包含发顶。若唯一的表情网格同时有双眼和头部实际蒙皮权重，则按该网格上头骨或下颌主导的下缘定位下巴（`changes[].chinSource=face`），避免长发发梢拉低下缘。无此证据时以整个头骨子树的包络估计（`envelope`），这时长发、帽饰等可能影响比例。多个候选会拒绝自动调整。后者同步 2–64 个已有同名 BlendShape，权重必须在各自的有效范围内，不会自动创建衣物形变通道。
 
 ## 直接从 FBX 开始

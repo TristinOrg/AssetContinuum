@@ -61,7 +61,9 @@ namespace SceneReplay.Unity.Tests
             var edit=JArray.Parse("[{'kind':'hairOffset','renderer':'Locks','chain':'Tuft','x':0.01,'y':0,'z':0}]");
             skin.bones=new[]{tuft};
             Assert.Throws<ArgumentException>(()=>UnityCharacterEdits.Apply(root,edit));
+            Assert.IsEmpty(UnityCharacterEdits.HeadBranches(root));
             skin.bones=new[]{head};
+            Assert.AreEqual("Tuft",(string)UnityCharacterEdits.HeadBranches(root)[0]["chain"]);
             Undo.IncrementCurrentGroup();
             UnityCharacterEdits.Apply(root,edit);
             Assert.AreEqual(.01f,tuft.localPosition.x,.00001f);
