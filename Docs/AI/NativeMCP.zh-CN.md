@@ -315,6 +315,12 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 
 用 `{"mode":"character","action":"surfaces"}` 枚举完整相对路径、子网格索引、材质和透明模式线索、骨骼权重区域、候选及其证据。`visible` 指启用状态，`selectable` 标识可用于蒙皮检查的唯一绑定，`selector` 可直接传给局部选择器。`contactRegions` 只覆盖有明确主导骨骼的同区三角形。候选有歧义时核对 `issues`，不能仅凭材质名称或带 Alpha 通道判断实际遮挡。
 
+### 多材质头像对照
+
+`{"mode":"character","action":"appearance","candidate":"Assets/Variant.prefab","baselineHair":[{"path":"Strands","submesh":0}],"candidateHair":[{"path":"Strands","submesh":0},{"path":"Strands","submesh":1}],"includeImage":true}`
+
+先用 `surfaces` 确认实际路径。两侧同时指定 1–32 个不同槽，或同时省略。返回 `layers.affectedPixels`，按版本和视角给出相对隐藏这些槽后 RGB 最大通道差至少 8/255 的像素数。开启图片时 `imageBase64` 和 `layers.revealedImageBase64` 分别是原图和隐藏图的两版本对照。使用原材质实绘，透明裁剪和混合由当前图形管线决定。只有视觉变化可观测，不能据此断言碰撞。
+
 ### 角色分析与编辑
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。

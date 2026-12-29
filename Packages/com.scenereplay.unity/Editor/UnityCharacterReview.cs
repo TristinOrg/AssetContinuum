@@ -30,7 +30,8 @@ namespace SceneReplay.Unity.Editor
             new("shape.character.review: "+reason);
 
         internal static JObject Capture(GameObject root,string view,Transform[] joints=null,
-            Pose[] before=null,Pose[] after=null,GameObject candidate=null,bool includeImage=true)
+            Pose[] before=null,Pose[] after=null,GameObject candidate=null,bool includeImage=true,
+            UnityCharacterLayers layers=null)
         {
             var rig=UnityCharacterRig.Resolve(root);
             Transform Joint(Bone key)=>rig.TryGetValue(key,out var t) ? t : null;
@@ -69,8 +70,9 @@ namespace SceneReplay.Unity.Editor
                 var indices=joints?.Select((joint,index)=>(joint,index)).ToDictionary(p=>p.joint,p=>p.index);
                 bool found=false;
                 var box=new Bounds();
-                GameObject Surfaces(GameObject subject,Pose[] pose)
+                GameObject Surfaces(GameObject subject,Pose[] pose,int row=0)
                 {
+                    layers?.Bind(row,subject);
                     if (candidate && UnityReviewRender.UnsupportedComparison(subject) is string reason)
                         throw Error(reason+" on "+subject.name);
                     var group=New("Surfaces");
@@ -138,6 +140,7 @@ namespace SceneReplay.Unity.Editor
                         go.AddComponent<MeshFilter>().sharedMesh=mesh;
                         var renderer=go.AddComponent<MeshRenderer>();
                         renderer.sharedMaterials=materials;
+                        layers?.Register(row,subject,source,renderer,mesh);
                         renderer.shadowCastingMode=ShadowCastingMode.Off;
                         renderer.receiveShadows=false;
                         if (source.HasPropertyBlock())
@@ -165,7 +168,7 @@ namespace SceneReplay.Unity.Editor
                     if (!populated) throw Error("no visible character surfaces on "+subject.name);
                     return group;
                 }
-                var groups=candidate ? new[]{Surfaces(root,null),Surfaces(candidate,null)} :
+                var groups=candidate ? new[]{Surfaces(root,null),Surfaces(candidate,null,1)} :
                     joints==null ? new[]{Surfaces(root,null)} : new[]{Surfaces(root,before),Surfaces(root,after)};
                 if (!found || box.size.y<1e-5f) throw Error("no visible character surfaces.");
                 bool turn=view=="turnaround";
@@ -219,21 +222,33 @@ namespace SceneReplay.Unity.Editor
                     joints==null ? new JArray(view) : new JArray("before","after");
                 pixels=new Texture2D(Size*views.Count,Size*(candidate ? 3 : 1),TextureFormat.RGB24,false);
                 int rows=candidate ? 2 : 1;
-                for (int row=0;row<rows;row++)
-                for (int i=0;i<views.Count;i++)
+                layers?.CheckBindings();
+                Color32[] RenderPass()
                 {
-                    if (groups.Length>1)
-                        foreach (var group in groups) group.SetActive(group==groups[candidate ? row : i]);
-                    float yaw=turn ? i*90 : candidate ? new[]{0,45,90,270}[i] : 0;
-                    var angle=Quaternion.AngleAxis(yaw,up)*frame;
-                    cam.transform.SetPositionAndRotation(pivot-angle*Vector3.forward*distance,angle);
-                    cam.Render();
-                    RenderTexture.active=rt;
-                    pixels.ReadPixels(new Rect(0,0,Size,Size),i*Size,candidate ? (2-row)*Size : 0);
+                    for (int row=0;row<rows;row++)
+                    for (int i=0;i<views.Count;i++)
+                    {
+                        if (groups.Length>1)
+                            foreach (var group in groups) group.SetActive(group==groups[candidate ? row : i]);
+                        float yaw=turn ? i*90 : candidate ? new[]{0,45,90,270}[i] : 0;
+                        var angle=Quaternion.AngleAxis(yaw,up)*frame;
+                        cam.transform.SetPositionAndRotation(pivot-angle*Vector3.forward*distance,angle);
+                        layers?.Project(row,i,groups[row].transform,cam,Size);
+                        cam.Render();
+                        RenderTexture.active=rt;
+                        pixels.ReadPixels(new Rect(0,0,Size,Size),i*Size,candidate ? (2-row)*Size : 0);
+                    }
+                    pixels.Apply(false,false);
+                    return pixels.GetPixels32();
                 }
-                pixels.Apply(false,false);
+                var data=RenderPass();
+                Color32[] clear=null;
+                if (layers?.HasLayers==true)
+                {
+                    layers.Hide();
+                    clear=RenderPass();
+                }
                 cam.targetTexture=null;
-                var data=pixels.GetPixels32();
                 for (int row=0;row<rows;row++)
                 for (int pane=0;pane<views.Count;pane++)
                 {
@@ -248,7 +263,16 @@ namespace SceneReplay.Unity.Editor
                         }
                     if (!visible) throw Error("empty material view: "+views[pane]);
                 }
-                if (candidate) return UnityCharacterComparison.Measure(pixels,data,views,span,includeImage);
+                if (candidate)
+                {
+                    var result=UnityCharacterComparison.Measure(pixels,data,views,span,includeImage);
+                    if (layers!=null)
+                    {
+                        result["action"]="appearance";
+                        result["layers"]=layers.Describe(pixels,data,clear,views,includeImage);
+                    }
+                    return result;
+                }
                 return new JObject { ["mimeType"]="image/png",["imageBase64"]=Convert.ToBase64String(pixels.EncodeToPNG()),
                     ["views"]=views,
                     ["renderer"]="material",["width"]=pixels.width,["height"]=Size };
@@ -258,6 +282,7 @@ namespace SceneReplay.Unity.Editor
                 ShaderUtil.allowAsyncCompilation=asyncShaders;
                 RenderTexture.active=previous;
                 EditorSceneManager.ClosePreviewScene(scene);
+                layers?.Release();
                 if (rt) RenderTexture.ReleaseTemporary(rt);
                 if (pixels) Object.DestroyImmediate(pixels);
                 foreach(var mesh in baked) Object.DestroyImmediate(mesh);

@@ -166,7 +166,7 @@ namespace SceneReplay.Unity.Editor
             }
             if ((string)request["mode"]=="character" && (string)request["action"]=="regression")
                 return UnityCharacterPlaybackRequest.Run(request);
-            if ((string)request["mode"]=="character" && (string)request["action"] is "compare" or "fidelity")
+            if ((string)request["mode"]=="character" && (string)request["action"] is "compare" or "fidelity" or "appearance")
                 return UnityCharacterComparison.Run(selection,request);
             if ((string)request["mode"]=="character")
                 return (string)request["action"]=="save"

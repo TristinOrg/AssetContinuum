@@ -13,7 +13,10 @@ namespace SceneReplay.Unity.Editor
         internal static JObject Run(GameObject source,JObject request)
         {
             bool audit=(string)request["action"]=="fidelity";
+            bool appearance=(string)request["action"]=="appearance";
             if (audit) UnityCharacterAgent.Fields(request,"candidate");
+            else if (appearance) UnityCharacterAgent.Fields(request,"candidate","includeImage",
+                "baselineHair","candidateHair","baselineEyes","candidateEyes");
             else UnityCharacterAgent.Fields(request,"candidate","view","includeImage");
             if (request["candidate"]?.Type!=JTokenType.String ||
                 request["view"] is JToken view && view.Type!=JTokenType.String ||
@@ -31,7 +34,8 @@ namespace SceneReplay.Unity.Editor
                 report["applied"]=false;
                 return report;
             }
-            return Compare(source,candidate,(string)request["view"]??"turnaround",(bool?)request["includeImage"]??false);
+            return Capture(source,candidate,appearance ? "portrait" : (string)request["view"]??"turnaround",
+                (bool?)request["includeImage"]??false,appearance ? new UnityCharacterLayers(request) : null);
         }
 
         internal static string AssetPath(JToken token)
@@ -44,6 +48,19 @@ namespace SceneReplay.Unity.Editor
 
         /// <summary>Rows show baseline, candidate and amplified absolute RGB difference.</summary>
         public static JObject Compare(GameObject baseline,GameObject candidate,string view="turnaround",bool includeImage=false)
+            =>Capture(baseline,candidate,view,includeImage,null);
+
+        /// <summary>Render material portraits with optional, explicit hair and eye surface selectors per subject.</summary>
+        public static JObject Appearance(GameObject baseline,GameObject candidate,JObject selectors,bool includeImage=false)
+        {
+            if (selectors==null || selectors.Properties().Any(p=>p.Name is not
+                ("baselineHair" or "candidateHair" or "baselineEyes" or "candidateEyes")))
+                throw new ArgumentException("shape.character.appearance: expected per-subject surface selectors.");
+            return Capture(baseline,candidate,"portrait",includeImage,new UnityCharacterLayers(selectors));
+        }
+
+        private static JObject Capture(GameObject baseline,GameObject candidate,string view,bool includeImage,
+            UnityCharacterLayers layers)
         {
             if (view is not ("turnaround" or "portrait"))
                 throw new ArgumentException("shape.character.compare: expected turnaround or portrait.");
@@ -59,7 +76,8 @@ namespace SceneReplay.Unity.Editor
                         throw new ArgumentException("shape.character.compare: expected a top-level prefab or model.");
                     return (GameObject)PrefabUtility.InstantiatePrefab(value,scene);
                 }
-                return UnityCharacterReview.Capture(Resolve(baseline),view,candidate:Resolve(candidate),includeImage:includeImage);
+                return UnityCharacterReview.Capture(Resolve(baseline),view,candidate:Resolve(candidate),
+                    includeImage:includeImage,layers:layers);
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
