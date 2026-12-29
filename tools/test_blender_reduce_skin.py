@@ -5,7 +5,7 @@ if __name__ == "__main__":
     import bpy
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from blender_reduce_skin import reduce_skin
+    from blender_reduce_skin import reduce_skin, surface_errors
 
     size = 8
     points = [[i, j, i * j * .01] for i in range(size) for j in range(size)]
@@ -35,3 +35,8 @@ if __name__ == "__main__":
     assert active == bpy.context.view_layer.objects.active
     assert before == (len(bpy.data.objects), len(bpy.data.meshes))
     print("PASS reduction, two slots, sparse bone IDs, validation and cleanup")
+
+    assert max(r["maxUV"] for r in surface_errors(source, source)) < 1e-5
+    shifted = dict(result, uv=[[x + 0.5, y] for x, y in result["uv"]])
+    assert all(r["p99UV"] > .45 for r in surface_errors(source, shifted))
+    print("PASS face-center material audit")

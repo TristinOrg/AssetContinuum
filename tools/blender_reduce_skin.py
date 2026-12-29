@@ -1,6 +1,9 @@
 """Experimental Blender candidate generator. No asset writes or rig replacement."""
 import math
 import bpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.geometry import barycentric_transform
 from blender_positions import create
 
 
@@ -101,3 +104,36 @@ def _candidate(obj, payload):
     if any(bool(a) != bool(b) for a, b in zip(payload["submeshes"], result["submeshes"])):
         raise ValueError("Reduction lost a material region")
     return result
+
+
+def surface_errors(source, candidate):
+    """Sample candidate face centers against original triangles in the same slot."""
+    if len(source["submeshes"]) != len(candidate["submeshes"]):
+        raise ValueError("Changed material slot count")
+    points = [Vector(v) for v in source["positions"]]
+    uv = [Vector((*v, 0)) for v in source["uv"]]
+    results = []
+    for indices, reduced in zip(source["submeshes"], candidate["submeshes"]):
+        if bool(indices) != bool(reduced):
+            raise ValueError("Changed material region")
+        if not indices:
+            results.append(None)
+            continue
+        faces = [indices[i:i+3] for i in range(0, len(indices), 3)]
+        tree = BVHTree.FromPolygons(points, faces, all_triangles=True)
+        distances, drift = [], []
+        for start in range(0, len(reduced), 3):
+            face = reduced[start:start+3]
+            center = sum((Vector(candidate["positions"][i]) for i in face), Vector()) / 3
+            tex = sum((Vector((*candidate["uv"][i], 0)) for i in face), Vector()) / 3
+            nearest, _, index, distance = tree.find_nearest(center)
+            if index is None:
+                raise ValueError("No matching source triangle")
+            ids = faces[index]
+            expected = barycentric_transform(nearest, *(points[i] for i in ids), *(uv[i] for i in ids))
+            distances.append(distance)
+            drift.append((expected - tex).length)
+        drift.sort()
+        results.append(dict(faces=len(drift), maxDistance=max(distances),
+                            p99UV=drift[int(.99 * len(drift))], maxUV=drift[-1]))
+    return results
