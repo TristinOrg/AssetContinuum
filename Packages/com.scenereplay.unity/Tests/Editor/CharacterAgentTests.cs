@@ -109,6 +109,28 @@ namespace SceneReplay.Unity.Tests
             finally { Object.DestroyImmediate(copy); }
         }
 
+        [Test]
+        public void HairEnvelopeScalesWithJointUnitsAndLimitsTravel()
+        {
+            using var sample=new SkinnedSample();
+            sample.Mesh.ClearBlendShapes();
+            Mesh Shape(float scale,float budget)
+            {
+                var v=sample.Mesh.vertices;
+                v[3]=sample.Head.position+new Vector3(0,.1f,.4f)*scale;
+                sample.Mesh.vertices=v;
+                return UnityCharacterSkin.ShortHairCopy(sample.Skin,sample.Head,scale,0,0,0,0,
+                    Vector3.up*.05f*scale,0,budget);
+            }
+            foreach (float scale in new[]{.25f,1f})
+            {
+                var copy=Shape(scale,.1f*scale);
+                try { Assert.AreEqual(.05f*scale,copy.vertices[3].y-sample.Mesh.vertices[3].y,.00001f); }
+                finally { Object.DestroyImmediate(copy); }
+                Assert.Throws<ArgumentException>(()=>Shape(scale,.01f*scale));
+            }
+        }
+
         private const string Preview="{'mode':'character','action':'preview','edits':[{'kind':'blendShape','name':'Smile','weight':60}]}";
         private JObject Apply(JToken ticket)=>UnityModelAgent.Run(root,
             new JObject { ["mode"]="character",["action"]="apply",["ticket"]=ticket }.ToString());

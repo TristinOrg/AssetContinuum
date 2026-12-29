@@ -55,6 +55,33 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
+        /// <summary>Short layered hair in a Y-up, Z-forward head bind frame. Supply the
+        /// chin-to-crown span and signed distances in joint units. Returns a private mesh.</summary>
+        public static Mesh ShortHairCopy(SkinnedMeshRenderer skin,Transform head,float span,
+            float sideTrim,float sideFlare,float crownVolume,float napeLength,
+            Vector3 fringeShift,float fringeVariation,float budget)
+        {
+            if (!float.IsFinite(span) || span<=0 || !float.IsFinite(budget) || budget>span*.4f)
+                throw new ArgumentException("shape.skin.hair: invalid head span or budget.");
+            float Ramp(float start,float end,float value)=>
+                Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,end,value));
+            return OffsetCopy(skin,head,p=>
+            {
+                var q=p/span;
+                float x=Mathf.Abs(q.x),y=q.y,z=q.z;
+                float side=Ramp(.12f,.248f,x)*Ramp(.46f,-.088f,y)*Ramp(-.156f,.06f,z);
+                float temple=Ramp(.196f,.28f,x)*Ramp(.28f,-.104f,y)*
+                    Ramp(-.28f,-.112f,z)*Ramp(.1f,0,z);
+                float back=Ramp(-.072f,-.22f,z)*Ramp(.324f,-.1f,y);
+                float crown=Ramp(.376f,.6f,y)*Ramp(.772f,.58f,y)*Ramp(.192f,.36f,x);
+                float fringe=Ramp(.208f,.336f,z)*Ramp(.624f,.14f,y);
+                float lift=sideTrim*(side+.41f*temple)-napeLength*back;
+                float flare=sideFlare*side*(.43f+.57f*Ramp(.24f,-.04f,y))+crownVolume*crown;
+                float variation=fringeVariation*Mathf.Sin(35*q.x+6*y);
+                return new Vector3(flare*Mathf.Sign(q.x),lift,0)+fringe*(fringeShift+Vector3.up*variation);
+            },budget);
+        }
+
         private sealed class Budget
         {
             internal int Bones=32768, Shapes=8192, Frames=65536, Vertices=4000000, Influences=16000000;

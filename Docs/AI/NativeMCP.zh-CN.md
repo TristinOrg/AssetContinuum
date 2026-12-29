@@ -444,6 +444,21 @@ summary, images = sdk.split_reviews(proposal)
 
 真实材质视图通过独立预览相机拍摄当前蒙皮姿势，使用各槽原材质和固定灯光，不复制角色脚本。限制为 100 万顶点、256 个渲染器，需启用图形设备。头像还需要可识别的头骨。已在内置管线验证，场景灯光、后处理和自定义渲染管线效果可能不同。无图形设备时继续用 `"review":true`，几何四视图只适合核对形状和可见性，不代表贴图或逐槽颜色。
 
+**露出颈部与修短侧鬓**
+
+角色 preview 的 edits 可先添加 `{"kind":"neckLift","meters":0.03}`，再用 headRatio 与 widthFactor。需要 Neck 和 Head 骨骼。位移为根向上方向的世界单位，限 -0.02 至 0.05，且不得超过当前颈段的 75%。检查后颈肤色、领口与动作接管。
+
+Unity 编辑器 C# 中，先确认目标是独立短发蒙皮，头骨绑定空间 Y 向上、Z 向前，未合并脸、配饰或长发。以下示例按绑定空间的头高 span 缩放，所有尺寸为骨骼局部单位。
+
+```csharp
+var copy = UnityCharacterSkin.ShortHairCopy(hair, head, span,
+    sideTrim: .292f*span, sideFlare: .084f*span, crownVolume: .056f*span,
+    napeLength: .14f*span, fringeShift: new Vector3(.032f,.024f,.012f)*span,
+    fringeVariation: .016f*span, budget: .36f*span);
+```
+
+返回的副本由调用方管理。只在隔离实例试用，丢弃时 DestroyImmediate，另存时先用 AssetDatabase.CreateAsset 持久化到新路径，再记录 Undo 和 Prefab 覆盖。保留原法线，无自动碰撞消解。需要自定义区域时使用 OffsetCopy。两个接口都不接受带 BlendShape 的网格，不能用于直接瘦脸。
+
 **按参考图微调已有头部与发束**
 
 先用 `{"mode":"character","action":"analyze","compact":true,"headBranches":true}` 读取 `analysis.headBranches`。每项包含唯一蒙皮路径、头部直接子骨链名和相对头骨的 `fromHead`（根旋转坐标系，米）。独占权重也可能属于头饰，请核对渲染器和预览。示例中的路径与骨链名须替换为分析结果。
