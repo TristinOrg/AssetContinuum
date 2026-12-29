@@ -27,14 +27,32 @@ namespace SceneReplay.Unity.Editor
         {
             if (axis < 0 || axis > 2 || !float.IsFinite(factor) || factor <= 0 || factor == 1)
                 throw new ArgumentException("shape.script.intent: provide a local axis and a positive non-unit factor.");
-            return (bounds, point) =>
+            return new ScaleIntent(axis, factor, radial).Position;
+        }
+
+        // Only the built-in positive scales guarantee orientation. Custom intents
+        // may legitimately rotate a surface or change the tangent handedness.
+        sealed class ScaleIntent
+        {
+            readonly int axis;
+            readonly float factor;
+            readonly bool radial;
+
+            internal ScaleIntent(int axis, float factor, bool radial)
+            {
+                this.axis = axis;
+                this.factor = factor;
+                this.radial = radial;
+            }
+
+            internal Vector3 Position(Bounds bounds, Vector3 point)
             {
                 var anchor = radial ? bounds.center : bounds.min;
                 for (int i = 0; i < 3; i++)
                     if ((i != axis) == radial)
                         point[i] = anchor[i] + factor * (point[i] - anchor[i]);
                 return point;
-            };
+            }
         }
 
         /// <summary>Return a single-use UnityEditPreview ticket. Apply replays data, never the callback.</summary>
@@ -210,6 +228,19 @@ namespace SceneReplay.Unity.Editor
                     tangents.Where((t, i) => !float.IsFinite(t.sqrMagnitude) ||
                         !ValidTangent(t) && i < oldTangents.Length && ValidTangent(oldTangents[i])).Any())
                     throw new InvalidOperationException("shape.script.attributes: missing or invalid shading data.");
+
+                if (intent.Target is ScaleIntent)
+                {
+                    // Positive diagonal scale and its inverse transpose both have
+                    // positive dot product with every nonzero input direction.
+                    for (int i = 0; i < oldNormals.Length; i++)
+                        if (Vector3.Dot(oldNormals[i], normals[i]) < 0)
+                            throw new InvalidOperationException("shape.script.attributes: reversed normal.");
+                    for (int i = 0; i < oldTangents.Length; i++)
+                        if (ValidTangent(oldTangents[i]) && (oldTangents[i].w * tangents[i].w < 0 ||
+                            Vector3.Dot(oldTangents[i], tangents[i]) < 0))
+                            throw new InvalidOperationException("shape.script.attributes: reversed tangent frame.");
+                }
 
                 var before = source.vertices;
                 var bounds = source.bounds;
