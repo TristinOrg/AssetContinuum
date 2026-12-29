@@ -8,6 +8,55 @@ namespace SceneReplay.Unity.Editor
     /// from the waist. This does not measure depth or distinguish clothing from skin.</summary>
     public static class CharacterSilhouette
     {
+        /// <summary>Eight outer widths across the upper 12% of an upright, single-view crop.
+        /// Crop vertically from soles through crown, including clear horizontal margins.</summary>
+        public static float[] CrownProfile(Color32[] pixels,int width,int height,RectInt crop)
+        {
+            if (pixels==null || width<=0 || height<=0 || (long)width*height!=pixels.Length ||
+                crop.width<32 || crop.height<200 || crop.x<0 || crop.y<0 ||
+                crop.x>width-crop.width || crop.y>height-crop.height)
+                throw new ArgumentException("Expected an upright full-length crop.");
+            var profile=new float[8];
+            for (int i=0;i<profile.Length;i++)
+            {
+                int y=crop.height-1-Mathf.RoundToInt((i+.75f)*.015f*crop.height);
+                var spans=new int[3];
+                for (int j=0;j<3;j++)
+                {
+                    var row=new Scanline(pixels,width,crop,y+j-1);
+                    int a=0,b=crop.width-1;
+                    while (a<b && row.Contrast(a)<26) a++;
+                    while (b>a && row.Contrast(b)<26) b--;
+                    spans[j]=b-a;
+                }
+                Array.Sort(spans);
+                if (spans[1]<2) throw new ArgumentException("Indistinct crown. Check crop, margins and contrast.");
+                profile[i]=(spans[1]+1f)/crop.height;
+            }
+            return profile;
+        }
+
+        /// <summary>Compare matched front, side and back profiles. Negative means improved.
+        /// Report each view separately to keep a front improvement from hiding a rear regression.</summary>
+        public static float[] CrownErrorDelta(float[][] reference,float[][] before,float[][] after)
+        {
+            var delta=new float[3];
+            foreach (var set in new[]{reference,before,after})
+            {
+                if (set==null || set.Length!=3) throw new ArgumentException("Expected three views.");
+                foreach (var view in set)
+                {
+                    if (view==null || view.Length!=8) throw new ArgumentException("Expected eight samples.");
+                    foreach (var v in view)
+                        if (!float.IsFinite(v) || v<=0) throw new ArgumentException("Invalid profile.");
+                }
+            }
+            for (int i=0;i<3;i++)
+                for (int j=0;j<8;j++)
+                    delta[i]+=(Math.Abs(reference[i][j]-after[i][j])-Math.Abs(reference[i][j]-before[i][j]))/8;
+            return delta;
+        }
+
         /// <summary>
         /// Use bottom-up GetPixels32 data and a single-view crop in the same pixel coordinates.
         /// Returns shoulder, chest, waist and hip widths divided by visible height, measured

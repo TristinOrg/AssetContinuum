@@ -7,6 +7,26 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class CharacterSilhouetteTests
     {
+        [Test]
+        public void CrownReviewKeepsRearRegressionVisible()
+        {
+            float[] Sample(int span)
+            {
+                var pixels=new Color32[Width*Height];
+                for (int y=0;y<Height;y++)
+                    for (int x=30;x<30+span;x++) pixels[y*Width+x]=Color.white;
+                return CharacterSilhouette.CrownProfile(pixels,Width,Height,Crop);
+            }
+            var a=Sample(20);
+            var b=Sample(25);
+            var d=CharacterSilhouette.CrownErrorDelta(new[]{a,a,a},new[]{b,a,a},new[]{a,a,b});
+            Assert.AreEqual(-5f/220,d[0],.00001f);
+            Assert.AreEqual(0,d[1]);
+            Assert.AreEqual(-d[0],d[2]);
+            Assert.Throws<ArgumentException>(()=>Sample(0));
+            Assert.Throws<ArgumentException>(()=>CharacterSilhouette.CrownErrorDelta(null,null,null));
+        }
+
         const int Width = 104, Height = 224;
         static readonly RectInt Crop = new RectInt(4, 2, 96, 220);
 
