@@ -66,13 +66,15 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
-        public void MergedSurfaceSkipsAdjacentJointsAndFindsDistantSelfContact()
+        public void MergedSurfaceChecksAdjacentJointsAndFindsDistantSelfContact()
         {
             using var sample=new SkinnedSample();
             Surface(sample,false);
             var adjacent=Capture(sample,0).Report();
-            Assert.AreEqual(0,(int)adjacent["eligiblePairs"]);
-            Assert.IsFalse((bool)adjacent["complete"]);
+            Assert.AreEqual(1,(int)adjacent["eligiblePairs"]);
+            Assert.IsTrue((bool)adjacent["complete"]);
+            Assert.AreEqual(1,(int)adjacent["ignoredNearTouches"]);
+            Assert.AreEqual(0,(int)adjacent["contactFrames"]);
             var middle=new GameObject("Intermediate").transform;
             middle.SetParent(sample.Hips,false);
             var neck=new GameObject("Neck").transform;
@@ -87,6 +89,24 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual("Hips",(string)hit["first"]["bone"]);
             Assert.AreEqual("Hips/Intermediate/Neck/Head",(string)hit["second"]["bone"]);
             CollectionAssert.AreEqual(new[]{0,1},hit["triangles"].ToObject<int[]>());
+        }
+
+        [Test]
+        public void ParentAndChildCrossingAwayFromASeamFailsAWholeBodyComparison()
+        {
+            using var sample=new SkinnedSample();
+            Surface(sample,false);
+            var a=Capture(sample,0,0);
+            sample.Head.localRotation=Quaternion.Euler(0,40,0);
+            var result=Scan.Compare(a,Capture(sample,1,0));
+            Assert.IsTrue((bool)result["complete"]);
+            Assert.IsFalse((bool)result["passed"]);
+            Assert.AreEqual(1,(int)result["candidate"]["adjacentSelfPairs"]);
+            Assert.AreEqual(1,(int)result["candidate"]["adjacentCrossingPairFrames"]);
+            Assert.AreEqual(1,(int)result["candidate"]["nearSelfPairFrames"]);
+            Assert.AreEqual(1,(int)result["issues"][0]["frame"]);
+            Assert.IsTrue((bool)result["issues"][0]["adjacentJoint"]);
+            Assert.IsTrue((bool)result["issues"][0]["crossing"]);
         }
 
         [Test]

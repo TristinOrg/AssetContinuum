@@ -345,6 +345,10 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 
 `gainedHairFraction` 与 `lostHairFraction` 描述受所选层影响的区域进出，净量很小仍可标记 `redistributed`。颜色、光照和底层表情同样会影响差值。只能确定变化在哪次渲染出现，不能仅凭这些字段断言发束发生了几何位移。
 
+### 相邻骨区检查（P329）
+
+`wholeBody:true` 默认检查同一子网格中的父子骨区域。`adjacentSelfPairs` 是 `nearSelfPairs` 的子集。共享边界或邻近区域的零穿透触碰不作报警，具有正分离距离的相交计入 `adjacentCrossingPairFrames`。按 `issues[].adjacentJoint` 和 `frame` 优先回查关节附近的折叠。
+
 ### 角色分析与编辑
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。

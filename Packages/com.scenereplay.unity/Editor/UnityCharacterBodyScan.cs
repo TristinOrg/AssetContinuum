@@ -28,7 +28,7 @@ namespace SceneReplay.Unity.Editor
         private GameObject character;
         private int next,unverified,firstUnknown=-1,firstHit=-1,hitFrames,pairFrames,unassigned,selfPairs;
         private string reason;
-        private int nearPairs,nearHits,remoteHits,crossingHits;
+        private int nearPairs,nearHits,remoteHits,crossingHits,adjacentPairs,adjacentHits;
         private long tests,seams,nearTouches;
         private bool bound;
 
@@ -189,19 +189,25 @@ namespace SceneReplay.Unity.Editor
                     bool near=false;
                     if (a.surface==b.surface && a.slot==b.slot)
                     {
-                        if (a.bone && b.bone && (a.parent==b.bone || b.parent==a.bone)) continue;
-                        near=!a.bone || !b.bone || a.parent==b.parent || a.grandparent==b.bone ||
+                        // Parent and child regions share seams, but a folded limb can
+                        // also cross itself well away from that seam. Ignore touch only.
+                        bool adjacent=Adjacent(a,b);
+                        if (adjacent) adjacentPairs++;
+                        near=adjacent || !a.bone || !b.bone || a.parent==b.parent || a.grandparent==b.bone ||
                             b.grandparent==a.bone || a.hand && a.hand==b.hand;
                         if (near) nearPairs++;
                         selfPairs++;
                     }
                     pairs.Add((a,b,near));
                 }
-            if (pairs.Count==0) throw new InvalidOperationException("No distinct surfaces or non-adjacent weighted regions.");
+            if (pairs.Count==0) throw new InvalidOperationException("No distinct surfaces or weighted regions.");
             if ((long)pairs.Count*contacts.Length>64000000)
                 throw new InvalidOperationException("Body scan exceeds 64 million region-pair frames.");
             bound=true;
         }
+
+        private static bool Adjacent(Region a,Region b)=>a.surface==b.surface && a.slot==b.slot &&
+            a.bone && b.bone && (a.parent==b.bone || b.parent==a.bone);
 
         /// <summary>Call after the pose and secondary motion have been evaluated. Frame indices start at zero.</summary>
         public void Sample(GameObject root,int frame)
@@ -230,7 +236,7 @@ namespace SceneReplay.Unity.Editor
                 foreach (var region in regions) region.UpdateBounds();
                 var found=new BitArray(pairs.Count);
                 var crossed=new BitArray(pairs.Count);
-                int hits=0,local=0,remote=0,positive=0;
+                int hits=0,local=0,remote=0,positive=0,adjacent=0;
                 for (int i=0;i<pairs.Count;i++)
                 {
                     var (a,b,near)=pairs[i];
@@ -250,12 +256,14 @@ namespace SceneReplay.Unity.Editor
                     if (search.crossing) { crossed[i]=true; positive++; }
                     if (near) local++;
                     else if (a.surface==b.surface && a.slot==b.slot) remote++;
+                    if (near && Adjacent(a,b)) adjacent++;
                     hits++;
                     if (examples.Count<ExampleLimit) examples.Add((frame,i,search.first,search.second));
                 }
                 contacts[frame]=found;
                 crossings[frame]=crossed;
                 nearHits+=local;
+                adjacentHits+=adjacent;
                 remoteHits+=remote;
                 crossingHits+=positive;
                 seams+=search.seamTouches;
@@ -279,6 +287,7 @@ namespace SceneReplay.Unity.Editor
 
         private JObject Example(int frame,int pair,string kind)=>new() {
             ["frame"]=frame,["kind"]=kind,["crossing"]=crossings[frame][pair],["nearJoint"]=pairs[pair].near,
+            ["adjacentJoint"]=Adjacent(pairs[pair].a,pairs[pair].b),
             ["first"]=pairs[pair].a.Describe(),["second"]=pairs[pair].b.Describe()
         };
 
@@ -296,6 +305,7 @@ namespace SceneReplay.Unity.Editor
                 ["complete"]=unverified==0 && next==contacts.Length,["renderers"]=surfaces.Count,
                 ["regions"]=regions.Count,["eligiblePairs"]=pairs.Count,["selfPairs"]=selfPairs,
                 ["nearSelfPairs"]=nearPairs,["remoteSelfPairs"]=selfPairs-nearPairs,
+                ["adjacentSelfPairs"]=adjacentPairs,["adjacentCrossingPairFrames"]=adjacentHits,
                 ["nearSelfPairFrames"]=nearHits,["remoteSelfPairFrames"]=remoteHits,
                 ["crossingPairFrames"]=crossingHits,["ignoredSeamTouches"]=seams,["ignoredNearTouches"]=nearTouches,
                 ["unassignedTriangles"]=unassigned,["triangleTests"]=tests,
