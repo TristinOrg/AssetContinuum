@@ -116,6 +116,25 @@ namespace SceneReplay.Unity.Editor
                     continue;
                 }
                 rig ??= UnityCharacterRig.Resolve(root);
+                if (kind=="neckLift")
+                {
+                    Fields(edit,"meters");
+                    Claim(kind);
+                    var neck=ResolveBone(rig,"Neck");
+                    var head=ResolveBone(rig,"Head");
+                    float lift=Number(edit["meters"],-.02f,.05f);
+                    float span=Vector3.Dot(head.position-neck.position,root.transform.up);
+                    if (!head.IsChildOf(neck) || !neck.IsChildOf(root.transform) || span+lift<.01f ||
+                        Mathf.Abs(lift)>span*.75f || lift==0)
+                        throw new ArgumentException("shape.character.neck: require an upright neck and a smaller offset.");
+                    operations.Add(()=>
+                    {
+                        var delta=head.parent.InverseTransformVector(root.transform.up*lift);
+                        Position(head,head.localPosition+delta);
+                        return new JObject { ["kind"]=kind,["before"]=span,["after"]=span+lift };
+                    });
+                    continue;
+                }
                 if (kind=="hairOffset")
                 {
                     Fields(edit,"renderer","chain","x","y","z");

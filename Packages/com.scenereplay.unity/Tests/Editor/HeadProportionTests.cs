@@ -10,6 +10,26 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class HeadProportionTests
     {
+        [Test]
+        public void NeckLiftRequiresNeckAndKeepsParentFixed()
+        {
+            using var sample=new SkinnedSample();
+            var edit=JArray.Parse("[{'kind':'neckLift','meters':0.04}]");
+            Assert.Throws<ArgumentException>(()=>UnityCharacterEdits.Apply(sample.Root,edit));
+            var neck=new GameObject("Neck").transform;
+            neck.SetParent(sample.Hips,false);
+            neck.position=sample.Head.position-Vector3.up*.1f;
+            sample.Head.SetParent(neck,true);
+            var start=sample.Head.position;
+            Undo.IncrementCurrentGroup();
+            UnityCharacterEdits.Apply(sample.Root,edit);
+            Assert.AreEqual(.04f,sample.Head.position.y-start.y,.00001f);
+            Assert.AreEqual(.1f,start.y-neck.position.y,.00001f);
+            Undo.FlushUndoRecordObjects();
+            Undo.PerformUndo();
+            Assert.AreEqual(start,sample.Head.position);
+        }
+
         [TestCase(true,false)]
         [TestCase(false,false)]
         [TestCase(true,true)]
