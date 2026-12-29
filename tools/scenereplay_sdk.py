@@ -128,16 +128,23 @@ class SceneReplay:
         plan = await sdk.preview_layout(snapshot, axis="x", gap=0.3)
         # Inspect snapshot["rows"] and plan["changes"] before await sdk.apply(plan).
         """
+        return await self._scene_snapshot(kind, filters, 2)
+
+    async def obstacle_snapshot(self, *, kind="static", **filters):
+        """Read 1–128 blockers, including the revision used to protect against new obstacles."""
+        return await self._scene_snapshot(kind, filters, 1)
+
+    async def _scene_snapshot(self, kind, filters, minimum):
         if kind not in ("static", "assembly"):
             raise ValueError("Layout requires static or assembly targets")
         async for page in self._inventory_pages(128, dict(filters, kind=kind)):
             if page["skippedCount"]:
                 raise SceneReplayError(f"Incomplete assembly selection ({page['skippedCount']} skipped): {page['skipped']}")
-            if not 2 <= page["matched"] <= 128 or page["matched"] != len(page["rows"]):
-                raise SceneReplayError("Select 2 to 128 targets in one complete inventory page")
+            if not minimum <= page["matched"] <= 128 or page["matched"] != len(page["rows"]):
+                raise SceneReplayError(f"Select {minimum} to 128 targets in one complete inventory page")
             return page
 
-    async def preview_layout(self, snapshot, *, axis, gap, **options):
+    async def preview_layout(self, snapshot, *, axis, gap, obstacles=None, **options):
         """Recheck the complete pinned query in Unity. Never recapture or apply on failure."""
         query = snapshot.get("query") if isinstance(snapshot, dict) else None
         rows = snapshot.get("rows") if isinstance(snapshot, dict) else None
@@ -150,7 +157,24 @@ class SceneReplay:
                     isinstance(row.get("id"), str) and row["id"].strip()}
         if len(selected) != len(rows):
             raise ValueError("Expected unique selection IDs")
+        blocker_ids = None
+        if obstacles is not None:
+            blockers = obstacles.get("rows") if isinstance(obstacles, dict) else None
+            if (not isinstance(blockers, list) or not 1 <= len(blockers) <= 128
+                    or obstacles.get("matched") != len(blockers) or obstacles.get("skippedCount")
+                    or not isinstance(obstacles.get("query"), dict) or not obstacles["query"].get("revision")
+                    or set(options) & {"avoidQuery", "avoidIds"}):
+                raise ValueError("Expected one complete obstacle selection")
+            blocker_ids = {r["id"] for r in blockers if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"].strip()}
+            if len(blocker_ids) != len(blockers) or blocker_ids & selected:
+                raise ValueError("Expected unique obstacles distinct from layout targets")
+            options["avoidQuery"] = obstacles["query"]
         result = await self.agent("scene", action="layout", query=query, axis=axis, gap=gap, **options)
+        if blocker_ids is not None:
+            returned = result.get("obstacles")
+            if (not isinstance(returned, list) or len(returned) != len(blocker_ids)
+                    or not all(isinstance(k, str) for k in returned) or set(returned) != blocker_ids):
+                raise SceneReplayError("Preview obstacles differ from the selection")
         if (result.get("applied") or result.get("ready") is False
                 or not isinstance(result.get("ticket"), str) or not result["ticket"].strip()):
             raise SceneReplayError("Expected an unapplied layout ticket")

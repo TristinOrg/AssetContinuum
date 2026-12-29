@@ -118,6 +118,26 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
                 await self.sdk.layout_snapshot()
             self.call.assert_awaited_once()
 
+    async def test_pinned_obstacles_match_preview(self):
+        plan = dict(ticket="t", changes=[{"id": "a"}])
+        self.call.side_effect = [dict(revision="r", rows=[dict(id="a"), dict(id="b")], matched=2),
+                                 dict(revision="v", rows=[dict(id="z")], matched=1),
+                                 dict(plan, obstacles=["z"]), dict(plan, obstacles=["b"])]
+        targets = await self.sdk.layout_snapshot()
+        blockers = await self.sdk.obstacle_snapshot(exactName="Bin")
+        async def preview(**options):
+            return await self.sdk.preview_layout(targets, axis="x", gap=0.5, obstacles=blockers, **options)
+        self.assertEqual("t", (await preview())["ticket"])
+        self.assertEqual(json.loads(self.call.call_args.args[1]["json"])["avoidQuery"],
+                         dict(kind="static", exactName="Bin", revision="v"))
+        with self.assertRaises(SceneReplayError):
+            await preview()
+        with self.assertRaises(ValueError):
+            await preview(avoidIds=["a"])
+        blockers["rows"][0]["id"] = "b"
+        with self.assertRaises(ValueError):
+            await preview()
+
     async def test_preview_rejects_foreign_missing_and_duplicate_changes(self):
         self.call.return_value = dict(revision="v", rows=[dict(id=k) for k in "abc"], matched=3)
         snapshot = await self.sdk.layout_snapshot()

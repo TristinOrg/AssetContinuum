@@ -415,6 +415,53 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(Vector3.zero,b.position);
         }
 
+        private JObject WithBlockers()
+        {
+            var request=GuardedLayout();
+            request.Remove("avoidIds");
+            var query=JObject.Parse("{'action':'inventory','kind':'static','exactName':'Bin'}");
+            query["revision"]=UnitySceneFleet.Run(root,query)["revision"];
+            query.Remove("action");
+            request["avoidQuery"]=query;
+            request["skipObstacles"]=true;
+            return request;
+        }
+
+        [Test]
+        public void PinnedBlockersIncludeNewMembersAfterReplanning()
+        {
+            c.position=Vector3.right*2;
+            var old=WithBlockers();
+            var plan=UnitySceneFleet.Run(root,old);
+            Assert.AreEqual(1,plan["obstacles"].Count());
+            var added=Object.Instantiate(c,root.transform);
+            added.name=c.name;
+            added.position=Vector3.right*4;
+            Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(Vector3.zero,b.position);
+            Assert.Throws<InvalidOperationException>(()=>UnitySceneFleet.Run(root,old));
+            plan=UnitySceneFleet.Run(root,WithBlockers());
+            Assert.AreEqual(2,plan["obstacles"].Count());
+            UnityEditPreview.Apply(root,(string)plan["ticket"]);
+            Assert.AreEqual(5.5f,b.position.x);
+            Assert.AreEqual(4,added.position.x);
+            Undo.PerformUndo();
+            Assert.AreEqual(Vector3.zero,b.position);
+        }
+
+        [Test]
+        public void PinnedBlockersRejectMixedEmptyOrOverlappingSelections()
+        {
+            var request=WithBlockers();
+            request["avoidIds"]=new JArray(UnitySessionId.Selector(c));
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+            request.Remove("avoidIds");
+            request["avoidQuery"]=Cases()["query"];
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+            c.name="Storage";
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,WithBlockers()));
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");

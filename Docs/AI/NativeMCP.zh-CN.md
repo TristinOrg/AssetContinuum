@@ -167,6 +167,8 @@ async def preview_assembly(sdk, reference):
 
 - 布局预览返回 `axis`、`fixedIds`、`obstacles`、直接写入的根数 `affectedTransforms` 和这些根包含的总节点数 `targetMembers`。逐项查看 `changes` 的名称、成员数、世界位置 `from/to`、实际安排的 `gap` 与预期 `boundsMin/boundsMax`。节点数包括零位移目标，应用时会核对落点与边界。
 
+- 保护一类物件时，先用 `inventory` 获取障碍筛选条件及版本，传 `avoidQuery` 替代 `avoidIds`（1–128 个静态叶节点或整组）。Python 可用 `walls = await sdk.obstacle_snapshot(exactName="Wall")`，再传 `await sdk.preview_layout(snapshot, axis="x", gap=0.3, obstacles=walls, skipObstacles=True)`。预览后同名障碍增加、移走或被替换均需重新规划。仅保护选定的障碍集合。
+
 - 可用 `avoidIds` 同时指定同一根下 1–128 个独立的只读静态障碍物。不能与目标重复或有父子关系。`clearance` 默认 0，允许贴边，拒绝穿透。预览和应用会检查每件与障碍物最终世界包围盒间的最短距离，包括首件。只覆盖点名的邻居和最终位置，未检查移动路径或逐三角形碰撞。
 - 装配按先后顺序执行最多 64 个连接，`plug` 属于 `moving`，间距沿插座前向，扭角以度计。移动受 `maxDistance` 限制，仍需单独检查碰撞。
 - 预算的 `draws` 是剔除、LOD、批处理和着色器多遍处理前的估算值。`uniqueBytes` 只统计范围内的独立顶点和索引缓冲。查看 `passed`、`failures` 和 `potentialBytes`。只有来源兼容、材质一致且缓冲逐字节相同的合格网格才会共享，应用后再审计一次。

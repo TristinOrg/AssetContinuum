@@ -518,33 +518,38 @@ namespace SceneReplay.Unity.Editor
             return edges;
         }
 
+        private static JArray LayoutIds(GameObject root,JObject request,string idKey,string queryKey,out JObject query)
+        {
+            query=null;
+            if (request[queryKey] is not JToken selection) return request[idKey] as JArray;
+            if (request[idKey]!=null || selection is not JObject filters || filters["revision"]==null ||
+                filters["kind"]?.Type!=JTokenType.String || (string)filters["kind"] is not ("static" or "assembly"))
+                throw new ArgumentException("shape.scene.query: supply static or assembly filters and revision instead of "+idKey+".");
+            UnityMeshEdit.Fields(filters,"name","exactName","underId","role","kind","active","evidence","visibleFrom","spatial","revision");
+            query=(JObject)filters.DeepClone();
+            query["limit"]=128;
+            var page=Inventory(root,query);
+            if ((int?)page["skippedCount"]>0)
+                throw new ArgumentException("shape.scene.incomplete: inspect skipped assemblies and narrow the query or explicitly select reviewed IDs.");
+            if ((int)page["matched"]>128)
+                throw new ArgumentException("shape.scene.query: narrow selection to at most 128 targets.");
+            if ((string)filters["kind"]=="static" &&
+                page["rows"].Any(row=>(bool?)row["leaf"]!=true || row["boundsMin"]==null))
+                throw new ArgumentException("shape.scene.query: select visible static leaves only.");
+            return new JArray(page["rows"].Select(row=>(string)row["id"]));
+        }
+
         private static JObject Layout(GameObject root,JObject request)
         {
             UnityEditPreview.Clear();
-            UnityMeshEdit.Fields(request,"action","ids","query","axis","gap","maxDistance","align","avoidIds","clearance","skipObstacles");
+            UnityMeshEdit.Fields(request,"action","ids","query","axis","gap","maxDistance","align","avoidIds","avoidQuery","clearance","skipObstacles");
             int axis=Axis((string)request["axis"]);
-            var ids=request["ids"] as JArray;
-            JObject query=null;
-            if (request["query"] is JToken selection)
-            {
-                if (request["ids"]!=null || selection is not JObject filters || filters["revision"]==null ||
-                    filters["kind"]?.Type!=JTokenType.String || (string)filters["kind"] is not ("static" or "assembly"))
-                    throw new ArgumentException("shape.scene.query: supply static or assembly filters and revision instead of ids.");
-                UnityMeshEdit.Fields(filters,"name","exactName","underId","role","kind","active","evidence","visibleFrom","spatial","revision");
-                query=(JObject)filters.DeepClone();
-                query["limit"]=128;
-                var page=Inventory(root,query);
-                if ((int?)page["skippedCount"]>0)
-                    throw new ArgumentException("shape.scene.incomplete: inspect skipped assemblies and narrow the query or explicitly select reviewed IDs.");
-                if ((int)page["matched"]>128)
-                    throw new ArgumentException("shape.scene.query: narrow selection to at most 128 targets.");
-                ids=new JArray(page["rows"].Select(row=>(string)row["id"]));
-            }
+            var ids=LayoutIds(root,request,"ids","query",out var query);
             if (axis<0 || ids==null || ids.Count is <2 or >128 || ids.Any(i=>i.Type!=JTokenType.String))
                 throw new ArgumentException("shape.scene.layout: use axis x/y/z and 2 to 128 disjoint transform IDs.");
             var align=Alignment(request["align"],axis);
-            var avoid=request["avoidIds"] as JArray;
-            if ((request["avoidIds"]!=null || request["clearance"]!=null) &&
+            var avoid=LayoutIds(root,request,"avoidIds","avoidQuery",out var avoidQuery);
+            if ((request["avoidIds"]!=null || avoidQuery!=null || request["clearance"]!=null) &&
                 (avoid==null || avoid.Count is <1 or >128 ||
                  avoid.Any(id=>id.Type!=JTokenType.String || string.IsNullOrWhiteSpace((string)id))))
                 throw new ArgumentException("shape.scene.avoid: supply 1 to 128 obstacle IDs when requesting clearance.");
@@ -568,7 +573,7 @@ namespace SceneReplay.Unity.Editor
                 throw new ArgumentException("shape.scene.layout: auto gap needs two endpoints and an interior object.");
             if (request["skipObstacles"] is JToken skip && (skip.Type!=JTokenType.Boolean ||
                 (bool)skip && (distribute || avoid==null)))
-                throw new ArgumentException("shape.scene.layout: skipObstacles requires avoidIds and a numeric minimum gap.");
+                throw new ArgumentException("shape.scene.layout: skipObstacles requires avoidIds or avoidQuery and a numeric minimum gap.");
             bool advance=(bool?)request["skipObstacles"]==true;
             var extra=new float[parts.Length];
             float gap=distribute ? 0 : UnityMeshEdit.Number(request["gap"],0,10000);
@@ -672,6 +677,7 @@ namespace SceneReplay.Unity.Editor
                     if (parts.Any(p=>!p || leaves && (p.childCount!=0 || !Surface(p,out _))))
                         throw new InvalidOperationException("shape.scene.changed: refresh the selection.");
                 }
+                if (avoidQuery!=null) Inventory(root,avoidQuery);
                 RequireUncontrolled(parts);
                 RequireStatic(root,scope);
                 for (int i=0;i<scope.Length;i++)
