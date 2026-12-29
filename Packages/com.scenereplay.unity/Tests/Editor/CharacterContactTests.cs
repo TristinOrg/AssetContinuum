@@ -12,6 +12,26 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class CharacterContactTests
     {
+        [TestCase(1f,3,false)]
+        [TestCase(-1f,0,false)]
+        [TestCase(0f,0,true)]
+        public void ProjectedCoverageDistinguishesContactFromOcclusion(float depth,int hits,bool contact)
+        {
+            using var sample=new SkinnedSample();
+            var mesh=sample.Mesh;
+            mesh.vertices=new[]{Vector3.zero,Vector3.right,Vector3.up,
+                new Vector3(-1,-1,depth),new Vector3(4,-1,depth),new Vector3(-1,4,depth)};
+            mesh.subMeshCount=2;
+            mesh.SetTriangles(new[]{0,1,2},0);
+            mesh.SetTriangles(new[]{3,4,5},1);
+            var result=UnityCharacterContacts.MeasureFrame(sample.Skin,0,sample.Skin,1,sample.Root.transform);
+            var contactOnly=UnityCharacterContacts.MeasureFrame(sample.Skin,0,sample.Skin,1,sample.Root.transform,false);
+            Assert.AreEqual(contact,(bool)contactOnly["intersects"]);
+            Assert.IsNull(contactOnly["covered"]);
+            Assert.AreEqual(hits,(int)result["covered"]);
+            Assert.AreEqual(contact,(bool)result["intersects"]);
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void GuardsGrowthBehindAnExistingCoplanarContact(bool swap)

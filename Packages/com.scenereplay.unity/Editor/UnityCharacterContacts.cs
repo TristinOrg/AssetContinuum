@@ -11,9 +11,65 @@ using Object=UnityEngine.Object;
 namespace SceneReplay.Unity.Editor
 {
     // Surface contact is conservative: touching counts. No solid containment or cloth simulation.
-    internal static class UnityCharacterContacts
+    public static class UnityCharacterContacts
     {
         private static ArgumentException Invalid(string message)=>new("shape.character.contacts: "+message);
+
+        /// <summary>Call after pose evaluation. Orthographic observer at frame +Z.
+        /// Counts distinct indexed samples, not pixels. Contact includes touching.</summary>
+        public static JObject MeasureFrame(SkinnedMeshRenderer target,int slot,
+            SkinnedMeshRenderer blocker,int blockerSlot,Transform frame,bool coverage=true)
+        {
+            if (!target || !blocker || !frame || !target.sharedMesh || !blocker.sharedMesh ||
+                slot<0 || slot>=target.sharedMesh.subMeshCount || blockerSlot<0 ||
+                blockerSlot>=blocker.sharedMesh.subMeshCount || target==blocker && slot==blockerSlot)
+                throw Invalid("select two distinct surfaces and an observation frame.");
+            (Vector3[] vertices,int[] triangles,Transform[] owners) Read(SkinnedMeshRenderer skin,int part)
+            {
+                var mesh=skin.sharedMesh;
+                if (mesh.GetTopology(part)!=MeshTopology.Triangles || mesh.GetIndexCount(part)>300000 ||
+                    mesh.vertexCount>300000) throw Invalid("expected a bounded triangle surface.");
+                var points=UnityCharacterGeometry.Positions(skin,mesh);
+                var rotation=Quaternion.Inverse(frame.rotation);
+                var origin=frame.position;
+                for (int i=0;i<points.Length;i++) points[i]=rotation*(points[i]-origin);
+                return (points,mesh.GetTriangles(part),null);
+            }
+            var left=Read(target,slot);
+            var right=Read(blocker,blockerSlot);
+            var a=Select(new Region(),left);
+            var b=Select(new Region(),right);
+            var tree=new Node(b,0,b.Length);
+            var search=new Search();
+            foreach (var f in a) if (tree.Find(f,b,search)) break;
+            if (!coverage) return new JObject { ["intersects"]=search.first>=0,["pairsTested"]=search.tests };
+            var ids=left.triangles.Distinct().ToArray();
+            if (ids.Length>4096 || (long)ids.Length*b.Length>30000000)
+                throw Invalid("use a smaller target region.");
+            var covered=new HashSet<int>();
+            var bounds=new Bounds(left.vertices[ids[0]],Vector3.zero);
+            foreach (var i in ids) bounds.Encapsulate(left.vertices[i]);
+            foreach (var face in b)
+            {
+                var lo=face.box.min;
+                var hi=face.box.max;
+                if (lo.x>bounds.max.x || hi.x<bounds.min.x || lo.y>bounds.max.y ||
+                    hi.y<bounds.min.y || hi.z<=bounds.min.z) continue;
+                foreach (var i in ids)
+                {
+                    var p=left.vertices[i];
+                    if (p.x>=lo.x && p.x<=hi.x && p.y>=lo.y && p.y<=hi.y &&
+                        p.z<hi.z && face.InFront(p)) covered.Add(i);
+                }
+            }
+            JObject Side(bool positive)
+            {
+                var group=ids.Where(i=>(left.vertices[i].x>=0)==positive).ToArray();
+                return new JObject { ["samples"]=group.Length,["covered"]=group.Count(covered.Contains) };
+            }
+            return new JObject { ["intersects"]=search.first>=0,["samples"]=ids.Length,
+                ["covered"]=covered.Count,["negativeX"]=Side(false),["positiveX"]=Side(true) };
+        }
 
         private sealed class Region
         {
@@ -272,6 +328,16 @@ namespace SceneReplay.Unity.Editor
             }
 
             private Vector3 Edge(int i)=>i==0 ? b-a : i==1 ? c-b : a-c;
+
+            internal bool InFront(Vector3 p)
+            {
+                var u=b-a; var v=c-a; var q=p-a;
+                float det=u.x*v.y-u.y*v.x;
+                if (det==0) return false;
+                float x=(q.x*v.y-q.y*v.x)/det;
+                float y=(q.y*u.x-q.x*u.y)/det;
+                return x>=0 && y>=0 && x+y<=1 && x*u.z+y*v.z>q.z;
+            }
 
             private bool Separated(Vector3 axis,in Face other,ref float distance)
             {
