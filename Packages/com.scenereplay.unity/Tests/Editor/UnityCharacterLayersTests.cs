@@ -39,6 +39,77 @@ namespace SceneReplay.Unity.Tests
             var conflict=Pair(Pick("."));
             conflict["baselineEyes"]=Pick(".");
             Reject(conflict);
+            foreach (var pair in new[]{new JArray("a"),new JArray("a","a"),new JArray("a",4)})
+            {
+                var anchor=Pick(".");
+                anchor["blinkPair"]=pair;
+                Reject(new JObject { ["baselineEyes"]=anchor });
+            }
+        }
+
+        [Test]
+        public void LateralControlsRequireDistinctLandmarksAndKeepNeutralRegistration()
+        {
+            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");
+            using var sample=new SkinnedSample();
+            var body=new Material(Shader.Find("Unlit/Color")) { color=Color.blue };
+            try
+            {
+                sample.Skin.sharedMaterial=body;
+                AddHead(sample,body);
+                var torso=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                torso.transform.SetParent(sample.Hips,false);
+                torso.transform.localScale=new Vector3(.25f,1,.13f);
+                torso.GetComponent<Renderer>().sharedMaterial=body;
+                var mesh=sample.Mesh;
+                mesh.vertices=new[]{ new Vector3(-.04f,1.62f,.04f),new Vector3(-.03f,1.62f,.04f),
+                    new Vector3(-.035f,1.63f,.04f),new Vector3(.03f,1.62f,.04f),
+                    new Vector3(.04f,1.62f,.04f),new Vector3(.035f,1.63f,.04f) };
+                mesh.RecalculateBounds();
+                void Add(string name,params int[] indices)
+                {
+                    var delta=new Vector3[6];
+                    foreach (int i in indices) delta[i]=Vector3.down*.01f;
+                    mesh.AddBlendShapeFrame(name,100,delta,null,null);
+                }
+                Add("first",0,1,2);
+                Add("second",3,4,5);
+                Add("mixed",0,3,4,5);
+                sample.Skin.SetBlendShapeWeight(mesh.GetBlendShapeIndex("first"),75);
+                var eye=Pick(".");
+                eye["blinkPair"]=new JArray("second","first");
+                var q=new JObject { ["baselineEyes"]=eye,["candidateEyes"]=eye };
+                JObject Compare()=>UnityCharacterComparison.Appearance(sample.Root,sample.Root,q);
+                var layers=Compare()["layers"];
+                Assert.AreEqual("lateralMorphs",(string)layers["eyeCalibration"][0]);
+                Assert.IsTrue((bool)layers["face"]["available"]);
+                Assert.AreEqual(75,sample.Skin.GetBlendShapeWeight(mesh.GetBlendShapeIndex("first")));
+                q["candidateEyes"]["blinkPair"]=new JArray("first","mixed");
+                Assert.Throws<ArgumentException>(()=>Compare());
+
+                // Pivots 2 cm apart, visible patches 7 cm apart. Changing the morph
+                // weight must not move the automatically registered sampling windows.
+                Transform Joint(string name,float x)
+                {
+                    var t=new GameObject(name).transform;
+                    t.SetParent(sample.Head,false);
+                    t.localPosition=Vector3.right*x;
+                    return t;
+                }
+                var bones=new[]{Joint("LeftEye",-.01f),Joint("RightEye",.01f)};
+                sample.Skin.bones=bones;
+                mesh.bindposes=bones.Select(b=>b.worldToLocalMatrix).ToArray();
+                q.RemoveAll();
+                var auto=Compare()["layers"];
+                Assert.AreEqual("eyeSkin",(string)auto["eyeCalibration"][0]);
+                sample.Skin.SetBlendShapeWeight(mesh.GetBlendShapeIndex("first"),0);
+                var neutral=Compare()["layers"];
+                JToken Centers(JToken result)=>result["face"]["regions"]["leftEye"]["centersPixelsBottomLeft"];
+                for (int row=0;row<2;row++)
+                for (int dim=0;dim<2;dim++)
+                    Assert.AreEqual((float)Centers(auto)[row][dim],(float)Centers(neutral)[row][dim],.05f);
+            }
+            finally { Object.DestroyImmediate(body); }
         }
 
         [Test]

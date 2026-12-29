@@ -327,6 +327,12 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 
 按可见蒙皮渲染器路径、子网格和主骨区域配对，也检查单网格的不同区域。`newPairFrames` 计新增接触的区域对帧，`touchToCrossingPairFrames` 计触碰变成相交，任一出现即不通过。原有接触可用 `requireClear:true` 一并拦截。不可对齐、检查预算不足或漏帧不能视为成功。`issues` 是有限示例，`nearJoint` 用于核查关节附近的接触。仅检查离散帧的三角面，无法推断同一区域内部自交、完全包裹、透明像素是否可见或帧间穿透。局部遮挡和发梢阈值仍需指定表面对。
 
+### 表情区域和遮挡分离（P326）
+
+`character/appearance` 在 `layers.face` 返回正面双眼、双眉和嘴的局部差异。优先用中性姿态直接绑定的眼部顶点定位，其次才用眼骨。`eyeCalibration` 记录每侧资产的依据。缺少双眼时可分别传 `baselineEyes` 和 `candidateEyes` 指定小型眼部子网格。若该槽也含口部，可在选择器中添加 `"blinkPair":["通道一","通道二"]`，使用本模型中分属左右、互不重叠的两个形变通道，顺序不限。通道仅用于定位，不会设置权重。
+
+`changedFraction` 是通道差至少 12/255 的采样比例。提供两边的发片选择时，局部差异来自隐藏所选发片后的画面，`hairSignalFraction` 单列发片造成的颜色变化。未指定时只比较合成图。`markHeight` 是暗色笔画高度趋势，笔画被裁切、对比度不足时返回 `unresolved`。眼眉与嘴窗基于眼距估计，光照也会影响结果，不直接判断神态好坏。
+
 ### 角色分析与编辑
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。
