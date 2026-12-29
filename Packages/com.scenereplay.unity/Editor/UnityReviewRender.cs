@@ -136,18 +136,20 @@ namespace SceneReplay.Unity.Editor
                 var p = v - center;
                 return new Vector3(Vector3.Dot(right, p), Vector3.Dot(up, p), Vector3.Dot(forward, p));
             }
-            foreach (var part in parts)
-                foreach (var f in part.Faces)
-                {
-                    Include(Camera(f.A)); Include(Camera(f.B)); Include(Camera(f.C));
-                }
+            // Calibrated views already have a scale. Measure clipping during the
+            // projection instead of transforming every vertex a second time.
+            if (!fixedExtent.HasValue)
+                foreach (var part in parts)
+                    foreach (var f in part.Faces)
+                    {
+                        Include(Camera(f.A)); Include(Camera(f.B)); Include(Camera(f.C));
+                    }
             void Include(Vector3 v) => extent = Mathf.Max(extent, Mathf.Max(Mathf.Abs(v.x), Mathf.Abs(v.y)));
-            if (fixedExtent.HasValue)
-                Clipped[view] = extent > fixedExtent.Value/0.88f;
             float scale = 0.44f * size / Mathf.Max(fixedExtent ?? extent, 0.00001f);
             Vector3 Screen(Vector3 v)
             {
                 var p = Camera(v);
+                if (fixedExtent.HasValue) Include(p);
                 return new Vector3(p.x * scale + size/2, p.y * scale + size/2, p.z);
             }
             var depth = new float[size * size];
@@ -161,40 +163,44 @@ namespace SceneReplay.Unity.Editor
 
             var light = new Vector3(-0.4f, 1, -0.6f).normalized;
             for (int partIndex = 0; partIndex < parts.Count; partIndex++)
-            foreach (var f in parts[partIndex].Faces)
             {
-                var a = Screen(f.A); var b = Screen(f.B); var c = Screen(f.C);
-                var ab = b-a; var ac = c-a;
-                float det = ab.x * ac.y - ab.y * ac.x;
-                if (Mathf.Abs(det) < 1e-6f) continue;
-                int left = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, b.x, c.x)));
-                int rightEdge = Mathf.Min(size-1, Mathf.CeilToInt(Mathf.Max(a.x, b.x, c.x)));
-                int low = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, b.y, c.y)));
-                int high = Mathf.Min(size-1, Mathf.CeilToInt(Mathf.Max(a.y, b.y, c.y)));
-                if (rightEdge<left || high<low) continue;
-                budget -= (rightEdge-left+1) * (high-low+1);
-                if (budget < 0) throw new InvalidOperationException("shape.review.limit: lower resolution or narrow the selection.");
-                Vector3 normal = f.Normal.normalized;
-                if (Vector3.Dot(normal, forward) > 0) normal = -normal;
-                float shade = 0.48f + 0.52f * Mathf.Max(0, Vector3.Dot(normal, light));
-                Color color = parts[partIndex].Color.gamma * shade;
-                color.a = 1;
-                Color32 ink = color;
-                for (int y = low; y <= high; y++)
-                for (int x = left; x <= rightEdge; x++)
+                var tint = parts[partIndex].Color.gamma;
+                foreach (var f in parts[partIndex].Faces)
                 {
-                    float dx = x + 0.5f - a.x, dy = y + 0.5f - a.y;
-                    float u = (dx * ac.y - dy * ac.x) / det;
-                    float v = (ab.x * dy - ab.y * dx) / det;
-                    if (u < -1e-6f || v < -1e-6f || u+v > 1.000001f) continue;
-                    float z = a.z + u * ab.z + v * ac.z;
-                    int index = y * size + x;
-                    if (owners[index] != 0 && z >= depth[index]) continue;
-                    depth[index] = z;
-                    owners[index] = partIndex + 1;
-                    pixels[Index(x,y)] = ink;
+                    var a = Screen(f.A); var b = Screen(f.B); var c = Screen(f.C);
+                    var ab = b-a; var ac = c-a;
+                    float det = ab.x * ac.y - ab.y * ac.x;
+                    if (Mathf.Abs(det) < 1e-6f) continue;
+                    int left = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))));
+                    int rightEdge = Mathf.Min(size-1, Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))));
+                    int low = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y))));
+                    int high = Mathf.Min(size-1, Mathf.CeilToInt(Mathf.Max(a.y, Mathf.Max(b.y, c.y))));
+                    if (rightEdge<left || high<low) continue;
+                    budget -= (rightEdge-left+1) * (high-low+1);
+                    if (budget < 0) throw new InvalidOperationException("shape.review.limit: lower resolution or narrow the selection.");
+                    Vector3 normal = f.Normal.normalized;
+                    if (Vector3.Dot(normal, forward) > 0) normal = -normal;
+                    float shade = 0.48f + 0.52f * Mathf.Max(0, Vector3.Dot(normal, light));
+                    Color color = tint * shade;
+                    color.a = 1;
+                    Color32 ink = color;
+                    for (int y = low; y <= high; y++)
+                    for (int x = left; x <= rightEdge; x++)
+                    {
+                        float dx = x + 0.5f - a.x, dy = y + 0.5f - a.y;
+                        float u = (dx * ac.y - dy * ac.x) / det;
+                        float v = (ab.x * dy - ab.y * dx) / det;
+                        if (u < -1e-6f || v < -1e-6f || u+v > 1.000001f) continue;
+                        float z = a.z + u * ab.z + v * ac.z;
+                        int index = y * size + x;
+                        if (owners[index] != 0 && z >= depth[index]) continue;
+                        depth[index] = z;
+                        owners[index] = partIndex + 1;
+                        pixels[Index(x,y)] = ink;
+                    }
                 }
             }
+            if (fixedExtent.HasValue) Clipped[view] = extent > fixedExtent.Value/0.88f;
             if (fixedExtent.HasValue) masks[view] = owners.Select(owner => owner != 0).ToArray();
             foreach (int owner in owners)
             {
