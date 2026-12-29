@@ -115,6 +115,47 @@ namespace SceneReplay.Unity.Editor
                     continue;
                 }
                 rig ??= UnityCharacterRig.Resolve(root);
+                if (kind=="hairOffset")
+                {
+                    Fields(edit,"renderer","chain","x","y","z");
+                    var path=Text(edit,"renderer");
+                    var chain=Text(edit,"chain");
+                    var delta=new Vector3(Number(edit["x"],-.03f,.03f),Number(edit["y"],-.03f,.03f),
+                        Number(edit["z"],-.03f,.03f));
+                    var head=ResolveBone(rig,"Head");
+                    var skins=root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                    var selected=skins.Where(s=>AnimationUtility.CalculateTransformPath(s.transform,root.transform)==path).ToArray();
+                    var branches=head.Cast<Transform>().Where(b=>b.name==chain).ToArray();
+                    if (selected.Length!=1 || branches.Length!=1 || selected[0].sharedMesh==null ||
+                        delta.sqrMagnitude>0.03f*0.03f || delta==Vector3.zero)
+                        throw new ArgumentException("shape.character.hair: select one renderer and head branch, offset up to 30 mm.");
+                    var branch=branches[0];
+                    bool Uses(SkinnedMeshRenderer s)
+                    {
+                        if (!s.sharedMesh) return false;
+                        var bones=s.bones;
+                        foreach (var w in s.sharedMesh.GetAllBoneWeights())
+                        {
+                            if (!(w.weight>0)) continue;
+                            if (w.boneIndex>=bones.Length || !bones[w.boneIndex])
+                                throw new ArgumentException("shape.character.hair: missing weighted bone.");
+                            if (bones[w.boneIndex].IsChildOf(branch)) return true;
+                        }
+                        return false;
+                    }
+                    if (!Uses(selected[0]) || skins.Any(s=>s!=selected[0] && Uses(s)) ||
+                        rig.Values.Any(b=>b!=null && b.IsChildOf(branch)) ||
+                        branch.GetComponentInChildren<Renderer>(true)!=null)
+                        throw new ArgumentException("shape.character.hair: require an isolated secondary chain.");
+                    Claim("hair:"+UnitySessionId.Of(branch));
+                    operations.Add(()=>
+                    {
+                        Position(branch,branch.localPosition+head.InverseTransformVector(root.transform.rotation*delta));
+                        return new JObject { ["kind"]=kind,["renderer"]=path,["chain"]=chain,
+                            ["offset"]=new JArray(delta.x,delta.y,delta.z) };
+                    });
+                    continue;
+                }
                 if (kind == "hand")
                 {
                     Fields(edit,"bone","curl","mirror");

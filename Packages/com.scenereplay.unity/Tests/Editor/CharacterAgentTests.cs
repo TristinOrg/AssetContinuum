@@ -41,6 +41,37 @@ namespace SceneReplay.Unity.Tests
             Object.DestroyImmediate(mesh);
         }
 
+        [Test]
+        public void SecondaryOffsetRequiresExclusiveChainAndRollsBack()
+        {
+            Transform Child(string name,Transform parent)
+            {
+                var child=new GameObject(name).transform;
+                child.SetParent(parent,false);
+                return child;
+            }
+            var head=Child("Head",root.transform);
+            var tuft=Child("Tuft",head);
+            var hair=Child("Locks",root.transform).gameObject.AddComponent<SkinnedMeshRenderer>();
+            mesh.bindposes=new[]{Matrix4x4.identity};
+            var weight=new BoneWeight { weight0=1 };
+            mesh.boneWeights=new[]{weight,weight,weight};
+            hair.sharedMesh=mesh;
+            hair.bones=new[]{tuft};
+            var edit=JArray.Parse("[{'kind':'hairOffset','renderer':'Locks','chain':'Tuft','x':0.01,'y':0,'z':0}]");
+            skin.bones=new[]{tuft};
+            Assert.Throws<ArgumentException>(()=>UnityCharacterEdits.Apply(root,edit));
+            skin.bones=new[]{head};
+            Undo.IncrementCurrentGroup();
+            UnityCharacterEdits.Apply(root,edit);
+            Assert.AreEqual(.01f,tuft.localPosition.x,.00001f);
+            Undo.FlushUndoRecordObjects();
+            Undo.PerformUndo();
+            Assert.AreEqual(Vector3.zero,tuft.localPosition);
+            edit[0]["y"]=.03;
+            Assert.Throws<ArgumentException>(()=>UnityCharacterEdits.Apply(root,edit));
+        }
+
         private const string Preview="{'mode':'character','action':'preview','edits':[{'kind':'blendShape','name':'Smile','weight':60}]}";
         private JObject Apply(JToken ticket)=>UnityModelAgent.Run(root,
             new JObject { ["mode"]="character",["action"]="apply",["ticket"]=ticket }.ToString());
