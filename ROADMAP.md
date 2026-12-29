@@ -97,7 +97,7 @@
 - **人物**　保留新接触检查，已有相交可选择 `maxContactGrowth` 并回查峰值时刻。SD UnityChan 侧翻验证了仅看新增接触漏掉的加重情况。三角面分离距离仅用于筛查，离散采样与选面策略仍可能漏检。
 - **投入边界**　当前可复现的误改与漏报已设回归。暂不增加通用场景生成、连续碰撞求解或更多建模器。下一次扩展需要独立项目中可重现的新失败，或能量化减少审核与返工的对照证据。
 
-- **下一步**　P179 以真正的 Humanoid 肌肉片段和不同来源的有效 Avatar 验证 Unity 原生跨角色播放，分别核对多个时间点和非目标绑定。
+- **下一步**　P180 根据实际角色资产验证表情绑定在编辑、回读和动画接管下的保持情况。继续按整体验收缺口推进。
 
 | 同一 GridWorld 墙体变更 | 首次交付 | 失败修正 | 两段合计 | 返工 | 按题面要求复核 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -194,6 +194,7 @@
 | P176 变体多 UV 保护 | 源网格已有的 UV0 至 UV7 现在逐项核对通道存在性与分量数 |
 | P177 隔离独立动画层级 | 同一父节点下两个 Generic Animator 分别只有 Head 和 LeftHand 时，原 Resolve 错误合并 |
 | P178 跨骨架动画路径定位 | 同一 Unity 官方 animation-jobs-samples 的 ChomperAttack 泛型动作在 Chomper 匹配 87/87 条非空变换路径，在 DefaultMale_Humanoid 仅 2/87 |
+| P179 跨来源 Humanoid 肌肉动画 | Unity 2022.3.62f3 中 [Standard Assets Characters](https://github.com/Unity-Technologies/Standard-Assets-Characters/tree/8f185aa3c782d824976653dd6a6476312daad241) 的 defaultfemale_rig 与 P169 项目 DefaultMale_Humanoid 使用各自有效 Avatar，原导入配置 |
 
 P71–P100 的生成实验已结束，试验数据仅作为历史记录。保留独立的参考轮廓测量。头发、服装和面部生成交给创作工具，角色编辑限于有验证依据的部件和参数。已测少量角色的编辑器播放。未验证任意控制器、实时性能、自动蒙皮、布料模拟或任意网格的通用捏脸。
 
@@ -638,6 +639,8 @@ Every milestone should include, where applicable:
 - **P177 · 隔离独立动画层级**　同一父节点下两个 Generic Animator 分别只有 Head 和 LeftHand 时，原 Resolve 错误合并。Unity 官方 animation-jobs-samples 的 DefaultMale_Generic 和 Chomper 单独解析得到 49 和 4 个角色骨位，组合选择仍暴露 45 个部分匹配。现在无有效人形 Avatar 且候选来自独立动画分支时返回空映射及明确风险，单独选择仍可用。无骨位候选的动画道具不会阻断。两版初测各 25/26，修后 2022.3 全套 934/934（含临时双 FBX 用例），Unity 6 包 802/802。此检查只隔离名称推断，未实现跨骨架权重迁移。
 
 - **P178 · 跨骨架动画路径定位**　同一 Unity 官方 animation-jobs-samples 的 ChomperAttack 泛型动作在 Chomper 匹配 87/87 条非空变换路径，在 DefaultMale_Humanoid 仅 2/87。Unity SampleAnimation 比较动作 20% 和 50% 时刻，旋转变化超过 0.1 度的节点分别为 68 和 0。只比较初始姿态与中点会误计人形的 51 个变化。已有检查正确拒绝缺路径对象；同名兄弟虽已拒绝但未定位，现指出具体冲突路径与原因。真实样本复制末端同名关节及停用同名节点回归通过，2022.3 专项 44/44 含临时 FBX 测试，Unity 6 专项 43/43。泛型轨道不等价于 Humanoid 肌肉重定向。
+
+- **P179 · 跨来源 Humanoid 肌肉动画**　Unity 2022.3.62f3 中 [Standard Assets Characters](https://github.com/Unity-Technologies/Standard-Assets-Characters/tree/8f185aa3c782d824976653dd6a6476312daad241) 的 defaultfemale_rig 与 P169 项目 DefaultMale_Humanoid 使用各自有效 Avatar，原导入配置。女性 RunForwardsJump_Frame01、StandingJump_Frame01 均为 1.3 秒肌肉片段。每组按 11 个等间隔时刻对照原生 PlayableGraph，关闭 Foot IK 和根运动。另建单层默认状态控制器，按 60 Hz 含首尾每组 79 个时刻对照原生 Animator.Update。四组各 55 个骨位，SceneReplay 私有骨架采样与同目标原生播放的局部位置最大差 1.87e-9 以内，Quaternion.Angle 报告最大差 0 度，源实例版本均未变。相对首帧旋转峰值约 23.15 和 9.97 度，排除空播放。复用原生重定向，不增加自研求解器。只验证骨架播放，未测足滑、动作接触和多层过渡。
 
 ## Delivery history
 
