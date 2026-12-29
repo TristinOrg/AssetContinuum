@@ -162,6 +162,43 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
+        // Opt-in assembly scope always means one complete direct child, including its LOD levels.
+        private sealed class AssemblyInfo
+        {
+            internal Bounds box;
+            internal int members;
+            internal long faces;
+            internal Hash128 stamp;
+            internal readonly List<Transform> surfaces=new();
+
+            internal static AssemblyInfo Read(Transform parent)
+            {
+                var info=new AssemblyInfo();
+                foreach (var child in Traverse(parent.gameObject))
+                {
+                    if (++info.members>4096) throw new ArgumentException("shape.scene.assembly: narrow the assembly.");
+                    if (!child.gameObject.activeInHierarchy || child.GetComponent<Animator>() ||
+                        child.GetComponent<Rigidbody>() || child.GetComponent<Animation>()) return null;
+                    UnitySessionId.Append(ref info.stamp,child);
+                    UnitySessionId.Append(ref info.stamp,child.parent);
+                    info.stamp.Append(child.name);
+                    var matrix=child.localToWorldMatrix;
+                    info.stamp.Append(ref matrix);
+                    if (!child.GetComponent<Renderer>()) continue;
+                    if (!Surface(child,out var bounds)) return null;
+                    if (info.surfaces.Count==0) info.box=bounds;
+                    else info.box.Encapsulate(bounds);
+                    info.surfaces.Add(child);
+                    var mesh=child.GetComponent<MeshFilter>().sharedMesh;
+                    UnitySessionId.Append(ref info.stamp,mesh);
+                    info.stamp.Append(ref bounds);
+                    for (int s=0;s<mesh.subMeshCount;s++)
+                        if (mesh.GetTopology(s)==MeshTopology.Triangles) info.faces+=mesh.GetIndexCount(s)/3;
+                }
+                return info.surfaces.Count>0 ? info : null;
+            }
+        }
+
         private static JObject Inventory(GameObject root,JObject request)
         {
             UnityMeshEdit.Fields(request,"action","name","exactName","underId","role","kind","offset","limit","revision","active","evidence","visibleFrom","spatial");
@@ -170,7 +207,7 @@ namespace SceneReplay.Unity.Editor
                 if (request[field]!=null && (request[field].Type!=JTokenType.String || ((string)request[field]).Length>128))
                     throw new ArgumentException("shape.scene.filter: invalid "+field);
             string name=(string)request["name"],role=(string)request["role"],kind=(string)request["kind"];
-            if (kind is not (null or "static" or "skin" or "group"))
+            if (kind is not (null or "static" or "skin" or "group" or "assembly"))
                 throw new ArgumentException("shape.scene.filter: invalid kind.");
             string exact=(string)request["exactName"],under=(string)request["underId"];
             if (exact!=null && (name!=null || exact.Length==0))
@@ -178,6 +215,7 @@ namespace SceneReplay.Unity.Editor
             var scope=under==null?root.transform:UnitySessionId.Resolve(under);
             if (!scope || !scope.IsChildOf(root.transform) || under!=null && Id(scope)!=under)
                 throw new ArgumentException("shape.scene.scope: underId must name an in-scope transform.");
+            var assemblies=kind=="assembly"?new Dictionary<Transform,AssemblyInfo>():null;
             var rows=new JArray();
             var revision=new Hash128();
             revision.Append(under??"");
@@ -207,10 +245,17 @@ namespace SceneReplay.Unity.Editor
                     (spatial["order"]!=null && spatial["order"].Type!=JTokenType.String) ||
                     (direction=(string)spatial["direction"]) is not (null or "left" or "right" or "above" or "below" or "front" or "behind") ||
                     (string)spatial["order"] is not (null or "nearest" or "farthest") ||
-                    kind is not (null or "static") || active==false || (offset>0 && request["revision"]==null))
+                    kind is not (null or "static" or "assembly") || active==false || (offset>0 && request["revision"]==null))
                     throw new ArgumentException("shape.scene.spatial: use active static meshes, a referenceId and a revision for later pages.");
                 anchor=UnitySessionId.Resolve((string)spatial["referenceId"]);
-                if (!anchor || Id(anchor)!=(string)spatial["referenceId"] || !anchor.IsChildOf(root.transform) || !Surface(anchor,out origin))
+                if (!anchor || Id(anchor)!=(string)spatial["referenceId"] || !anchor.IsChildOf(root.transform))
+                    throw new ArgumentException("shape.scene.spatial: invalid reference.");
+                if (assemblies!=null && AssemblyInfo.Read(anchor) is AssemblyInfo reference)
+                {
+                    origin=reference.box;
+                    revision.Append(ref reference.stamp);
+                }
+                else if (!Surface(anchor,out origin))
                     throw new ArgumentException("shape.scene.spatial: select an in-scope visible static mesh as reference.");
                 if (spatial["maxDistance"]!=null) radius=UnityMeshEdit.Number(spatial["maxDistance"],0,100000);
                 farthest=(string)spatial["order"]=="farthest";
@@ -225,7 +270,7 @@ namespace SceneReplay.Unity.Editor
             UnitySceneSight sight=null;
             if (request["visibleFrom"] is JToken observer)
             {
-                if (kind is not (null or "static") || active==false || (offset>0 && request["revision"]==null))
+                if (kind is not (null or "static" or "assembly") || active==false || (offset>0 && request["revision"]==null))
                     throw new ArgumentException("shape.scene.sight: use active static meshes and a revision for later pages.");
                 sight=new UnitySceneSight(root,UnityMeshEdit.Vector(observer),ref revision);
             }
@@ -244,6 +289,14 @@ namespace SceneReplay.Unity.Editor
                         row["boundsMax"]=UnityMeshRegions.Vec(bounds.max);
                     }
                 }
+                if (assemblies!=null)
+                {
+                    var info=assemblies[node];
+                    row["members"]=info.members;
+                    row["surfaces"]=info.surfaces.Count;
+                    row["boundsMin"]=UnityMeshRegions.Vec(info.box.min);
+                    row["boundsMax"]=UnityMeshRegions.Vec(info.box.max);
+                }
                 sight?.Describe(node,row);
                 return row;
             }
@@ -255,13 +308,14 @@ namespace SceneReplay.Unity.Editor
             {
                 visited++;
                 if (under!=null && node==scope) continue;
+                if (assemblies!=null && node.parent!=scope) continue;
                 if (exact!=null && !string.Equals(node.name,exact,StringComparison.Ordinal)) continue;
                 if (active.HasValue && node.gameObject.activeInHierarchy!=active.Value) continue;
                 if (name!=null && node.name.IndexOf(name,StringComparison.OrdinalIgnoreCase)<0) continue;
                 var skin=node.GetComponent<SkinnedMeshRenderer>();
                 var filter=node.GetComponent<MeshFilter>();
                 var mesh=skin!=null?skin.sharedMesh:filter!=null?filter.sharedMesh:null;
-                string type=skin!=null?"skin":mesh!=null?"static":"group";
+                string type=assemblies!=null?"assembly":skin!=null?"skin":mesh!=null?"static":"group";
                 if (kind!=null && type!=kind) continue;
                 UnityPartSemantics semantics=null;
                 meta?.TryGetValue(node,out semantics);
@@ -271,6 +325,14 @@ namespace SceneReplay.Unity.Editor
                 float distance=0;
                 Bounds box=default;
                 bool visible=type=="static" && Surface(node,out box);
+                AssemblyInfo group=null;
+                if (assemblies!=null)
+                {
+                    group=AssemblyInfo.Read(node);
+                    if (group==null) continue;
+                    box=group.box;
+                    visible=true;
+                }
                 if (hits!=null)
                 {
                     if (!visible || node==anchor || !OnSide(box,origin,direction)) continue;
@@ -285,9 +347,15 @@ namespace SceneReplay.Unity.Editor
                     revision.Append(visible?1:0);
                     if (visible) revision.Append(ref box);
                 }
-                if (sight!=null && (!visible || !sight.Visible(node))) continue;
+                if (sight!=null && (!visible || !sight.Visible(node,group?.surfaces))) continue;
                 long faces=0;
-                if (mesh!=null)
+                if (group!=null)
+                {
+                    revision.Append(ref group.stamp);
+                    assemblies.Add(node,group);
+                    faces=group.faces;
+                }
+                else if (mesh!=null)
                     for (int s=0;s<mesh.subMeshCount;s++)
                         if (mesh.GetTopology(s)==MeshTopology.Triangles) faces+=mesh.GetIndexCount(s)/3;
                 var matrix=node.localToWorldMatrix;
@@ -314,7 +382,7 @@ namespace SceneReplay.Unity.Editor
                 // Stable ordering preserves hierarchy traversal for ties. Materialize JSON only on the requested page.
                 foreach (var hit in hits.OrderBy(h=>farthest ? -h.distance : h.distance).Skip(offset).Take(limit))
                 {
-                    var row=Row(hit.node,"static",hit.match,hit.faces);
+                    var row=Row(hit.node,assemblies==null?"static":"assembly",hit.match,hit.faces);
                     row["distance"]=hit.distance;
                     rows.Add(row);
                 }
@@ -407,8 +475,8 @@ namespace SceneReplay.Unity.Editor
             if (request["query"] is JToken selection)
             {
                 if (request["ids"]!=null || selection is not JObject filters || filters["revision"]==null ||
-                    filters["kind"]?.Type!=JTokenType.String || (string)filters["kind"]!="static")
-                    throw new ArgumentException("shape.scene.query: supply static filters and revision instead of ids.");
+                    filters["kind"]?.Type!=JTokenType.String || (string)filters["kind"] is not ("static" or "assembly"))
+                    throw new ArgumentException("shape.scene.query: supply static or assembly filters and revision instead of ids.");
                 UnityMeshEdit.Fields(filters,"name","exactName","underId","role","kind","active","evidence","visibleFrom","spatial","revision");
                 query=(JObject)filters.DeepClone();
                 query["limit"]=128;
@@ -429,10 +497,11 @@ namespace SceneReplay.Unity.Editor
             var model=root.GetComponent<UnityShapeModel>();
             Transform Resolve(JToken id)=>UnityModelEdit.Resolve(root,model,(string)id);
             var parts=ids.Select(Resolve).ToArray();
+            bool leaves=(string)query?["kind"]=="static";
             if (query!=null)
             {
                 // A matching parent must never carry unselected descendants along with it.
-                if (parts.Any(p=>p==root.transform || p.childCount!=0 || !Surface(p,out _)))
+                if (parts.Any(p=>p==root.transform || leaves && (p.childCount!=0 || !Surface(p,out _))))
                     throw new ArgumentException("shape.scene.query: select visible static leaves only.");
                 parts=parts.OrderBy(p=>Measure(p).center[axis]).ToArray();
             }
@@ -533,7 +602,7 @@ namespace SceneReplay.Unity.Editor
                 if (query!=null)
                 {
                     Inventory(root,query);
-                    if (parts.Any(p=>!p || p.childCount!=0 || !Surface(p,out _)))
+                    if (parts.Any(p=>!p || leaves && (p.childCount!=0 || !Surface(p,out _))))
                         throw new InvalidOperationException("shape.scene.changed: refresh the selection.");
                 }
                 RequireStatic(root,scope);

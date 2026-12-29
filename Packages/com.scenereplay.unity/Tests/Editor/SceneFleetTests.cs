@@ -234,6 +234,78 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(a.gameObject,query));
         }
 
+        private Transform Bundle(Transform item,float x)
+        {
+            var parent=new GameObject("Lamp").transform;
+            parent.SetParent(root.transform);
+            parent.position=Vector3.right*x;
+            item.SetParent(parent,false);
+            var detail=Object.Instantiate(item,parent);
+            var lod=parent.gameObject.AddComponent<LODGroup>();
+            lod.SetLODs(new[]{new LOD(0.5f,new Renderer[]{item.GetComponent<Renderer>()}),
+                              new LOD(0.1f,new Renderer[]{detail.GetComponent<Renderer>()})});
+            return parent;
+        }
+
+        [Test]
+        public void AssemblyMovesLodsAsOneAndPinsDescendants()
+        {
+            var first=Bundle(a,-3);
+            var second=Bundle(b,5);
+            var query=JObject.Parse("{'action':'inventory','kind':'assembly','exactName':'Lamp'}");
+            query["underId"]=UnitySessionId.Selector(root.transform);
+            var page=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(2,(int)page["matched"]);
+            Assert.AreEqual(3,(int)page["rows"][0]["members"]);
+            Assert.AreEqual(2,(int)page["rows"][1]["surfaces"]);
+            query["revision"]=page["revision"];
+            query.Remove("action");
+            var request=new JObject { ["action"]="layout",["query"]=query,["axis"]="x",["gap"]=0.5 };
+            var plan=UnitySceneFleet.Run(root,request);
+            Assert.AreEqual(1,UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(-1,second.position.x);
+            Assert.AreEqual(Vector3.zero,b.localPosition);
+            Assert.AreEqual(Vector3.zero,second.GetChild(1).localPosition);
+            Undo.PerformUndo();
+            Assert.AreEqual(5,second.position.x);
+            plan=UnitySceneFleet.Run(root,request);
+            new GameObject("Socket").transform.SetParent(first);
+            Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.Throws<InvalidOperationException>(()=>UnitySceneFleet.Run(root,request));
+        }
+
+        [Test]
+        public void AssemblySupportsSpatialAnchorsAndSkipsDynamicAndHiddenMembers()
+        {
+            var first=Bundle(a,-3);
+            var second=Bundle(b,5);
+            var query=JObject.Parse("{'action':'inventory','kind':'assembly','name':'Lamp','spatial':{'direction':'right'}}");
+            query["spatial"]["referenceId"]=UnitySessionId.Selector(first);
+            var page=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(1,(int)page["matched"]);
+            Assert.AreEqual("assembly",(string)page["rows"][0]["kind"]);
+            Assert.AreEqual(6.5f,(float)page["rows"][0]["distance"]);
+            b.gameObject.SetActive(false);
+            Assert.AreEqual(0,(int)UnitySceneFleet.Run(root,query)["matched"]);
+            b.gameObject.SetActive(true);
+            second.gameObject.AddComponent<Rigidbody>();
+            Assert.AreEqual(0,(int)UnitySceneFleet.Run(root,query)["matched"]);
+        }
+
+        [Test]
+        public void AssemblyCanReturnASightPointOnItsChild()
+        {
+            var parent=new GameObject("Fixture").transform;
+            parent.SetParent(root.transform);
+            a.SetParent(parent);
+            b.position=Vector3.right*8;
+            c.position=Vector3.left*8;
+            var query=JObject.Parse("{'action':'inventory','kind':'assembly','name':'Fixture','visibleFrom':[0,0,-5]}");
+            var page=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(1,(int)page["matched"]);
+            Assert.IsNotNull(page["rows"][0]["sightPoint"]);
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");

@@ -143,7 +143,7 @@ async def preview_assembly(sdk, reference):
 
 - `inventory` 可组合 `role`、`name`、布尔 `active`、精确 `evidence` 与 `spatial: {referenceId:"unity:…",direction:"right",maxDistance:5,order:"nearest"}`。空间查询排除参照物，仅查启用且可见的静态网格，按世界包围盒最近距离排序，可选 `farthest`。方向要求整个盒子在相应一侧，left/right 对应 X，below/above 对应 Y，behind/front 对应 Z。续页带回原筛选与 `revision`。
 
-- `layout` 可用 `query` 替代 `ids`，传入原 `inventory` 筛选条件（必须 `kind:"static"`）和返回的 `revision`，省略分页字段。按布局轴世界包围盒中心升序排列全部匹配项，保留首项，`gap:"auto"` 同时保留末项。只允许 2–128 个可见静态叶节点，应用前重查，条件或成员变化须重新预览。
+- `layout` 可用 `query` 替代 `ids`，传入原 `inventory` 筛选条件（`kind:"static"` 或 `kind:"assembly"`）和返回的 `revision`，省略分页字段。按布局轴世界包围盒中心升序排列全部匹配项，保留首项，`gap:"auto"` 同时保留末项。只允许 2–128 个可见静态叶节点或整组对象，应用前重查，条件或成员变化须重新预览。
 
 - `layout` 指定 `avoidIds` 和数值 `gap` 后，可选 `skipObstacles:true` 将间距视为下限。沿轴正向越过指定障碍，报告 `extraGap`。首项固定，按 `maxDistance` 限制总位移。只检查目标位置包围盒，不验证移动路径或未列举障碍。不能与固定两端的 `gap:"auto"` 合用。
 
@@ -154,6 +154,8 @@ async def preview_assembly(sdk, reference):
 - 加 `visibleFrom:[x,y,z]` 从世界坐标观察，只选择根内静态三角网格上抽样可见的对象。每件最多试探 5 个面，返回命中点 `sightPoint` 和试探数 `sightTests`。其他静态网格按双面不透明处理，无需碰撞体。初始视线检查不保证屏幕可见，也不保证移动后仍可见。续页和布局复核包含未被名称筛选选中的遮挡物。超过 4096 网格、100 万顶点、50 万面或 800 万射线测试时缩小选区。
 
 - `underId` 只查选中根内指定对象的后代，不含该对象本身。`exactName` 按大小写精确匹配，和模糊 `name` 二选一。指定房间后仍以整个选区为遮挡范围。
+
+- `kind:"assembly"` 将 `underId` 指定节点（默认选区根）的每个直接子节点视为一件，按组根名称和角色匹配。返回组内 `members`、`surfaces`、合并世界包围盒和各层总面数。组内必须全部激活、有可测表面，无禁用渲染器、非静态渲染器、Animator、Animation 或 Rigidbody。每组至多 4096 个节点。空间筛选用整组边界，视线筛选只需一个表面有证据点。移动会带走所有子节点，检查组内成员后再应用。
 
 - 可用 `avoidIds` 同时指定同一根下 1–128 个独立的只读静态障碍物。不能与目标重复或有父子关系。`clearance` 默认 0，允许贴边，拒绝穿透。预览和应用会检查每件与障碍物最终世界包围盒间的最短距离，包括首件。只覆盖点名的邻居和最终位置，未检查移动路径或逐三角形碰撞。
 - 装配按先后顺序执行最多 64 个连接，`plug` 属于 `moving`，间距沿插座前向，扭角以度计。移动受 `maxDistance` 限制，仍需单独检查碰撞。

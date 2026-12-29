@@ -109,7 +109,19 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
-        internal bool Visible(Transform node)
+        internal bool Visible(Transform node,List<Transform> members)
+        {
+            if (members==null) return Visible(node);
+            foreach (var surface in members)
+            {
+                if (!Visible(surface)) continue;
+                evidence[node]=evidence[surface];
+                return true;
+            }
+            return false;
+        }
+
+        private bool Visible(Transform node)
         {
             if (!bodies.TryGetValue(node,out var target)) return false;
             int count=Math.Min(5,target.Faces.Count);
