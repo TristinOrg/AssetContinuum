@@ -40,6 +40,8 @@ python tools/scenereplay.py scene-query --filter Forearm
 
 Replace the placeholder with the actual ticket. A new preview invalidates the previous ticket. The selection must match at apply time. A modified target field, missing target or changed direct parent aborts the operation before any writes. Query again and review a fresh preview if this happens. A ticket is consumed when execution starts, even on conflict.
 
+For direct patches and semantic batches inspect `prefabEffects` before approval. `instanceCount` counts outermost affected instances. Unity can register pending script values as overrides on the edited object. When `undoMayRestartPlayback` is true, Undo/Redo may reset the Animator clock even if the controller reference and current pose survive. Recheck playback in a separate preview.
+
 The operation creates one native Unity Undo group and records prefab instance overrides. Scene and prefab files are never saved automatically. These are scene-instance edits. They do not rewrite the portable definition, update embedded source metadata or regenerate geometry. Use the document patch and compilation APIs for structural edits. See the regeneration rules below.
 
 ## Resource and validation boundaries

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -68,21 +69,32 @@ namespace SceneReplay.Unity.Editor
                 changes.Add(new JObject { ["id"] = id, ["before"] = before, ["after"] = update.DeepClone() });
             }
             var edit = new UnityModelEdit(root, patch);
+            var owners = edit.PrefabOwners.ToArray();
+            var effects = owners.Length == 0 ? null : new JObject
+            {
+                ["instanceCount"] = owners.Length,
+                ["pendingOverridesMayBeRecorded"] = true,
+                ["undoMayRestartPlayback"] = owners.Any(owner =>
+                    owner.GetComponentsInChildren<Animator>(true).Any(a => a.runtimeAnimatorController != null))
+            };
             return Stage(root, changes, edit.AffectedTransformCount, () =>
             {
                 edit.Apply();
                 return edit.ChangedCount;
-            }, verify);
+            }, verify, effects);
         }
 
-        internal static string Stage(GameObject root, JArray changes, int affected, Func<int> apply, Action verify = null)
+        internal static string Stage(GameObject root, JArray changes, int affected, Func<int> apply, Action verify = null,
+            JObject prefabEffects = null)
         {
             pending = apply;
             selection = root;
             verifyContext = verify;
             ticket = Guid.NewGuid().ToString("N");
-            return new JObject { ["ticket"] = ticket, ["root"] = root.name, ["changes"] = changes,
-                ["affectedTransforms"] = affected }.ToString(Formatting.None);
+            var report = new JObject { ["ticket"] = ticket, ["root"] = root.name, ["changes"] = changes,
+                ["affectedTransforms"] = affected };
+            if (prefabEffects != null) report["prefabEffects"] = prefabEffects;
+            return report.ToString(Formatting.None);
         }
 
         /// <summary>Consumes the matching preview only for its original selection.</summary>

@@ -163,6 +163,9 @@ namespace SceneReplay.Unity.Tests
                 var patch=new JObject { ["schema"]="scenereplay.patch/1.0",
                     ["operations"]=new JArray(Restore(left),Restore(right)) };
                 var ticket=JObject.Parse(UnityEditPreview.Preview(root,patch.ToString()));
+                Assert.AreEqual(2,(int)ticket["prefabEffects"]["instanceCount"]);
+                Assert.IsTrue((bool)ticket["prefabEffects"]["undoMayRestartPlayback"]);
+                Assert.IsTrue((bool)ticket["prefabEffects"]["pendingOverridesMayBeRecorded"]);
                 UnityEditPreview.Apply(root,(string)ticket["ticket"]);
                 Assert.AreEqual(Vector3.one,left.localScale);
                 Assert.AreEqual(Vector3.one,right.localScale);

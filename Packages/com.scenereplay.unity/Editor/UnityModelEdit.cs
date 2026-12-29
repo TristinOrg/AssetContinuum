@@ -85,9 +85,12 @@ namespace SceneReplay.Unity.Editor
             foreach (var change in changes) change.Check(root.transform);
         }
 
+        internal IEnumerable<GameObject> PrefabOwners =>
+            changes.Select(c=>c.PrefabOwner).Where(o=>o).Distinct();
+
         internal void Write()
         {
-            foreach (var owner in changes.Select(c=>c.PrefabOwner).Where(o=>o).Distinct())
+            foreach (var owner in PrefabOwners)
                 PreservePrefabState(owner);
             foreach (var change in changes) change.Write();
             applied = true;
