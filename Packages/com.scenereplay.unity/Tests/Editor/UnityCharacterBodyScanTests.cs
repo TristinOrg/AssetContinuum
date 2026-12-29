@@ -66,6 +66,26 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void LaterRegressionsKeepTheCorrectSubmeshTriangleAndSourceAfterTheExampleCap()
+        {
+            using var sample=new SkinnedSample();
+            Surface(sample);
+            sample.Mesh.SetTriangles(new[]{3,3,3,3,4,5},1);
+            var a=Capture(sample,Enumerable.Repeat(0f,10).Concat(new[]{1f,0f}).ToArray());
+            var b=Capture(sample,Enumerable.Repeat(0f,10).Concat(new[]{0f,1f}).ToArray());
+            var result=Scan.Compare(a,b);
+            Assert.AreEqual(8,result["candidate"]["examples"].Count());
+            Assert.AreEqual(0,(int)result["candidate"]["omittedTriangleWitnesses"]);
+            foreach (string kind in new[]{"new","removed"})
+            {
+                var hit=result["issues"].Single(item=>(string)item["kind"]==kind);
+                Assert.AreEqual(kind=="new" ? 10 : 11,(int)hit["frame"]);
+                Assert.AreEqual(kind=="new" ? "candidate" : "baseline",(string)hit["triangleSource"]);
+                CollectionAssert.AreEqual(new[]{0,1},hit["triangles"].ToObject<int[]>());
+            }
+        }
+
+        [Test]
         public void MergedSurfaceChecksAdjacentJointsAndFindsDistantSelfContact()
         {
             using var sample=new SkinnedSample();

@@ -349,6 +349,10 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 
 `wholeBody:true` 默认检查同一子网格中的父子骨区域。`adjacentSelfPairs` 是 `nearSelfPairs` 的子集。共享边界或邻近区域的零穿透触碰不作报警，具有正分离距离的相交计入 `adjacentCrossingPairFrames`。按 `issues[].adjacentJoint` 和 `frame` 优先回查关节附近的折叠。
 
+### 动作问题的三角定位（P330）
+
+`issues` 中 `triangleSource` 指向 `baseline`（消失）或 `candidate`（新增、持续、升级）。用 `first.path`、`second.path` 和各自的 `slot` 取两张网格，`triangles[0]`、`triangles[1]` 分别是该子网格内从零计的三角序号。按 `Mesh.GetTriangles(slot)` 的第 `3 * 序号` 项起读取三个索引，配合相同帧的烘焙顶点复查。每类问题最多 8 条，单边每段最多保留 16384 条定位记录。超过上限用 `omittedTriangleWitnesses` 与 `triangleEvidenceUnavailable` 说明，接触计数与通过条件不受影响。
+
 ### 角色分析与编辑
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。

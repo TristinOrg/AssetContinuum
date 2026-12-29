@@ -16,7 +16,9 @@ namespace SceneReplay.Unity.Editor
     /// neither a solid containment test nor collision detection between sample times.</summary>
     public sealed class UnityCharacterBodyScan
     {
-        private const int MaxRegions=256,ExampleLimit=8;
+        // A later regression may follow hundreds of unchanged contacts. Keep enough
+        // per-take triangle indices to locate it without growing the returned JSON.
+        private const int MaxRegions=256,ExampleLimit=8,WitnessLimit=16384;
         private readonly string clip;
         private readonly float rate;
         private readonly int limit;
@@ -258,7 +260,7 @@ namespace SceneReplay.Unity.Editor
                     else if (a.surface==b.surface && a.slot==b.slot) remote++;
                     if (near && Adjacent(a,b)) adjacent++;
                     hits++;
-                    if (examples.Count<ExampleLimit) examples.Add((frame,i,search.first,search.second));
+                    if (examples.Count<WitnessLimit) examples.Add((frame,i,search.first,search.second));
                 }
                 contacts[frame]=found;
                 crossings[frame]=crossed;
@@ -285,21 +287,29 @@ namespace SceneReplay.Unity.Editor
             finally { tests+=Math.Min(limit,search.tests); }
         }
 
-        private JObject Example(int frame,int pair,string kind)=>new() {
-            ["frame"]=frame,["kind"]=kind,["crossing"]=crossings[frame][pair],["nearJoint"]=pairs[pair].near,
-            ["adjacentJoint"]=Adjacent(pairs[pair].a,pairs[pair].b),
-            ["first"]=pairs[pair].a.Describe(),["second"]=pairs[pair].b.Describe()
-        };
+        private JObject Example(int frame,int pair,string kind)
+        {
+            var hit=new JObject {
+                ["frame"]=frame,["kind"]=kind,["crossing"]=crossings[frame][pair],["nearJoint"]=pairs[pair].near,
+                ["adjacentJoint"]=Adjacent(pairs[pair].a,pairs[pair].b),
+                ["first"]=pairs[pair].a.Describe(),["second"]=pairs[pair].b.Describe()
+            };
+            if (kind!="contact") hit["triangleSource"]=kind=="removed" ? "baseline" : "candidate";
+            int index=examples.FindIndex(e=>e.frame==frame && e.pair==pair);
+            if (index>=0)
+            {
+                var match=examples[index];
+                hit["triangles"]=new JArray(match.first,match.second);
+            }
+            else hit["triangleEvidenceUnavailable"]="witnessLimit";
+            return hit;
+        }
 
         public JObject Report()
         {
             var evidence=new JArray();
-            foreach (var item in examples)
-            {
-                var hit=Example(item.frame,item.pair,"contact");
-                hit["triangles"]=new JArray(item.first,item.second);
-                evidence.Add(hit);
-            }
+            foreach (var item in examples.Take(ExampleLimit))
+                evidence.Add(Example(item.frame,item.pair,"contact"));
             return new JObject {
                 ["clip"]=clip,["frameCount"]=contacts.Length,["frameRate"]=rate,
                 ["complete"]=unverified==0 && next==contacts.Length,["renderers"]=surfaces.Count,
@@ -310,6 +320,7 @@ namespace SceneReplay.Unity.Editor
                 ["crossingPairFrames"]=crossingHits,["ignoredSeamTouches"]=seams,["ignoredNearTouches"]=nearTouches,
                 ["unassignedTriangles"]=unassigned,["triangleTests"]=tests,
                 ["contactFrames"]=hitFrames,["contactPairFrames"]=pairFrames,["firstContactFrame"]=firstHit,
+                ["omittedTriangleWitnesses"]=pairFrames-examples.Count,
                 ["unverifiedFrames"]=unverified+contacts.Length-next,
                 ["firstUnverifiedFrame"]=firstUnknown<0 && next<contacts.Length ? next : firstUnknown,
                 ["reason"]=reason ?? (next<contacts.Length ? "Incomplete take." : null),["examples"]=evidence
