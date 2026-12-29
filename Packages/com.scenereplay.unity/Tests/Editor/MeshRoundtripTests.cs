@@ -11,6 +11,30 @@ using Object=UnityEngine.Object;
 
 namespace SceneReplay.Unity.Tests
 {
+    // Armed synchronously for a test mesh with a unique morph marker during a single save.
+    internal sealed class RoundtripTestImport : AssetPostprocessor
+    {
+        internal static Action<Mesh> OnMesh;
+        internal static string ExpectedName;
+
+        private static void OnPostprocessAllAssets(string[] imported,string[] deleted,string[] moved,string[] from)
+        {
+            if (OnMesh==null) return;
+            foreach (string path in imported)
+            {
+                if (!path.StartsWith("Assets/SceneReplayRoundtrip",StringComparison.Ordinal) ||
+                    !path.EndsWith("/Mesh.asset",StringComparison.Ordinal)) continue;
+                var mesh=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+                if (!mesh || mesh.GetBlendShapeIndex(ExpectedName)<0) continue;
+                var inject=OnMesh;
+                OnMesh=null;
+                inject(mesh);
+                EditorUtility.SetDirty(mesh);
+                return;
+            }
+        }
+    }
+
     public sealed class MeshRoundtripTests
     {
         private string folder,output;
@@ -27,6 +51,7 @@ namespace SceneReplay.Unity.Tests
             folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","RoundtripTest"));
             Assert.IsNotEmpty(folder);
             mesh=sample.Mesh;
+            mesh.AddBlendShapeFrame("Marker"+Guid.NewGuid().ToString("N"),100,new Vector3[6],null,null);
             mesh.subMeshCount=2;
             mesh.SetTriangles(new[]{0,1,2},0);
             mesh.SetTriangles(new[]{3,4,5},1);
@@ -200,6 +225,64 @@ namespace SceneReplay.Unity.Tests
                 case "range": request["maxDisplacement"]=.01; break;
             }
             Assert.Throws<ArgumentException>(()=>Run(request));
+        }
+
+        [TestCase("binding")]
+        [TestCase("uv")]
+        [TestCase("morph")]
+        [TestCase("weights")]
+        public void ImportChangesWithIdenticalCountsRollBackTheOutput(string channel)
+        {
+            var ticket=SaveRequest();
+            var folders=AssetDatabase.GetSubFolders("Assets");
+            var before=UnitySelectionStamp.Capture(instance);
+            RoundtripTestImport.ExpectedName=mesh.GetBlendShapeName(1);
+            RoundtripTestImport.OnMesh=copy=>
+            {
+                output=Path.GetDirectoryName(AssetDatabase.GetAssetPath(copy)).Replace('\\','/');
+                if (channel=="binding")
+                {
+                    var poses=copy.bindposes;
+                    poses[0].m03+=.01f;
+                    copy.bindposes=poses;
+                }
+                else if (channel=="uv")
+                {
+                    var uv=copy.uv;
+                    uv[0].x+=.01f;
+                    copy.uv=uv;
+                }
+                else if (channel=="morph")
+                {
+                    copy.ClearBlendShapes();
+                    copy.AddBlendShapeFrame("Smile",100,new Vector3[6],null,null);
+                    copy.AddBlendShapeFrame(RoundtripTestImport.ExpectedName,100,new Vector3[6],null,null);
+                }
+                else
+                {
+                    var weights=copy.boneWeights;
+                    weights[0].boneIndex0=1;
+                    copy.boneWeights=weights;
+                }
+            };
+            try
+            {
+                var failure=Assert.Throws<ArgumentException>(()=>
+                {
+                    var saved=Run(ticket);
+                    output=Path.GetDirectoryName((string)saved["prefab"]).Replace('\\','/');
+                });
+                StringAssert.Contains("mesh streams or skin",failure.Message);
+                Assert.IsNotEmpty(output);
+                Assert.IsFalse(AssetDatabase.IsValidFolder(output));
+                CollectionAssert.AreEquivalent(folders,AssetDatabase.GetSubFolders("Assets"));
+                Assert.AreEqual(before,UnitySelectionStamp.Capture(instance));
+            }
+            finally
+            {
+                RoundtripTestImport.OnMesh=null;
+                RoundtripTestImport.ExpectedName=null;
+            }
         }
 
         [TestCase("winding")]

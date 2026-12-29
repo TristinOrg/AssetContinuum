@@ -41,6 +41,13 @@ namespace SceneReplay.Unity.Editor
             return state.Result;
         }
 
+        internal static string SkinContent(Mesh mesh)
+        {
+            var state=new State();
+            state.SkinData(mesh,true);
+            return state.Result;
+        }
+
         // Exclude transient instance IDs when comparing a saved part across Editor sessions.
         internal static string CollisionContent(Transform part)
         {
@@ -291,7 +298,13 @@ namespace SceneReplay.Unity.Editor
                 if (mesh.blendShapeCount>1024) throw Limit();
                 hash.Append(mesh.blendShapeCount);
                 for (int i=0;i<mesh.blendShapeCount;i++) hash.Append(skin.GetBlendShapeWeight(i));
-                if (!first) return;
+                if (first) SkinData(mesh);
+            }
+
+            internal void SkinData(Mesh mesh,bool includeCount=false)
+            {
+                if (mesh.blendShapeCount>1024) throw Limit();
+                if (includeCount) hash.Append(mesh.blendShapeCount);
                 // Bind poses, influences beyond four and morph deltas are not in the normal vertex streams.
                 var poses=mesh.bindposes;
                 Charge(64L*poses.Length);

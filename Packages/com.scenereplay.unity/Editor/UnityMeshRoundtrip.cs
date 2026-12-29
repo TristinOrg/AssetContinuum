@@ -142,10 +142,14 @@ namespace SceneReplay.Unity.Editor
                 UnityPrefabBindings.Verify(target.Root,instance);
                 var renderer=instance.GetComponentsInChildren<Renderer>(true)[target.Index];
                 if (Original(renderer)!=target.Mesh) throw Error("renderer no longer matches its Prefab.");
+                var binding=UnitySelectionStamp.SkinContent(target.Mesh);
                 copy=UnityEngine.Object.Instantiate(target.Mesh);
                 copy.name=target.Mesh.name;
                 copy.vertices=positions;
                 copy.RecalculateBounds();
+                // A postprocessor can change the just-created mesh in place without
+                // changing the object reference, vertex positions or channel counts.
+                var geometry=UnitySelectionStamp.MeshContent(copy);
 
                 var guid=AssetDatabase.CreateFolder("Assets","SceneReplayRoundtrip");
                 if (string.IsNullOrEmpty(guid)) throw Error("failed to create output folder.");
@@ -182,6 +186,8 @@ namespace SceneReplay.Unity.Editor
                     Original(prefab.GetComponentsInChildren<Renderer>(true)[target.Index])!=copy ||
                     !copy.vertices.SequenceEqual(positions))
                     throw Error("saved variant did not preserve source link or mesh.");
+                if (UnitySelectionStamp.MeshContent(copy)!=geometry || UnitySelectionStamp.SkinContent(copy)!=binding)
+                    throw Error("mesh streams or skin data changed while saving.");
                 UnityPrefabBindings.Verify(instance,prefab);
                 if (renderer is SkinnedMeshRenderer && !(bool)UnityCharacterSkin.Analyze(prefab,false)["valid"])
                     throw Error("saved variant has invalid skin data.");
