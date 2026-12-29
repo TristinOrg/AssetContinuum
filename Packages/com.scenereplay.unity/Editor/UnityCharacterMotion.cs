@@ -157,9 +157,39 @@ namespace SceneReplay.Unity.Editor
             return samples.ToArray();
         }
 
+        // Also watch previously unbound channels: an unsaved curve can be added
+        // between preview and apply without changing the controller asset on disk.
+        private static string BlendStamp(GameObject source,JObject request)
+        {
+            var names=request["edits"]?.OfType<JObject>()
+                .Where(e=>(string)e["kind"] is "blendShape" or "wardrobe")
+                .Select(e=>(string)e["name"]).Distinct().ToArray();
+            if (names==null || names.Length==0) return "";
+            var targets=source.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                .Where(s=>s.sharedMesh && names.Any(n=>s.sharedMesh.GetBlendShapeIndex(n)>=0));
+            var bindings=targets.SelectMany(s=>s.GetComponentsInParent<Animator>(true)
+                .Where(a=>a.runtimeAnimatorController)
+                .Select(a=>(animator:a,path:AnimationUtility.CalculateTransformPath(s.transform,a.transform))));
+            var result=new System.Text.StringBuilder();
+            foreach (var group in bindings.GroupBy(x=>x.animator))
+            {
+                var animator=group.Key;
+                var controller=animator.runtimeAnimatorController;
+                var paths=new System.Collections.Generic.HashSet<string>(group.Select(x=>x.path));
+                foreach (var clip in controller.animationClips.Where(c=>c).Distinct().OrderBy(c=>c.name,StringComparer.Ordinal).Take(Limit))
+                {
+                    if (!AnimationUtility.GetCurveBindings(clip).Any(b=>b.type==typeof(SkinnedMeshRenderer) &&
+                        paths.Contains(b.path) && names.Any(n=>b.propertyName=="blendShape."+n))) continue;
+                    result.Append('|').Append(UnitySessionId.Of(animator)).Append(':').Append(animator.isActiveAndEnabled)
+                        .Append(':').Append(UnitySessionId.Of(controller)).Append(':').Append(UnitySelectionStamp.MotionContent(clip));
+                }
+            }
+            return result.ToString();
+        }
+
         internal static string Stamp(GameObject source,JObject request)
         {
-            var stamp=UnityCharacterExpressions.Stamp(source);
+            var stamp=UnityCharacterExpressions.Stamp(source)+BlendStamp(source,request);
             if (request["motionCheck"] is not JToken options) return stamp;
             try
             {

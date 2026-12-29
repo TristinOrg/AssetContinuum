@@ -11,6 +11,45 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class CharacterMotionTests
     {
+        [TestCase(false,false)]
+        [TestCase(true,false)]
+        [TestCase(false,true)]
+        [TestCase(true,true)]
+        public void UnsavedExpressionCurvesExpirePreview(bool parent,bool added)
+        {
+            using var actor=new SkinnedSample();
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","ExpressionTicket"));
+            Assert.IsNotEmpty(folder);
+            var owner=parent ? new GameObject("Owner") : actor.Root;
+            try
+            {
+                if (parent) actor.Root.transform.SetParent(owner.transform,false);
+                var clip=new AnimationClip();
+                AssetDatabase.CreateAsset(clip,folder+"/Drive.anim");
+                var path=AnimationUtility.CalculateTransformPath(actor.Skin.transform,owner.transform);
+                var channel=EditorCurveBinding.FloatCurve(path,typeof(SkinnedMeshRenderer),"blendShape.Smile");
+                if (!added) AnimationUtility.SetEditorCurve(clip,channel,AnimationCurve.Linear(0,10,1,40));
+                owner.AddComponent<Animator>().runtimeAnimatorController=
+                    AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Drive.controller",clip);
+                JToken Preview()=>UnityModelAgent.Run(actor.Root,"{'mode':'character','action':'preview',"+
+                    "'edits':[{'kind':'blendShape','name':'Smile','weight':65}]}")["ticket"];
+                void Apply(JToken ticket)=>UnityModelAgent.Run(actor.Root,
+                    "{'mode':'character','action':'apply','ticket':'"+ticket+"'}");
+                var old=Preview();
+                Assert.IsNotNull(old);
+                AnimationUtility.SetEditorCurve(clip,channel,AnimationCurve.Linear(0,20,1,50));
+                StringAssert.Contains("shape.character.changed",Assert.Throws<InvalidOperationException>(()=>Apply(old)).Message);
+                Assert.AreEqual(0,actor.Skin.GetBlendShapeWeight(0));
+                Apply(Preview());
+                Assert.AreEqual(65,actor.Skin.GetBlendShapeWeight(0));
+            }
+            finally
+            {
+                if (parent) UnityEngine.Object.DestroyImmediate(owner);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
         [TestCase("","Smile",true)]
         [TestCase("Hips","Smile",false)]
         [TestCase("","SmileWide",false)]

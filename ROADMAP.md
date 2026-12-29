@@ -97,7 +97,7 @@
 - **人物**　保留新接触检查，已有相交可选择 `maxContactGrowth` 并回查峰值时刻。SD UnityChan 侧翻验证了仅看新增接触漏掉的加重情况。三角面分离距离仅用于筛查，离散采样与选面策略仍可能漏检。
 - **投入边界**　当前可复现的误改与漏报已设回归。暂不增加通用场景生成、连续碰撞求解或更多建模器。下一次扩展需要独立项目中可重现的新失败，或能量化减少审核与返工的对照证据。
 
-- **下一步**　P181 检查表情预览后控制器曲线被原地修改时，旧票据是否仍会应用。优先复用已有动画版本检查。
+- **下一步**　P182 检查实际多层控制器与表情覆盖的边界，尤其截断时是否给 AI 足够的未验证提示，已有能力满足时转向交接验证。
 
 | 同一 GridWorld 墙体变更 | 首次交付 | 失败修正 | 两段合计 | 返工 | 按题面要求复核 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -196,6 +196,7 @@
 | P178 跨骨架动画路径定位 | 同一 Unity 官方 animation-jobs-samples 的 ChomperAttack 泛型动作在 Chomper 匹配 87/87 条非空变换路径，在 DefaultMale_Humanoid 仅 2/87 |
 | P179 跨来源 Humanoid 肌肉动画 | Unity 2022.3.62f3 中 [Standard Assets Characters](https://github.com/Unity-Technologies/Standard-Assets-Characters/tree/8f185aa3c782d824976653dd6a6476312daad241) 的 defaultfemale_rig 与 P169 项目 DefaultMale_Humanoid 使用各自有效 Avatar，原导入配置 |
 | P180 表情动画接管提示 | P175 的 three-vrm 角色经 Blender 4.5.18 由 GLB 几何转为 FBX，Unity 2022.3 读到 57 个面部通道 |
+| P181 表情预览版本复核 | 即使不请求 motionCheck，也复查 blendShape 与 wardrobe 相关的父级控制器曲线 |
 
 P71–P100 的生成实验已结束，试验数据仅作为历史记录。保留独立的参考轮廓测量。头发、服装和面部生成交给创作工具，角色编辑限于有验证依据的部件和参数。已测少量角色的编辑器播放。未验证任意控制器、实时性能、自动蒙皮、布料模拟或任意网格的通用捏脸。
 
@@ -644,6 +645,8 @@ Every milestone should include, where applicable:
 - **P179 · 跨来源 Humanoid 肌肉动画**　Unity 2022.3.62f3 中 [Standard Assets Characters](https://github.com/Unity-Technologies/Standard-Assets-Characters/tree/8f185aa3c782d824976653dd6a6476312daad241) 的 defaultfemale_rig 与 P169 项目 DefaultMale_Humanoid 使用各自有效 Avatar，原导入配置。女性 RunForwardsJump_Frame01、StandingJump_Frame01 均为 1.3 秒肌肉片段。每组按 11 个等间隔时刻对照原生 PlayableGraph，关闭 Foot IK 和根运动。另建单层默认状态控制器，按 60 Hz 含首尾每组 79 个时刻对照原生 Animator.Update。四组各 55 个骨位，SceneReplay 私有骨架采样与同目标原生播放的局部位置最大差 1.87e-9 以内，Quaternion.Angle 报告最大差 0 度，源实例版本均未变。相对首帧旋转峰值约 23.15 和 9.97 度，排除空播放。复用原生重定向，不增加自研求解器。只验证骨架播放，未测足滑、动作接触和多层过渡。
 
 - **P180 · 表情动画接管提示**　P175 的 three-vrm 角色经 Blender 4.5.18 由 GLB 几何转为 FBX，Unity 2022.3 读到 57 个面部通道。为验证接管，在隔离实例添加测试控制器。原预览只说明编辑值，未定位覆盖曲线。现按父 Animator、渲染器相对路径和完整表情名提示可能覆盖的片段。Angry 通道预览后仍为 0，应用及新进程重载为 65，控制器播放 0 秒和 0.5 秒为 10 和 25，预览正确指出 Takeover。路径与同名前缀专项从 2/3 到 3/3，2022.3 全套 936/936，Unity 6 包 805/805。绑定提示不代表活动状态，未覆盖脚本驱动或 VRM 表情混合。
+
+- **P181 · 表情预览版本复核**　即使不请求 motionCheck，也复查 blendShape 与 wardrobe 相关的父级控制器曲线。原地修改或新增曲线时，根节点与选区外父级控制器四种情况原先两版均 0/4，修后相关专项两版各 28/28。复用 P180 真实 57 通道角色，修改 Angry 绑定后旧票据拒绝且权重仍为 0，重新预览应用及保存为 65，播放读到新曲线的 20 和 35。按每控制器前 64 个片段检查，未覆盖运行时脚本。
 
 ## Delivery history
 
