@@ -76,7 +76,7 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
     async def test_layout_snapshot_pins_one_complete_query_and_previews_without_apply(self):
         rows = [{"id": "a"}, {"id": "b"}]
         self.call.side_effect = [dict(revision="r1", rows=rows, next=None, matched=2),
-                                 {"ticket": "t", "changes": [{"id": "b"}]}, {"changed": 1}]
+                                 {"ticket": "t", "changes": [{"id": "b"}], "fixedIds": ["a"], "obstacles": ["unity:5"]}, {"changed": 1}]
         filters = dict(kind="assembly", underId="unity:10", exactName="Shelf")
         snapshot = await self.sdk.layout_snapshot(**filters)
         self.call.assert_awaited_once()
@@ -119,7 +119,7 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
             self.call.assert_awaited_once()
 
     async def test_pinned_obstacles_match_preview(self):
-        plan = dict(ticket="t", changes=[{"id": "a"}])
+        plan = dict(ticket="t", changes=[{"id": "a"}], fixedIds=["b"])
         self.call.side_effect = [dict(revision="r", rows=[dict(id="a"), dict(id="b")], matched=2),
                                  dict(revision="v", rows=[dict(id="z")], matched=1),
                                  dict(plan, obstacles=["z"]), dict(plan, obstacles=["b"])]
@@ -145,7 +145,11 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
             self.call.return_value = dict(ticket="t", changes=[dict(id=k) for k in ids])
             with self.assertRaises(SceneReplayError):
                 await self.sdk.preview_layout(snapshot, axis="y", gap=1)
-        self.call.return_value = dict(ticket="t", changes=[{"id": "b"}])
+        for fixed in (None, ["a", "a"], ["a", "b"], ["a", "x"], ["a", {}]):
+            self.call.return_value = dict(ticket="t", changes=[{"id": "b"}], fixedIds=fixed)
+            with self.assertRaises(SceneReplayError):
+                await self.sdk.preview_layout(snapshot, axis="y", gap="auto")
+        self.call.return_value = dict(ticket="t", changes=[{"id": "b"}], fixedIds=["c", "a"], obstacles=[])
         plan = await self.sdk.preview_layout(snapshot, axis="y", gap="auto")
         self.assertEqual("t", plan["ticket"])
 

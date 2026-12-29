@@ -188,6 +188,10 @@ class SceneReplay:
             selected.remove(key)
         if len(selected) != (2 if gap == "auto" else 1):
             raise SceneReplayError("Unexpected number of fixed layout targets")
+        fixed = result.get("fixedIds")
+        if (not isinstance(fixed, list) or len(fixed) != len(selected)
+                or not all(isinstance(key, str) for key in fixed) or set(fixed) != selected):
+            raise SceneReplayError("Fixed layout targets differ from the reviewed selection")
         return result
 
     async def capture(self):
