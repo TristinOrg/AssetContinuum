@@ -65,6 +65,39 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void EqualAreaFringeShiftIsNotMistakenForAnUnchangedEye()
+        {
+            var clear=(Color32[])pixels.Clone();
+            Mark(pixels,0,81,64,9);
+            Mark(pixels,1,87,64,9);
+            var report=Read(clear);
+            var eye=report["regions"]["leftEye"];
+            Assert.AreEqual(0f,(float)eye["hairSignalDelta"],.0001f);
+            Assert.AreEqual("redistributed",(string)report["eyeCues"]["leftEye"]["hairSignal"]);
+            var c=eye["comparison"];
+            Assert.AreEqual("compositeOnly",(string)c["change"]);
+            Assert.Greater((float)c["gainedHairFraction"],0);
+            Assert.AreEqual((float)c["lostHairFraction"],(float)c["gainedHairFraction"],.0001f);
+            Assert.AreEqual("belowThreshold",(string)report["eyeCues"]["rightEye"]["change"]);
+        }
+
+        [Test]
+        public void HiddenAndVisibleChangesRemainSeparate()
+        {
+            var clear=(Color32[])pixels.Clone();
+            Mark(clear,1,84,66,7);
+            Mark(clear,1,44,66,7);
+            Mark(pixels,1,44,66,7);
+            var regions=Read(clear)["regions"];
+            Assert.AreEqual("revealedOnly",(string)regions["leftEye"]["comparison"]["change"]);
+            var visible=regions["rightEye"]["comparison"];
+            Assert.AreEqual("bothPasses",(string)visible["change"]);
+            Assert.Greater((float)visible["bothFraction"],0);
+            Assert.AreEqual(0f,(float)visible["compositeOnlyFraction"]);
+            Assert.IsNull(Read(null)["regions"]["leftEye"]["comparison"]);
+        }
+
+        [Test]
         public void ClippedMarksAndBlankRevealedFacesCannotClaimStability()
         {
             Mark(pixels,0,64,28,18);

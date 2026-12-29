@@ -339,6 +339,12 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 
 先核对 `available`、`signal`、`crossesLowerEdge`，再看各方向的 `heightTrend`、`widthTrend` 和 `delta`。排查过厚刘海时结合眼区信号和同机位原图。低于眼线 0.35 个眼距的长发、贴图纹理与审美偏好不能由这些数值推断。
 
+### 发片位移和局部表情（P328）
+
+检查 `layers.face.regions.<区域>.comparison`。`compositeOnly` 表示变化只在完整图达到阈值，`revealedOnly` 提示移除所选层后才明显，`bothPasses` 需要同时检查两图。`belowThreshold` 仅指未达 4 个采样点且占窗口至少 4% 的报告门槛。`compositeOnlyFraction`、`revealedOnlyFraction`、`bothFraction` 把两次渲染的变化分成互斥区域。
+
+`gainedHairFraction` 与 `lostHairFraction` 描述受所选层影响的区域进出，净量很小仍可标记 `redistributed`。颜色、光照和底层表情同样会影响差值。只能确定变化在哪次渲染出现，不能仅凭这些字段断言发束发生了几何位移。
+
 ### 角色分析与编辑
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。

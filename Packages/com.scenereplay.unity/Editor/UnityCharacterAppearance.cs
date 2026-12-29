@@ -130,6 +130,7 @@ namespace SceneReplay.Unity.Editor
             report["eyeSpacingPixels"]=new JArray(input.Spacing);
             report["markSensitivity"]=sensitivity;
             report["hairFractionSensitivity"]=.04f;
+            if (isolated) report["comparisonLimits"]="At least 4 samples and 4% of the window. Signals compare rendered pixels, not physical coverage or expression intent.";
             var regions=new JObject();
             var cues=new JObject();
             int measured=0;
@@ -140,9 +141,11 @@ namespace SceneReplay.Unity.Editor
                 regions[key]=entry;
                 var boxes=new JArray();
                 var samples=new Color32[w*h];
+                var composite=isolated ? new Color32[w*h] : null;
                 var marks=new JObject[2];
                 var affected=new float[2];
                 int changed=0;
+                int onlyFull=0,onlyClear=0,both=0,gained=0,lost=0;
                 long error=0;
                 for (int row=0;row<2;row++)
                 {
@@ -166,16 +169,30 @@ namespace SceneReplay.Unity.Editor
                             return;
                         }
                         int i=input.Index(row,front,px,py),j=y*w+x;
-                        if (input.HairSignal(i)) hair++;
+                        bool signal=input.HairSignal(i);
+                        if (signal) hair++;
                         var c=input.Clear(i);
                         if (Difference(c,background)>=Threshold) visible++;
                         luma[j]=(299*c.r+587*c.g+114*c.b)/1000;
-                        if (row==0) samples[j]=c;
+                        if (row==0)
+                        {
+                            samples[j]=c;
+                            if (isolated) composite[j]=input.Full(i);
+                        }
                         else
                         {
                             var a=samples[j];
                             error+=Math.Abs(a.r-c.r)+Math.Abs(a.g-c.g)+Math.Abs(a.b-c.b);
-                            if (Difference(a,c)>=Threshold) changed++;
+                            bool revealedChange=Difference(a,c)>=Threshold;
+                            if (revealedChange) changed++;
+                            if (!isolated) continue;
+                            bool visibleChange=Difference(composite[j],input.Full(i))>=Threshold;
+                            if (visibleChange && revealedChange) both++;
+                            else if (visibleChange) onlyFull++;
+                            else if (revealedChange) onlyClear++;
+                            bool previous=Difference(composite[j],a)>=Threshold;
+                            if (!previous && signal) gained++;
+                            if (previous && !signal) lost++;
                         }
                     }
                     if (isolated && uniform && visible<w*h*.05f)
@@ -197,6 +214,20 @@ namespace SceneReplay.Unity.Editor
                 entry["hairSignalFraction"]=new JArray(affected);
                 float hairDelta=affected[1]-affected[0];
                 entry["hairSignalDelta"]=hairDelta;
+                float Fraction(int count)=>(float)count/(w*h);
+                bool Significant(int count)=>count>=4 && Fraction(count)>=.04f;
+                // A fringe can move across an eye while covering the same total area.
+                // Keep both directions and distinguish a change only visible under it.
+                string movement=Significant(gained-lost) ? "more" : Significant(lost-gained) ? "less" :
+                    Significant(gained+lost) ? "redistributed" : "stable";
+                string change=Significant(onlyFull+both) ?
+                    Significant(onlyClear+both) ? "bothPasses" : "compositeOnly" :
+                    Significant(onlyClear+both) ? "revealedOnly" : "belowThreshold";
+                entry["comparison"]=new JObject {
+                    ["change"]=change,["hairSignal"]=movement,
+                    ["compositeOnlyFraction"]=Fraction(onlyFull),["revealedOnlyFraction"]=Fraction(onlyClear),
+                    ["bothFraction"]=Fraction(both),["gainedHairFraction"]=Fraction(gained),
+                    ["lostHairFraction"]=Fraction(lost) };
                 string trend="unresolved";
                 if (marks.All(m=>m["height"]!=null))
                 {
@@ -205,8 +236,7 @@ namespace SceneReplay.Unity.Editor
                     entry["centerYDelta"]=(float)marks[1]["centerY"]-(float)marks[0]["centerY"];
                     trend=delta<=-sensitivity ? "narrower" : delta>=sensitivity ? "wider" : "stable";
                 }
-                if (eye) cues[key]=new JObject { ["markHeight"]=trend,
-                    ["hairSignal"]=hairDelta>=.04f ? "more" : hairDelta<=-.04f ? "less" : "stable" };
+                if (eye) cues[key]=new JObject { ["markHeight"]=trend,["hairSignal"]=movement,["change"]=change };
             }
 
             foreach (bool left in new[]{true,false})
