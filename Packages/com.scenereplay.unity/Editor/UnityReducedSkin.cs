@@ -29,9 +29,16 @@ namespace SceneReplay.Unity.Editor
                 if (after.GetTopology(i)!=MeshTopology.Triangles || before.GetTopology(i)!=MeshTopology.Triangles ||
                     (before.GetIndexCount(i)==0)!=(after.GetIndexCount(i)==0))
                     throw new InvalidOperationException("Changed material region "+i);
-            if (before.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0) &&
-                !after.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0))
-                throw new InvalidOperationException("Missing UV0.");
+            // Unity UV channels can contain up to four shader inputs per vertex.
+            for (int channel=0;channel<8;channel++)
+            {
+                var attribute=UnityEngine.Rendering.VertexAttribute.TexCoord0+channel;
+                if (!before.HasVertexAttribute(attribute)) continue;
+                if (!after.HasVertexAttribute(attribute))
+                    throw new InvalidOperationException($"Missing UV{channel}.");
+                if (before.GetVertexAttributeDimension(attribute)!=after.GetVertexAttributeDimension(attribute))
+                    throw new InvalidOperationException($"Changed UV{channel} dimension.");
+            }
             if (!(bool)UnityCharacterSkin.Analyze(variant,false)["valid"])
                 throw new InvalidOperationException("Invalid skin weights or bindings.");
         }

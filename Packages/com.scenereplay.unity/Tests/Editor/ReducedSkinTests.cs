@@ -13,6 +13,9 @@ namespace SceneReplay.Unity.Tests
         [TestCase("pose")]
         [TestCase("bind")]
         [TestCase("uv")]
+        [TestCase("uv1")]
+        [TestCase("uv7")]
+        [TestCase("dimension")]
         [TestCase("bone")]
         public void VerifyVariant(string fault)
         {
@@ -24,6 +27,8 @@ namespace SceneReplay.Unity.Tests
             {
                 sample.Mesh.ClearBlendShapes();
                 sample.Mesh.uv=new Vector2[6];
+                sample.Mesh.uv2=new Vector2[6];
+                sample.Mesh.SetUVs(7,new Vector4[6]);
                 AssetDatabase.CreateAsset(sample.Mesh,folder+"/Original.asset");
                 var source=PrefabUtility.SaveAsPrefabAsset(sample.Root,folder+"/Source.prefab");
                 instance=(GameObject)PrefabUtility.InstantiatePrefab(source);
@@ -31,6 +36,9 @@ namespace SceneReplay.Unity.Tests
                 var copy=Object.Instantiate(sample.Mesh);
                 copy.triangles=new[]{0,1,2};
                 if (fault=="uv") copy.uv=null;
+                if (fault=="uv1") copy.uv2=null;
+                if (fault=="uv7") copy.uv8=null;
+                if (fault=="dimension") copy.uv8=new Vector2[6];
                 if (fault=="bind") copy.bindposes=new[]{Matrix4x4.identity,Matrix4x4.identity};
                 if (fault=="bone") skin.bones=new[]{skin.bones[1],skin.bones[0]};
                 if (fault=="pose")
@@ -44,7 +52,13 @@ namespace SceneReplay.Unity.Tests
                 var saved=PrefabUtility.SaveAsPrefabAsset(instance,folder+"/Variant.prefab");
                 void Check()=>UnityReducedSkin.VerifyBindings(source,saved,source.GetComponent<SkinnedMeshRenderer>());
                 if (fault=="valid") Check();
-                else Assert.Throws<InvalidOperationException>(Check);
+                else
+                {
+                    var failure=Assert.Throws<InvalidOperationException>(Check);
+                    if (fault=="uv1") StringAssert.Contains("Missing UV1",failure.Message);
+                    if (fault=="uv7") StringAssert.Contains("Missing UV7",failure.Message);
+                    if (fault=="dimension") StringAssert.Contains("UV7 dimension",failure.Message);
+                }
             }
             finally
             {
