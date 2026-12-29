@@ -23,7 +23,11 @@ namespace SceneReplay.Unity.Editor
             {
                 if (required!=null && !required.Contains(node)) continue;
                 if (required==null && (!paths.Add((node.parent,node.name)) || node.name.Contains("/")))
-                    throw new ArgumentException("shape.character.motion: ambiguous animation paths.");
+                {
+                    string path=node==root ? node.name : AnimationUtility.CalculateTransformPath(node,root);
+                    string reason=node.name.Contains("/") ? "slash in node name" : "duplicate sibling name";
+                    throw new ArgumentException($"shape.character.motion: ambiguous animation paths. {reason}: {path}");
+                }
                 var clone=EditorUtility.CreateGameObjectWithHideFlags(node.name,HideFlags.HideAndDontSave);
                 SceneManager.MoveGameObjectToScene(clone,scene);
                 var t=clone.transform;

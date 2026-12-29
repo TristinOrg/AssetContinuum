@@ -354,7 +354,22 @@ namespace SceneReplay.Unity.Tests
                 var missing=EditorCurveBinding.FloatCurve("OtherRig/Head",typeof(Transform),"m_LocalScale.y");
                 AnimationUtility.SetEditorCurve(first,missing,AnimationCurve.Linear(0,1,1,2));
                 StringAssert.Contains("OtherRig/Head",Assert.Throws<ArgumentException>(()=>Call(Batch(1))).Message);
+                var auxiliary=new GameObject("OtherRig").transform;
+                auxiliary.SetParent(actor.Root.transform,false);
+                var socket=new GameObject("Socket").transform;
+                socket.SetParent(auxiliary,false);
                 AnimationUtility.SetEditorCurve(first,missing,null);
+                var track=EditorCurveBinding.FloatCurve("OtherRig/Socket",typeof(Transform),"m_LocalScale.y");
+                AnimationUtility.SetEditorCurve(first,track,AnimationCurve.Linear(0,1,1,2));
+                Assert.IsNotNull(Call(Batch(1))["ticket"]);
+                var duplicate=new GameObject("Socket").transform;
+                duplicate.SetParent(auxiliary,false);
+                duplicate.gameObject.SetActive(false);
+                StringAssert.Contains("duplicate sibling name: OtherRig/Socket",
+                    Assert.Throws<ArgumentException>(()=>Call(Batch(1))).Message);
+                duplicate.SetParent(actor.Root.transform,false);
+                Assert.IsNotNull(Call(Batch(1))["ticket"]);
+                AnimationUtility.SetEditorCurve(first,track,null);
                 var pair=Batch(2);
                 pair[0]["review"]=pair[1]["review"]=true;
                 Assert.Throws<ArgumentException>(()=>Call(pair));

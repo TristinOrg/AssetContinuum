@@ -97,7 +97,7 @@
 - **人物**　保留新接触检查，已有相交可选择 `maxContactGrowth` 并回查峰值时刻。SD UnityChan 侧翻验证了仅看新增接触漏掉的加重情况。三角面分离距离仅用于筛查，离散采样与选面策略仍可能漏检。
 - **投入边界**　当前可复现的误改与漏报已设回归。暂不增加通用场景生成、连续碰撞求解或更多建模器。下一次扩展需要独立项目中可重现的新失败，或能量化减少审核与返工的对照证据。
 
-- **下一步**　P178 检查不同来源角色的 Avatar 和动画片段兼容性，对照 Unity 原生重定向，验证不兼容输入的失败提示。
+- **下一步**　P179 以真正的 Humanoid 肌肉片段和不同来源的有效 Avatar 验证 Unity 原生跨角色播放，分别核对多个时间点和非目标绑定。
 
 | 同一 GridWorld 墙体变更 | 首次交付 | 失败修正 | 两段合计 | 返工 | 按题面要求复核 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -193,6 +193,7 @@
 | P175 表情通道保护 | [three-vrm 独立样本](https://github.com/pixiv/three-vrm/tree/d381848d37a6342b9e4b0c1dc94a91e0d0b95648/packages/three-vrm/examples/models) 的 VRM1_Constraint_Twist_Sample 有 18 个预设表情 |
 | P176 变体多 UV 保护 | 源网格已有的 UV0 至 UV7 现在逐项核对通道存在性与分量数 |
 | P177 隔离独立动画层级 | 同一父节点下两个 Generic Animator 分别只有 Head 和 LeftHand 时，原 Resolve 错误合并 |
+| P178 跨骨架动画路径定位 | 同一 Unity 官方 animation-jobs-samples 的 ChomperAttack 泛型动作在 Chomper 匹配 87/87 条非空变换路径，在 DefaultMale_Humanoid 仅 2/87 |
 
 P71–P100 的生成实验已结束，试验数据仅作为历史记录。保留独立的参考轮廓测量。头发、服装和面部生成交给创作工具，角色编辑限于有验证依据的部件和参数。已测少量角色的编辑器播放。未验证任意控制器、实时性能、自动蒙皮、布料模拟或任意网格的通用捏脸。
 
@@ -635,6 +636,8 @@ Every milestone should include, where applicable:
 - **P176 · 变体多 UV 保护**　源网格已有的 UV0 至 UV7 现在逐项核对通道存在性与分量数。两版原检查各 5/8，漏掉 UV1、UV7 整套丢失及四分量缩为二分量。Unity 2022.3 另以 P169 Chomper 的 9147 点、75 绑定模型在隔离副本将 UV0 复制为 UV1，删一面生成关联变体。原检查放过删除 UV1 的候选，修后保留通道时通过、删除时拒绝。此为真实角色注入测试，非原生多 UV 资产。修后回传及绑定专项 2022.3 为 47/47，Unity 6 为 46/46。不验证各通道内容或自动转移。
 
 - **P177 · 隔离独立动画层级**　同一父节点下两个 Generic Animator 分别只有 Head 和 LeftHand 时，原 Resolve 错误合并。Unity 官方 animation-jobs-samples 的 DefaultMale_Generic 和 Chomper 单独解析得到 49 和 4 个角色骨位，组合选择仍暴露 45 个部分匹配。现在无有效人形 Avatar 且候选来自独立动画分支时返回空映射及明确风险，单独选择仍可用。无骨位候选的动画道具不会阻断。两版初测各 25/26，修后 2022.3 全套 934/934（含临时双 FBX 用例），Unity 6 包 802/802。此检查只隔离名称推断，未实现跨骨架权重迁移。
+
+- **P178 · 跨骨架动画路径定位**　同一 Unity 官方 animation-jobs-samples 的 ChomperAttack 泛型动作在 Chomper 匹配 87/87 条非空变换路径，在 DefaultMale_Humanoid 仅 2/87。Unity SampleAnimation 比较动作 20% 和 50% 时刻，旋转变化超过 0.1 度的节点分别为 68 和 0。只比较初始姿态与中点会误计人形的 51 个变化。已有检查正确拒绝缺路径对象；同名兄弟虽已拒绝但未定位，现指出具体冲突路径与原因。真实样本复制末端同名关节及停用同名节点回归通过，2022.3 专项 44/44 含临时 FBX 测试，Unity 6 专项 43/43。泛型轨道不等价于 Humanoid 肌肉重定向。
 
 ## Delivery history
 
