@@ -110,6 +110,39 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void DensePlanarBlockersKeepNearestHitAndStayWithinSightBudget()
+        {
+            b.gameObject.SetActive(false);
+            c.gameObject.SetActive(false);
+            var mesh=new Mesh();
+            try
+            {
+                const int strips=500;
+                var vertices=new Vector3[4*strips];
+                var triangles=new int[6*strips*40];
+                for (int i=0;i<strips;i++)
+                {
+                    float x=2f*i/strips-1, end=2f*(i+1)/strips-1;
+                    int j=4*i;
+                    vertices[j]=new Vector3(x,-1,0);
+                    vertices[j+1]=new Vector3(end,-1,0);
+                    vertices[j+2]=new Vector3(x,1,0);
+                    vertices[j+3]=new Vector3(end,1,0);
+                    var pair=new[]{j,j+1,j+2,j+2,j+1,j+3};
+                    for (int n=0;n<40;n++) pair.CopyTo(triangles,(40*i+n)*6);
+                }
+                mesh.vertices=vertices;
+                mesh.triangles=triangles;
+                a.GetComponent<MeshFilter>().sharedMesh=mesh;
+                for (int i=1;i<12;i++) Object.Instantiate(a,root.transform).position=Vector3.forward*i;
+                var page=UnitySceneFleet.Run(root,Sight());
+                Assert.AreEqual(1,(int)page["matched"]);
+                Assert.AreEqual(0,(float)page["rows"][0]["sightPoint"][2],.0001f);
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        [Test]
         public void DetailedMeshUsesProjectedExtremesBeyondHiddenCenters()
         {
             b.gameObject.SetActive(false);

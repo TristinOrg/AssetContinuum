@@ -21,6 +21,47 @@ namespace SceneReplay.Unity.Editor
             internal Bounds LocalBox;
             internal Matrix4x4 Frame;
             internal readonly List<Face> Faces=new();
+            private const int BlockSize=32;
+            private readonly List<Bounds> blocks=new();
+
+            internal void Add(Vector3 a,Vector3 b,Vector3 c)
+            {
+                if (Faces.Count%BlockSize==0) blocks.Add(new Bounds(a,Vector3.zero));
+                var box=blocks[blocks.Count-1];
+                box.Encapsulate(a);
+                box.Encapsulate(b);
+                box.Encapsulate(c);
+                blocks[blocks.Count-1]=box;
+                Faces.Add(new Face(a,b,c));
+            }
+
+            internal float Hit(Vector3 eye,Vector3 segment,bool any,ref int remaining)
+            {
+                float best=float.PositiveInfinity;
+                var ray=new Ray(eye,segment);
+                float length=segment.magnitude;
+                for (int i=0;i<blocks.Count;i++)
+                {
+                    if (blocks.Count>4 && length>1e-5f)
+                    {
+                        if (--remaining<0) throw Limit();
+                        var box=blocks[i];
+                        // Bounds only discard distant blocks. Keep boundary and planar hits.
+                        float pad=1e-5f+1e-6f*(length+box.center.magnitude);
+                        box.Expand(pad*2);
+                        if (!box.Contains(eye) && (!box.IntersectRay(ray,out float entry) ||
+                            entry>length*1.00001f+pad)) continue;
+                    }
+                    int end=Math.Min(Faces.Count,(i+1)*BlockSize);
+                    for (int j=i*BlockSize;j<end;j++)
+                    {
+                        if (--remaining<0) throw Limit();
+                        best=Mathf.Min(best,Faces[j].Hit(eye,segment));
+                        if (any && best<=1) return best;
+                    }
+                }
+                return best;
+            }
         }
 
         private readonly struct Face
@@ -108,7 +149,7 @@ namespace SceneReplay.Unity.Editor
                         var b=world[indices[j+1]];
                         var c=world[indices[j+2]];
                         if (Vector3.Cross(b-a,c-a).sqrMagnitude>0)
-                            body.Faces.Add(new Face(a,b,c));
+                            body.Add(a,b,c);
                     }
                 }
             }
@@ -178,10 +219,7 @@ namespace SceneReplay.Unity.Editor
                         Vector3.Scale(target.LocalBox.extents,direction)*.95f);
                 var segment=sample-eye;
                 if (segment.sqrMagnitude==0) continue;
-                float first=float.PositiveInfinity;
-                if ((remaining-=target.Faces.Count)<0) throw Limit();
-                foreach (var face in target.Faces)
-                    first=Mathf.Min(first,face.Hit(eye,segment));
+                float first=target.Hit(eye,segment,false,ref remaining);
                 if (first>1.00001f) continue;
                 var point=eye+segment*first;
                 if (Blocked(target,point-eye)) continue;
@@ -199,11 +237,7 @@ namespace SceneReplay.Unity.Editor
             {
                 if (--remaining<0) throw Limit();
                 if (other==target || !line.Intersects(other.Box)) continue;
-                foreach (var face in other.Faces)
-                {
-                    if (--remaining<0) throw Limit();
-                    if (face.Hit(eye,segment)<=1) return true;
-                }
+                if (other.Hit(eye,segment,true,ref remaining)<=1) return true;
             }
             return false;
         }
