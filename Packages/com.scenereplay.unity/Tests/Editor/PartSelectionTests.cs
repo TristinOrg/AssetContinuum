@@ -64,6 +64,22 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void UnsavedTargetsCannotIssueOrReusePersistentIdentity()
+        {
+            const string query = "{'where':{'exactName':'Tile'},'captureSet':true}";
+            const string edit = "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]},'expectedSet':[]}";
+            Assert.Throws<System.InvalidOperationException>(() => UnityPartSelection.Select(root, query));
+            Assert.Throws<System.InvalidOperationException>(() => UnityPartSelection.Select(root, edit));
+        }
+
+        [TestCase("{'where':{'name':'Tile'},'expectedSet':[]}")]
+        [TestCase("{'where':{'name':'Tile'},'captureSet':1}")]
+        [TestCase("{'where':{'name':'Tile'},'captureSet':true,'edit':{'translate':[0,1,0]}}")]
+        [TestCase("{'where':{'name':'Tile'},'expectedSet':true,'edit':{'translate':[0,1,0]}}")]
+        public void InvalidSetGuardIsRejected(string request) =>
+            Assert.Throws<System.ArgumentException>(() => UnityPartSelection.Select(root, request));
+
+        [Test]
         public void ChangedCountRejectsBatchAndClearsOldApproval()
         {
             const string edit = "{'where':{'exactName':'Tile'},'expectedCount':3,'edit':{'translate':[0,1,0]}}";

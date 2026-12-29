@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEditor;
 
 namespace SceneReplay.Unity.Editor
 {
@@ -16,7 +17,8 @@ namespace SceneReplay.Unity.Editor
             JObject request = JObject.Parse(json, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
             if (request["edit"] != null) UnityEditPreview.Clear();
             if (request["where"] is not JObject where || where.Count == 0 ||
-                request.Properties().Any(p => p.Name != "where" && p.Name != "edit" && p.Name != "expectedCount"))
+                request.Properties().Any(p => p.Name != "where" && p.Name != "edit" && p.Name != "expectedCount" &&
+                    p.Name != "captureSet" && p.Name != "expectedSet"))
                 throw new ArgumentException("shape.selection.required: provide a non-empty where object.");
             var allowed = new[] { "role", "shapeType", "colorRole", "rigRole", "material", "tag", "name", "exactName", "idPrefix" };
             foreach (var field in where.Properties())
@@ -27,6 +29,12 @@ namespace SceneReplay.Unity.Editor
             if (request["edit"] != null && (edit == null || edit.Count == 0 ||
                 edit.Properties().Any(p => p.Name != "translate" && p.Name != "scaleBy")))
                 throw new ArgumentException("shape.selection.edit: specify translate or scaleBy.");
+            var capture = request["captureSet"];
+            var reviewed = request["expectedSet"];
+            if (capture != null && (edit != null || capture.Type != JTokenType.Boolean) ||
+                reviewed != null && (edit == null || reviewed.Type != JTokenType.Array))
+                throw new ArgumentException("shape.selection.set: captureSet is a query flag. Supply expectedSet on edits.");
+            bool guarded = (bool?)capture == true || reviewed != null;
             var expected = request["expectedCount"];
             if (expected != null && (edit == null || expected.Type != JTokenType.Integer ||
                 !int.TryParse(expected.ToString(), out int count) || count < 1 || count > 64))
@@ -51,7 +59,11 @@ namespace SceneReplay.Unity.Editor
                 if (!where.Properties().All(p => Matches(part, id, data, p.Name, (string)p.Value))) continue;
                 hits++;
                 if (parts.Count < 100) parts.Add(new JObject { ["id"] = id, ["name"] = part.name });
-                if (edit == null) continue;
+                if (edit == null)
+                {
+                    if (guarded && hits <= 64) selected.Add(part);
+                    continue;
+                }
                 if (hits > 64) throw new ArgumentException("shape.selection.limit: narrow the selection to 64 parts.");
                 for (var parent = part.parent; parent != null; parent = parent.parent)
                     if (selected.Contains(parent))
@@ -68,12 +80,35 @@ namespace SceneReplay.Unity.Editor
                     } }
                 });
             }
-            if (edit == null) return new JObject { ["total"] = hits, ["parts"] = parts,
-                ["truncated"] = hits > parts.Count }.ToString(Newtonsoft.Json.Formatting.None);
+            JArray identity = null;
+            if (guarded)
+            {
+                if (hits < 1 || hits > 64 || string.IsNullOrEmpty(root.scene.path) || root.scene.isDirty)
+                    throw new InvalidOperationException("shape.selection.set: save the scene and select 1 to 64 parts.");
+                identity = new JArray(PersistentId(root.transform));
+                foreach (var id in selected.Select(PersistentId).OrderBy(id => id, StringComparer.Ordinal))
+                    identity.Add(id);
+                if (reviewed != null && !JToken.DeepEquals(identity, reviewed))
+                    throw new InvalidOperationException("shape.selection.set: reviewed objects changed. Query again.");
+            }
+            if (edit == null)
+            {
+                var report = new JObject { ["total"] = hits, ["parts"] = parts, ["truncated"] = hits > parts.Count };
+                if (guarded) report["selectionSet"] = identity;
+                return report.ToString(Newtonsoft.Json.Formatting.None);
+            }
             if (expected != null && hits != (int)expected)
                 throw new ArgumentException($"shape.selection.count: expected {expected}, matched {hits}. Review the new set.");
             if (hits == 0) throw new ArgumentException("shape.selection.empty: no matching parts.");
             return UnityEditPreview.Preview(root, new ShapeJsonSerializer().Serialize(patch));
+        }
+
+        private static string PersistentId(Transform part)
+        {
+            var id = GlobalObjectId.GetGlobalObjectIdSlow(part);
+            if (id.targetObjectId == 0 || GlobalObjectId.GlobalObjectIdentifierToObjectSlow(id) != part)
+                throw new InvalidOperationException("shape.selection.set: object has no persistent scene identity.");
+            return id.ToString();
         }
 
         private static bool Matches(Transform part, string id, UnityPartSemantics data, string key, string value)
