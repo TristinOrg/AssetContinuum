@@ -83,7 +83,7 @@ namespace SceneReplay.Unity.Editor
             return new JObject { ["bookmark"]=locator };
         }
 
-        private static JObject ResolveBookmark(GameObject root,JObject request)
+        internal static JObject ResolveBookmark(GameObject root,JObject request,bool includeCandidates=true)
         {
             UnityMeshEdit.Fields(request,"action","bookmark");
             var bookmark=request["bookmark"] as JObject;
@@ -100,6 +100,9 @@ namespace SceneReplay.Unity.Editor
 
             JObject Refuse(string reason)
             {
+                // Script approval only consumes the refusal reason. Inventory can hash an
+                // entire unrelated hierarchy and is reserved for interactive recovery.
+                if (!includeCandidates) return new JObject { ["resolved"]=false,["reason"]=reason };
                 string name=(string)bookmark["name"];
                 var hints=Inventory(root,new JObject { ["name"]=name.Substring(0,Math.Min(128,name.Length)),
                     ["kind"]="static",["limit"]=8 });

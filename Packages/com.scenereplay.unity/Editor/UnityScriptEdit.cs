@@ -124,10 +124,7 @@ namespace SceneReplay.Unity.Editor
             if (focus is JObject selector && selector["bookmark"] != null)
             {
                 UnityMeshEdit.Fields(selector, "bookmark");
-                var evidence = UnitySceneFleet.Run(root, new JObject
-                {
-                    ["action"] = "resolve", ["bookmark"] = selector["bookmark"]
-                });
+                var evidence = UnitySceneFleet.ResolveBookmark(root, selector, includeCandidates: false);
                 if ((bool?)evidence["resolved"] != true)
                     throw new InvalidOperationException("shape.script.bookmark: " + (string)evidence["reason"]);
                 focus = evidence["nodeId"];
