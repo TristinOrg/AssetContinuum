@@ -210,6 +210,19 @@ async def fit(sdk, reference):
 
 用返回的 `stamp`、`positions`、`submeshes` 组成 `mode=roundtrip, action=preview` 请求，并显式给出正的 `maxDisplacement`。坐标是 Unity 网格局部静止位置 XYZ，位移上限也使用该单位。位置按原顶点索引排列，三角形索引按原子网格顺序返回。回传前核对顶点身份，预览会复查来源、索引和位移，返回 `changed`、`affectedSlots` 和 `peakDisplacement`。
 
+仓库的 [Blender 适配器](../../tools/blender_positions.py) 可在 Blender 的 Python 环境中使用。将仓库的 `tools` 加入 `sys.path`，将导出结果作为字典 `payload` 传入。示例假定已核对目标顶点和局部单位。
+
+```python
+from blender_positions import create, collect
+obj = create(payload)
+for index in approved_indices:
+    obj.data.vertices[index].co.z += 0.01
+obj.data.update()
+preview_request = collect(obj, payload, 0.011)
+```
+
+保留原始 `payload`，只编辑网格，退回对象模式后调用 `collect`。适配器通过顶点 ID 恢复次序，按材质槽核对有向三角形，遇到改拓扑、丢 ID、变换对象、有修改器等情况会拒绝。它不启动外部程序，不传输原材质和骨骼，也不执行外部模型内的脚本。用 `blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python tools/test_blender_positions.py` 复测。
+
 确认范围后，在同一实例上发送 `{"mode":"roundtrip","action":"save","ticket":"预览返回的值"}`。新请求会替换或消费上一张回传票据。保存重新检查来源，从 Prefab 资产创建隔离副本，生成专属目录内的 `Mesh.asset` 和 `Variant.prefab`，返回 `mesh` 和 `prefab` 路径。变体沿用资产的根变换，不会带入场景摆放，不改当前实例，不覆盖原 FBX。保存前只预览，保存后若不采用，可在确认没有新引用后删除这次的目录。此操作创建资产，不进入场景 Undo。
 
 此路径只适合小幅改形。保留原始法线、切线、UV、权重和表情增量，不重新求解光照、碰撞网格或其他 LOD。它无法证明没有折面、穿插、错误选区或动作中的剔除。大幅度调整需在目标光照和实际动作下复查。
