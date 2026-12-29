@@ -118,7 +118,7 @@ public static class ResumeTrial
     static void Faults(JObject records)
     {
         int directWrites = 0, prevented = 0;
-        foreach (string fault in new[] { "clean", "factor", "uv", "normal", "sign", "pose" })
+        foreach (string fault in new[] { "clean", "factor", "uv", "normal", "sign", "pose", "uv1", "color", "orthogonal" })
         foreach (bool guarded in new[] { false, true })
         {
             var root = EditorSceneManager.OpenScene(Path).GetRootGameObjects()[0];
@@ -132,6 +132,10 @@ public static class ResumeTrial
                 var mesh = go.GetComponent<MeshFilter>().sharedMesh;
                 if (fault == "uv") mesh.uv = mesh.uv.Reverse().ToArray();
                 if (fault == "normal") mesh.normals = mesh.normals.Select(n => -n).ToArray();
+                if (fault == "uv1") mesh.uv2 = mesh.uv.Select(uv => uv + Vector2.one).ToArray();
+                if (fault == "color") mesh.colors = Enumerable.Repeat(Color.red, mesh.vertexCount).ToArray();
+                if (fault == "orthogonal")
+                    mesh.normals = mesh.normals.Select(n => Mathf.Abs(n.x) > .5f ? Vector3.up : Vector3.right).ToArray();
                 if (fault == "sign")
                     mesh.tangents = mesh.tangents.Select(t => new Vector4(t.x, t.y, t.z, -t.w)).ToArray();
                 if (fault == "pose")
