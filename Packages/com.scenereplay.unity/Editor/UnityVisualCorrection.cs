@@ -99,6 +99,8 @@ namespace SceneReplay.Unity.Editor
                         Try(trial,pass);
                     }
                 }
+                // Preserve exact first-pass solutions before trying a raster-derived estimate.
+                if (pass==1 && best.Score<1 && !Exhausted()) Try(controls.UniformEstimate(initial),pass);
             }
 
             bool improved=best!=initial;

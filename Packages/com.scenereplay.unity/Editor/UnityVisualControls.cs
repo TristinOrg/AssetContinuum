@@ -140,6 +140,54 @@ namespace SceneReplay.Unity.Editor
             return new UnityGeometryEdit.Plan(root,new JArray(edit),changes);
         }
 
+        // A local uniform scale changes orthographic silhouette area quadratically.
+        // Use only isolated projections that agree. The normal search still renders
+        // the candidate against every training view before accepting it.
+        internal float[] UniformEstimate(Evaluation observed)
+        {
+            if (Geometry || target==root.transform) return null;
+            var surfaces=root.GetComponentsInChildren<MeshRenderer>().Where(r=>r.enabled).ToArray();
+            var own=surfaces.Where(r=>r.transform.IsChildOf(target)).ToArray();
+            if (own.Length==0) return null;
+            var box=own[0].bounds;
+            foreach (var renderer in own) box.Encapsulate(renderer.bounds);
+            float pixels=Size/frame.Span;
+            var center=(box.center-frame.Center)*pixels+Vector3.one*(Size*.5f);
+            var radius=box.extents*pixels*1.4f+Vector3.one*2;
+            var ratios=new List<float>();
+            for (int k=1;k<=3;k++)
+            {
+                if (frame.Masks[k]==null) continue;
+                int x=k==3?2:0,y=k==2?2:1;
+                bool Intersects(MeshRenderer renderer)
+                {
+                    if (renderer.transform.IsChildOf(target)) return false;
+                    var other=renderer.bounds;
+                    var gap=(other.center-box.center)*pixels;
+                    return Mathf.Abs(gap[x])<=radius[x]+other.extents[x]*pixels &&
+                        Mathf.Abs(gap[y])<=radius[y]+other.extents[y]*pixels;
+                }
+                if (surfaces.Any(Intersects)) continue;
+                int lo(int d)=>Mathf.Max(0,Mathf.FloorToInt(center[d]-radius[d]));
+                int hi(int d)=>Mathf.Min(Size,Mathf.CeilToInt(center[d]+radius[d]));
+                int l=lo(x),r=hi(x),b=lo(y),t=hi(y),actual=0,expected=0;
+                bool clipped=false;
+                for (int j=b;j<t;j++)
+                    for (int i=l;i<r;i++)
+                    {
+                        int idx=j*Size+i;
+                        if (observed.Masks[k][idx]) actual++;
+                        if (!frame.Masks[k][idx]) continue;
+                        expected++;
+                        if (i==l || j==b || i==r-1 || j==t-1) clipped=true;
+                    }
+                if (!clipped && actual>=64 && expected>=64) ratios.Add(Mathf.Sqrt((float)expected/actual));
+            }
+            if (ratios.Count<2 || ratios.Max()-ratios.Min()>.05f) return null;
+            float change=Mathf.Clamp(ratios.Average()-1,-.5f,.5f);
+            return Mathf.Abs(change)<.01f ? null : new[]{change,change,change,0f,0f,0f};
+        }
+
         // Solve from measured orthographic extents when fitting an axis-aligned root. General
         // rotations and a nested focus use the iterative solver instead of mistaking AABBs for local axes.
         internal float[] Estimate(Bounds source)

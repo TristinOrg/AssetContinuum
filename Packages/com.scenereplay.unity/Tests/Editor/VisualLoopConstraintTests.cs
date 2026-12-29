@@ -43,6 +43,26 @@ namespace SceneReplay.Unity.Tests
         private JObject Preview()=>UnityModelAgent.Run(root,request.ToString());
 
         [Test]
+        public void IsolatedUniformErrorsUseTrainingAreasAndValidateAnIndependentView()
+        {
+            left.localScale=Vector3.one*.8f;
+            right.localScale=Vector3.one*1.2f;
+            request.Remove("checks");
+            request["minIoU"]=.95;
+            var stamp=UnitySelectionStamp.Capture(root);
+            var plan=Preview();
+            Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
+            Assert.IsTrue((bool)plan["ready"],plan.ToString());
+            Assert.IsNull(plan["after"]["views"]["iso"]);
+            Assert.GreaterOrEqual((float)plan["holdout"]["allViewsMinIoU"],.95f);
+            UnityEditPreview.Apply(root,(string)plan["ticket"]);
+            Assert.Less((left.localScale-Vector3.one).magnitude,.05f);
+            Assert.Less((right.localScale-Vector3.one).magnitude,.05f);
+            Undo.PerformUndo();
+            Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
+        }
+
+        [Test]
         public void PreviewPreservesUnrecordedPrefabScale()
         {
             var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","LoopPose"));
