@@ -45,8 +45,15 @@ namespace SceneReplay.Unity.Tests
                 // A previous script posed both bones without recording prefab overrides.
                 var before=head.localRotation=Quaternion.Euler(8,7,-13);
                 var other=sibling.localRotation=Quaternion.Euler(3,7,-1);
+                var skin=instance.GetComponent<SkinnedMeshRenderer>();
+                bool receive=skin.receiveShadows=!skin.receiveShadows;
+                bool offscreen=skin.updateWhenOffscreen=!skin.updateWhenOffscreen;
+                skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.TwoSided;
                 void Check(Quaternion expected)
                 {
+                    Assert.AreEqual(receive,skin.receiveShadows);
+                    Assert.AreEqual(offscreen,skin.updateWhenOffscreen);
+                    Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.TwoSided,skin.shadowCastingMode);
                     Assert.AreSame(controller,animator.runtimeAnimatorController);
                     Assert.Less(Quaternion.Angle(expected,head.localRotation),.08f,"head");
                     Assert.Less(Quaternion.Angle(other,sibling.localRotation),.08f,"sibling");
@@ -54,7 +61,6 @@ namespace SceneReplay.Unity.Tests
                     Assert.AreEqual(Quaternion.identity,asset.transform.Find("Hips/Sibling").localRotation);
                 }
 
-                var skin=instance.GetComponent<SkinnedMeshRenderer>();
                 skin.SetBlendShapeWeight(0,35);
                 string[] Overrides()=>System.Array.ConvertAll(PrefabUtility.GetPropertyModifications(instance),
                     m=>$"{m.target}.{m.propertyPath}={m.value} {m.objectReference}");

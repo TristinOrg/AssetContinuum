@@ -23,6 +23,8 @@ namespace SceneReplay.Unity.Editor
         private readonly List<(GameObject node,string name)> names=new();
         private readonly List<(Animator animator,Avatar avatar,RuntimeAnimatorController controller)> animators=new();
         private readonly List<(Transform bone,Vector3 position,Quaternion rotation,Vector3 scale)> bones=new();
+        private readonly List<(SkinnedMeshRenderer skin,bool enabled,bool receive,
+            UnityEngine.Rendering.ShadowCastingMode cast,bool offscreen)> visibility=new();
         private readonly List<(SkinnedMeshRenderer skin,Mesh mesh,Material[] slots,float[] weights)> skins=new();
 
         internal UnityCharacterPoseState(GameObject root,bool preview,bool rebinding=false)
@@ -60,6 +62,7 @@ namespace SceneReplay.Unity.Editor
                 var weights=new float[s.sharedMesh ? s.sharedMesh.blendShapeCount : 0];
                 for (int i=0;i<weights.Length;i++) weights[i]=s.GetBlendShapeWeight(i);
                 skins.Add((s,s.sharedMesh,s.sharedMaterials,weights));
+                visibility.Add((s,s.enabled,s.receiveShadows,s.shadowCastingMode,s.updateWhenOffscreen));
             }
             if (!preview)
                 Undo.RegisterCompleteObjectUndo(bones.Select(p=>(Object)p.bone).Concat(skins.Select(p=>p.skin))
@@ -105,6 +108,13 @@ namespace SceneReplay.Unity.Editor
                 if (a.runtimeAnimatorController!=controller) a.runtimeAnimatorController=controller;
             }
             RestorePose();
+            foreach (var (s,enabled,receive,cast,offscreen) in visibility)
+            {
+                if (s.enabled!=enabled) s.enabled=enabled;
+                if (s.receiveShadows!=receive) s.receiveShadows=receive;
+                if (s.shadowCastingMode!=cast) s.shadowCastingMode=cast;
+                if (s.updateWhenOffscreen!=offscreen) s.updateWhenOffscreen=offscreen;
+            }
         }
 
         // Animator.avatar can reset arm, finger and expression values immediately.
