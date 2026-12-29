@@ -444,6 +444,16 @@ summary, images = sdk.split_reviews(proposal)
 
 真实材质视图通过独立预览相机拍摄当前蒙皮姿势，使用各槽原材质和固定灯光，不复制角色脚本。限制为 100 万顶点、256 个渲染器，需启用图形设备。头像还需要可识别的头骨。已在内置管线验证，场景灯光、后处理和自定义渲染管线效果可能不同。无图形设备时继续用 `"review":true`，几何四视图只适合核对形状和可见性，不代表贴图或逐槽颜色。
 
+**MToon 试光、眼部与运动检查**
+
+角色 tint 可以附加 rimStrength（0–1，乘以原轮廓光 RGB）、shadingShift（-1–1）与 toonStrength（0–1），对应 _RimColor、_ShadingShiftFactor、_ShadingToonyFactor。先读实际颜色，color 仍必填。若无相应属性，拒绝写入。用相同灯光和相机比较。
+
+UnitySurfaceStyle.IrisCopy 接收可读的 sRGB 贴图、一到两个不重叠的虹膜 UV 矩形、色调、相对高光坐标与强度。返回新贴图，保留 alpha，调用方负责另存到独立材质。先检查是否已有高光层。固定绘制的高光不会跟随视线与灯光。
+
+在每个动作姿势和弹簧更新后调用 UnityCharacterContacts.MeasureFrame(target, slot, blocker, blockerSlot, frame)。例如以头骨为参考，目标为虹膜槽、遮挡物为头发槽，+Z 朝观察者。negativeX 和 positiveX 各自返回目标索引去重后的样本数及被前方三角形覆盖的数量。不考虑透明度、背面剔除或未选物体。intersects 表示三角形相接或相交。大面积检测可以传 coverage: false。连续检查要覆盖动作首尾，切换片段前预热并单独检查切换过程。
+
+使用可选 UniVRM 适配器时，在编辑模式的独立实例调用 Vrm10SpringEdit.Anchor(instance, head, selectedRoots)。指定已有弹簧链的首关节，参考点必须位于它们上方。保留未选链与碰撞体。先检查作用范围，过多锚定会削弱头发惯性。另存变体、重启重播验证后再接受。
+
 **局部脸部轮廓与短发分层**
 
 下面是编辑器 C# 接口。使用独立场景实例，先从原始绑定姿态确认朝向、眼高、下巴和脸部半宽，选择皮肤所在子网格索引。头骨局部 +Y 向上、+Z 向前，距离以头骨绑定空间单位计。以下为示例输入。

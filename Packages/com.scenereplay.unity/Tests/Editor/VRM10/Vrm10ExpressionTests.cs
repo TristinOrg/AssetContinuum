@@ -50,6 +50,25 @@ namespace SceneReplay.Unity.Tests
             Selection.activeGameObject=root;
         }
 
+        [Test]
+        public void SpringCentersAreScopedValidatedAndUndoable()
+        {
+            var instance=root.GetComponent<Vrm10Instance>();
+            var chain=face.gameObject.AddComponent<VRM10SpringBoneJoint>();
+            var spring=new Vrm10InstanceSpringBone.Spring("Front");
+            spring.Joints.Add(chain);
+            instance.SpringBone.Springs.Add(spring);
+            Assert.Throws<ArgumentException>(()=>Vrm10SpringEdit.Anchor(instance,root.transform,
+                face.transform,other.transform));
+            Assert.IsNull(spring.Center);
+            Undo.IncrementCurrentGroup();
+            Assert.AreEqual(1,Vrm10SpringEdit.Anchor(instance,root.transform,face.transform));
+            Assert.AreEqual(0,Vrm10SpringEdit.Anchor(instance,root.transform,face.transform));
+            Undo.FlushUndoRecordObjects();
+            Undo.PerformUndo();
+            Assert.IsNull(instance.SpringBone.Springs[0].Center);
+        }
+
         [TearDown]
         public void TearDown()
         {

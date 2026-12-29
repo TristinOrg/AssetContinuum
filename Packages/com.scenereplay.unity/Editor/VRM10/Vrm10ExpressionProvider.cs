@@ -9,6 +9,33 @@ using UnityEngine;
 
 namespace SceneReplay.Unity.Editor
 {
+    /// <summary>Use UniVRM's native center on explicitly selected chains in a scene variant.</summary>
+    public static class Vrm10SpringEdit
+    {
+        public static int Anchor(Vrm10Instance instance,Transform center,params Transform[] roots)
+        {
+            if (!instance || EditorUtility.IsPersistent(instance) || !instance.gameObject.scene.IsValid() ||
+                EditorApplication.isPlayingOrWillChangePlaymode || !center || !center.IsChildOf(instance.transform) ||
+                roots==null || roots.Length==0 || roots.Distinct().Count()!=roots.Length)
+                throw new ArgumentException("shape.spring: select distinct scene chains in edit mode.");
+            var selected=roots.Select(root=>
+            {
+                if (!root || root==center || !root.IsChildOf(center))
+                    throw new ArgumentException("shape.spring: center must be above the selected chain.");
+                var matches=instance.SpringBone.Springs.Where(s=>s!=null && s.Joints.Count>0 &&
+                    s.Joints[0] && s.Joints[0].transform==root).ToArray();
+                if (matches.Length!=1 || matches[0].Joints.Any(j=>!j || !j.transform.IsChildOf(root)))
+                    throw new ArgumentException("shape.spring: missing, ambiguous or detached chain.");
+                return matches[0];
+            }).Where(s=>s.Center!=center).ToArray();
+            if (selected.Length==0) return 0;
+            Undo.RecordObject(instance,"Anchor secondary motion");
+            foreach (var spring in selected) spring.Center=center;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(instance);
+            return selected.Length;
+        }
+    }
+
     [InitializeOnLoad]
     internal sealed class Vrm10ExpressionProvider : ICharacterExpressionProvider
     {
