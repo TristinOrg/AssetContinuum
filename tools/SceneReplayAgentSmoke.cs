@@ -25,6 +25,41 @@ public static class SceneReplayAgentSmoke
         return (JObject)reply["data"];
     }
 
+    private static void ContinueMergedChair()
+    {
+        const string first = "Assets/Merged.unity", second = "Assets/SeatVariant.unity";
+        JObject Open(string path)
+        {
+            var scene = EditorSceneManager.OpenScene(path);
+            Selection.activeGameObject = scene.GetRootGameObjects().Single();
+            return Run("scene-regions");
+        }
+
+        var before = Open(first);
+        var filter = Selection.activeGameObject.GetComponentInChildren<MeshFilter>();
+        var original = filter.sharedMesh;
+        var vertices = original.vertices;
+        var slots = filter.GetComponent<Renderer>().sharedMaterials;
+        var plan = Run("scene-plan", "scale seat wider 5%");
+        Run("scene-apply", (string)plan["ticket"]);
+        var after = Run("scene-regions");
+        var expected = (JObject)before.DeepClone();
+        var seat = expected["regions"].Single(r => (string)r["role"] == "furniture.seat");
+        var edited = after["regions"].Single(r => (string)r["role"] == "furniture.seat");
+        if (Math.Abs((double)edited["size"][0] - 1.05 * (double)seat["size"][0]) > 1e-5)
+            throw new Exception("Seat width did not change by 5%.");
+        seat["size"][0] = edited["size"][0].DeepClone();
+        if (!JToken.DeepEquals(expected, after) || !vertices.SequenceEqual(original.vertices) ||
+            !slots.SequenceEqual(filter.GetComponent<Renderer>().sharedMaterials))
+            throw new Exception("Follow-up changed protected chair geometry or materials.");
+        if ((int)Run("scene-persist")["changed"] != 1 || filter.sharedMesh == original ||
+            !EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene(), second))
+            throw new Exception("Could not persist separate seat variant.");
+        if (!JToken.DeepEquals(before, Open(first)) || !JToken.DeepEquals(after, Open(second)))
+            throw new Exception("Follow-up did not preserve both chair versions.");
+        Debug.Log("MERGED_PASS Restore");
+    }
+
     private static JObject Character(string request)
     {
         File.WriteAllText("character.json",JObject.Parse(request).ToString());
@@ -409,6 +444,7 @@ public static class SceneReplayAgentSmoke
         RestoreBookmark();
         ResumeScript();
         ResumeTrial.Restore();
+        ContinueMergedChair();
         Debug.Log("AGENT_PASS Restore");
     }
 }
