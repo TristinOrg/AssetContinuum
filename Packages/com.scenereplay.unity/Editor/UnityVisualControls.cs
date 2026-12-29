@@ -140,6 +140,8 @@ namespace SceneReplay.Unity.Editor
             return new UnityGeometryEdit.Plan(root,new JArray(edit),changes);
         }
 
+        internal bool IsNestedTransform=>!Geometry && target!=root.transform;
+
         // A local uniform scale changes orthographic silhouette area quadratically.
         // Use only isolated projections that agree. The normal search still renders
         // the candidate against every training view before accepting it.

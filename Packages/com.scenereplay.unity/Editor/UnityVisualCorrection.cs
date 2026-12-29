@@ -99,8 +99,45 @@ namespace SceneReplay.Unity.Editor
                         Try(trial,pass);
                     }
                 }
-                // Preserve exact first-pass solutions before trying a raster-derived estimate.
-                if (pass==1 && best.Score<1 && !Exhausted()) Try(controls.UniformEstimate(initial),pass);
+                if (pass==1 && controls.IsNestedTransform && best.Score<1 && !Exhausted())
+                {
+                    // Compare two independent paths. A coarse scale must not derail
+                    // an exact translation or win by merely beating a worse seed.
+                    var axisBest=best;
+                    var axisValues=values;
+                    int axisSteps=steps.Count;
+                    best=initial;
+                    values=new float[controls.Count];
+                    Try(controls.UniformEstimate(initial),pass);
+                    // Overlapping silhouettes can leave too few isolated views for area fitting.
+                    // Probe a linked scale around the best uniform solution without carrying translation.
+                    float Mean()=> (values[0]+values[1]+values[2])/3f;
+                    void Probe(float d)
+                    {
+                        if (Mathf.Abs(d)<=.5f && d!=0) Try(new[]{d,d,d,0f,0f,0f},pass);
+                    }
+                    if (limit-evaluations>=14)
+                    {
+                        Probe(increment);
+                        Probe(-increment);
+                        for (float radius=increment/2;radius>=increment/64 && !Exhausted() && best.Score<1;radius/=2)
+                        {
+                            float center=Mean();
+                            Probe(center-radius);
+                            Probe(center+radius);
+                        }
+                    }
+                    if (best.Score<=axisBest.Score+Epsilon)
+                    {
+                        best=axisBest;
+                        values=axisValues;
+                        while (steps.Count>axisSteps) steps.RemoveAt(steps.Count-1);
+                    }
+                    else
+                    {
+                        while (axisSteps>0) steps.RemoveAt(--axisSteps);
+                    }
+                }
             }
 
             bool improved=best!=initial;

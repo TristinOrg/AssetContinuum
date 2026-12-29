@@ -43,7 +43,21 @@ namespace SceneReplay.Unity.Tests
         private JObject Preview()=>UnityModelAgent.Run(root,request.ToString());
 
         [Test]
-        public void IsolatedUniformErrorsUseTrainingAreasAndValidateAnIndependentView()
+        public void OverlappingPartsRecoverUniformScaleWithoutUsingHoldout()
+        {
+            left.localScale=Vector3.one;
+            left.localPosition=-.275f*Vector3.right;
+            right.localPosition=new Vector3(.275f,.32f,.28f);
+            request["reference"]=UnityVisualReference.Run(root,new JObject { ["action"]="capture" })["reference"];
+            request["maxRounds"]=3;
+            request["passes"]=2;
+            CheckUniformErrors();
+        }
+
+        [Test]
+        public void IsolatedUniformErrorsUseTrainingAreasAndValidateAnIndependentView()=>CheckUniformErrors();
+
+        private void CheckUniformErrors()
         {
             left.localScale=Vector3.one*.8f;
             right.localScale=Vector3.one*1.2f;
