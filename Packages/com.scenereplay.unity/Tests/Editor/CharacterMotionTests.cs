@@ -11,6 +11,57 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class CharacterMotionTests
     {
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LateLayerCurveExpiresPreview(bool dense)
+        {
+            using var actor=new SkinnedSample();
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","ExpressionTicket"));
+            Assert.IsNotEmpty(folder);
+            var owner=actor.Root;
+            try
+            {
+                var clip=new AnimationClip();
+                AssetDatabase.CreateAsset(clip,folder+"/Drive.anim");
+                var path=AnimationUtility.CalculateTransformPath(actor.Skin.transform,owner.transform);
+                var channel=EditorCurveBinding.FloatCurve(path,typeof(SkinnedMeshRenderer),"blendShape.Smile");
+                AnimationUtility.SetEditorCurve(clip,channel,AnimationCurve.Linear(0,10,1,40));
+                var controller=
+                    AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Drive.controller",clip);
+                controller.AddLayer("Face");
+                var layers=controller.layers;
+                layers[1].defaultWeight=1;
+                controller.layers=layers;
+                for (int i=0;i<64;i++)
+                {
+                    var filler=new AnimationClip { name="A"+i };
+                    if (dense) AnimationUtility.SetEditorCurve(filler,channel,AnimationCurve.Linear(0,1,1,2));
+                    AssetDatabase.AddObjectToAsset(filler,controller);
+                    controller.AddMotion(filler);
+                }
+                controller.layers[0].stateMachine.RemoveState(controller.layers[0].stateMachine.states[0].state);
+                controller.AddMotion(clip,1);
+                var animator=owner.AddComponent<Animator>();
+                animator.runtimeAnimatorController=controller;
+                Assert.AreEqual(65,controller.animationClips.Distinct().Count());
+                animator.Rebind();
+                animator.Update(0);
+                Assert.AreEqual(10,actor.Skin.GetBlendShapeWeight(0),0.01);
+                JToken Preview()=>UnityModelAgent.Run(actor.Root,"{'mode':'character','action':'preview',"+
+                    "'edits':[{'kind':'blendShape','name':'Smile','weight':65}]}");
+                void Apply(JToken ticket)=>UnityModelAgent.Run(actor.Root,
+                    "{'mode':'character','action':'apply','ticket':'"+ticket+"'}");
+                var old=Preview();
+                var change=old["changes"][0];
+                Assert.AreEqual(dense?64:1,change["controllerCurves"].Count());
+                Assert.AreEqual(dense,change["controllerCurvesTruncated"]!=null);
+                if (!dense) Assert.AreEqual(clip.name,(string)change["controllerCurves"][0]["clip"]);
+                AnimationUtility.SetEditorCurve(clip,channel,AnimationCurve.Linear(0,20,1,50));
+                StringAssert.Contains("shape.character.changed",Assert.Throws<InvalidOperationException>(()=>Apply(old["ticket"])).Message);
+            }
+            finally { AssetDatabase.DeleteAsset(folder); }
+        }
+
         [TestCase(false,false)]
         [TestCase(true,false)]
         [TestCase(false,true)]

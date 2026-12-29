@@ -291,7 +291,7 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 {"mode":"character","action":"preview","compact":true,"edits":[{"kind":"expression","weights":{"preset:happy":0.6}}]}
 ```
 
-表情修改的 `changes` 中若出现 `controllerCurves`，表示父级 Animator 的控制器片段包含相同渲染器路径和表情名的权重曲线。核对 `controller`、`clip`、`path` 和 `enabled`，按实际状态和时间复测。曲线存在不保证当前播放；未列出也不能排除脚本或 Timeline 接管。直接调整 blendShape 或 wardrobe 后，若预览涉及的曲线在应用前被修改或新增，请重新预览。每项最多扫描 64 个片段，`controllerCurvesTruncated` 为真时结果不完整。
+表情修改的 `changes` 中若出现 `controllerCurves`，表示父级 Animator 的控制器片段包含相同渲染器路径和表情名的权重曲线。核对 `controller`、`clip`、`path` 和 `enabled`，按实际状态和时间复测。曲线存在不保证当前播放；未列出也不能排除脚本或 Timeline 接管。直接调整 blendShape 或 wardrobe 后，若预览涉及的曲线在应用前被修改或新增，请重新预览。表情绑定检查覆盖所有片段，最多返回 64 条匹配，实际播放检查仍限 64 个片段。`controllerCurvesTruncated` 为真时结果不完整。
 
 先检查预览中的实际通道、位移和目标，再用 character/apply 及 save。`weights` 只改列出的键，取值 0 到 1。显式传 0 可清除该项，空对象会被拒绝。后续请求如 `{"kind":"expression","weights":{"preset:blink":0.12}}` 会保留已有的笑容输入。检查 `changes[].actualWeights` 了解二值化或联动衰减后的有效权重。完全被压制或会误清其他手工权重时整组拒绝。单次操作仅允许一组表情，与原始形变和联动衣物分开提交。表情驱动的通道在播放时会重算。已被自动更新控制的通道即使从子节点操作也会拒绝原始形变写入，改用提示中的表情键。变体上的 `Vrm10ExpressionDefaults` 在 Start 写入一次，之后动画仍可接管。禁用自动更新、空绑定、重名路径、视线控制、材质颜色、UV 或节点变换均不支持按此方式预览。
 

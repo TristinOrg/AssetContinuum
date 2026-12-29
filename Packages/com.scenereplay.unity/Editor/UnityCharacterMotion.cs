@@ -19,7 +19,7 @@ namespace SceneReplay.Unity.Editor
         internal static void DescribeBlendCurves(SkinnedMeshRenderer skin,string name,JObject change)
         {
             var hits=new JArray();
-            int remaining=Limit;
+            // Limit the response, not the search for a matching binding.
             foreach (var animator in skin.GetComponentsInParent<Animator>(true))
             {
                 var controller=animator.runtimeAnimatorController;
@@ -27,17 +27,17 @@ namespace SceneReplay.Unity.Editor
                 string path=AnimationUtility.CalculateTransformPath(skin.transform,animator.transform);
                 foreach (var clip in controller.animationClips.Where(c=>c).Distinct().OrderBy(c=>c.name,StringComparer.Ordinal))
                 {
-                    if (remaining--==0)
+                    if (!AnimationUtility.GetCurveBindings(clip).Any(b=>b.type==typeof(SkinnedMeshRenderer) &&
+                        b.path==path && b.propertyName=="blendShape."+name)) continue;
+                    if (hits.Count==Limit)
                     {
                         change["controllerCurvesTruncated"]=true;
                         break;
                     }
-                    if (AnimationUtility.GetCurveBindings(clip).Any(b=>b.type==typeof(SkinnedMeshRenderer) &&
-                        b.path==path && b.propertyName=="blendShape."+name))
-                        hits.Add(new JObject { ["controller"]=controller.name, ["clip"]=clip.name,
+                    hits.Add(new JObject { ["controller"]=controller.name, ["clip"]=clip.name,
                             ["path"]=path, ["enabled"]=animator.isActiveAndEnabled });
                 }
-                if (remaining<0) break;
+                if (change["controllerCurvesTruncated"]!=null) break;
             }
             if (hits.Count>0) change["controllerCurves"]=hits;
         }
@@ -176,7 +176,7 @@ namespace SceneReplay.Unity.Editor
                 var animator=group.Key;
                 var controller=animator.runtimeAnimatorController;
                 var paths=new System.Collections.Generic.HashSet<string>(group.Select(x=>x.path));
-                foreach (var clip in controller.animationClips.Where(c=>c).Distinct().OrderBy(c=>c.name,StringComparer.Ordinal).Take(Limit))
+                foreach (var clip in controller.animationClips.Where(c=>c).Distinct().OrderBy(c=>c.name,StringComparer.Ordinal))
                 {
                     if (!AnimationUtility.GetCurveBindings(clip).Any(b=>b.type==typeof(SkinnedMeshRenderer) &&
                         paths.Contains(b.path) && names.Any(n=>b.propertyName=="blendShape."+n))) continue;
