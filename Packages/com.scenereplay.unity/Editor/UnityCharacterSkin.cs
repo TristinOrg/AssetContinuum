@@ -89,6 +89,71 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
+        /// <summary>Separate hanging locks on a private short-hair copy. Match split surfaces
+        /// by coincident vertices below the crown, without welding the actual mesh.</summary>
+        public static Mesh LayeredHairCopy(SkinnedMeshRenderer skin,Transform head,float span,
+            float stagger,float sweep,float depth)
+        {
+            if (!float.IsFinite(span) || span<=0 || !float.IsFinite(stagger+sweep+depth) ||
+                new Vector3(stagger,sweep,depth).magnitude>.2f*span)
+                throw new ArgumentException("shape.skin.layers: displacement budget exceeds 20% of head height.");
+            if (!skin || !skin.sharedMesh || !head || !skin.sharedMesh.isReadable ||
+                skin.sharedMesh.vertexCount>1000000 || skin.sharedMesh.blendShapeCount!=0)
+                throw new ArgumentException("shape.skin.layers: supply a readable hair mesh without morphs.");
+            var source=skin.sharedMesh;
+            int bone=Array.IndexOf(skin.bones,head);
+            if (bone<0 || bone>=source.bindposes.Length)
+                throw new ArgumentException("shape.skin.layers: missing head binding.");
+            var bind=source.bindposes[bone];
+            var vertices=source.vertices;
+            var parents=new int[vertices.Length];
+            int Find(int a)
+            {
+                while (parents[a]!=a) { parents[a]=parents[parents[a]]; a=parents[a]; }
+                return a;
+            }
+            var seams=new Dictionary<Vector3,int>();
+            for (int i=0;i<vertices.Length;i++)
+            {
+                parents[i]=i;
+                vertices[i]=bind.MultiplyPoint3x4(vertices[i]);
+                if (vertices[i].y>=span*.58f) continue;
+                if (seams.TryGetValue(vertices[i],out int other)) parents[i]=other;
+                else seams.Add(vertices[i],i);
+            }
+            for (int slot=0;slot<source.subMeshCount;slot++)
+                if (source.GetTopology(slot)!=MeshTopology.Triangles)
+                    throw new ArgumentException("shape.skin.layers: triangle surfaces required.");
+            var triangles=source.triangles;
+            for (int i=0;i<triangles.Length;i+=3)
+            {
+                int root=Find(triangles[i]);
+                parents[Find(triangles[i+1])]=root;
+                parents[Find(triangles[i+2])]=root;
+            }
+            var tips=new Dictionary<int,Vector3>();
+            for (int i=0;i<vertices.Length;i++)
+            {
+                int root=Find(i);
+                var p=vertices[i];
+                if (!tips.TryGetValue(root,out var tip) || p.y<tip.y ||
+                    (p.y==tip.y && (p.x<tip.x || p.x==tip.x && p.z<tip.z))) tips[root]=p;
+            }
+            var shifts=new Dictionary<Vector3,Vector3>();
+            for (int i=0;i<vertices.Length;i++)
+            {
+                var p=vertices[i];
+                var tip=tips[Find(i)]/span;
+                float falloff=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,tip.y,p.y/span));
+                float front=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.02f,.26f,tip.z));
+                front*=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.28f,.14f,Mathf.Abs(tip.x)));
+                float phase=tip.x*48+tip.z*28+tip.y*17;
+                float layer=.5f+.5f*Mathf.Sin(phase);
+                shifts[p]=front*falloff*new Vector3(sweep*Mathf.Cos(phase),stagger*layer,depth*layer);
+            }
+            return OffsetCopy(skin,head,p=>shifts[p],span*.21f);
+        }
+
         /// <summary>Short layered hair in a Y-up, Z-forward head bind frame. Supply the
         /// chin-to-crown span and signed distances in joint units. Returns a private mesh.</summary>
         public static Mesh ShortHairCopy(SkinnedMeshRenderer skin,Transform head,float span,

@@ -156,6 +156,35 @@ namespace SceneReplay.Unity.Tests
             }
         }
 
+        [Test]
+        public void LayeredLocksKeepRootAndSplitTipTogether()
+        {
+            using var sample=new SkinnedSample();
+            sample.Mesh.ClearBlendShapes();
+            var p=sample.Head.position;
+            sample.Mesh.vertices=new[]{p+Vector3.up,p+Vector3.right+Vector3.up,p+Vector3.forward,
+                p+Vector3.up,p+Vector3.left+Vector3.up,p+Vector3.forward};
+            sample.Mesh.triangles=new[]{0,1,2,3,4,5};
+            var copy=UnityCharacterSkin.LayeredHairCopy(sample.Skin,sample.Head,1,.1f,.05f,.05f);
+            try
+            {
+                Assert.AreEqual(sample.Mesh.vertices[0],copy.vertices[0]);
+                Assert.AreEqual(copy.vertices[2],copy.vertices[5]);
+                Assert.AreNotEqual(sample.Mesh.vertices[2],copy.vertices[2]);
+            }
+            finally { Object.DestroyImmediate(copy); }
+        }
+
+        [Test]
+        public void HairLayersRejectNonTriangleInputBeforeTraversal()
+        {
+            using var sample=new SkinnedSample();
+            sample.Mesh.ClearBlendShapes();
+            sample.Mesh.SetIndices(new[]{0,1},MeshTopology.Lines,0);
+            StringAssert.Contains("triangle",Assert.Throws<ArgumentException>(()=>
+                UnityCharacterSkin.LayeredHairCopy(sample.Skin,sample.Head,1,.1f,.05f,.05f)).Message);
+        }
+
         private const string Preview="{'mode':'character','action':'preview','edits':[{'kind':'blendShape','name':'Smile','weight':60}]}";
         private JObject Apply(JToken ticket)=>UnityModelAgent.Run(root,
             new JObject { ["mode"]="character",["action"]="apply",["ticket"]=ticket }.ToString());

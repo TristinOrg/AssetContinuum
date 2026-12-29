@@ -444,6 +444,24 @@ summary, images = sdk.split_reviews(proposal)
 
 真实材质视图通过独立预览相机拍摄当前蒙皮姿势，使用各槽原材质和固定灯光，不复制角色脚本。限制为 100 万顶点、256 个渲染器，需启用图形设备。头像还需要可识别的头骨。已在内置管线验证，场景灯光、后处理和自定义渲染管线效果可能不同。无图形设备时继续用 `"review":true`，几何四视图只适合核对形状和可见性，不代表贴图或逐槽颜色。
 
+**局部脸部轮廓与短发分层**
+
+下面是编辑器 C# 接口。使用独立场景实例，先从原始绑定姿态确认朝向、眼高、下巴和脸部半宽，选择皮肤所在子网格索引。头骨局部 +Y 向上、+Z 向前，距离以头骨绑定空间单位计。以下为示例输入。
+
+```csharp
+var contour = UnityCharacterSkin.FaceContourCopy(face, head, faceSlot,
+    eyeY: .054f, chinY: -.042f, halfWidth: .068f,
+    cheekInset: .005f, jawInset: .0045f, chinDrop: .002f);
+var locks = UnityCharacterSkin.LayeredHairCopy(hair, head, span,
+    stagger: .06f * span, sweep: -.06f * span, depth: .024f * span);
+```
+
+脸颊、下颌内收为正，下巴向下为正。眼口分槽时，共享索引和其他槽的顶点被排除。单槽模型只能依靠空间衰减，不保证口型。保留表情增量与原着色法线，切换表情检查嘴角、眼睑及下颌明暗。需要保护五官宽高比时将 headRatio 的 widthFactor 设为 1。
+
+发束按三角形连接和头部下方重合点分组，使用发尖决定错层、偏转和深度。只适用于发片分离的竖直短发，连成整片、平顶、发髻或发饰应另行处理。两个返回值均为调用方拥有的新网格，按下文的副本流程处理。不得修改原 VRM。
+
+发底偏色时，用角色 analyze 检查所有渲染器，尤其是身体上的发底材质。对具有 _ShadeColor 的材质，可在原有 tint 请求中额外指定 shadeColor（#RRGGBB）。不提供该字段时保留阴影原色。颜色受贴图、灯光及着色器影响，应单独复查两侧和后颈。
+
 **露出颈部与修短侧鬓**
 
 角色 preview 的 edits 可先添加 `{"kind":"neckLift","meters":0.03}`，再用 headRatio 与 widthFactor。需要 Neck 和 Head 骨骼。位移为根向上方向的世界单位，限 -0.02 至 0.05，且不得超过当前颈段的 75%。检查后颈肤色、领口与动作接管。
