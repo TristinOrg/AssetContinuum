@@ -35,14 +35,16 @@ namespace SceneReplay.Unity.Tests
         public void InspectPersistentAlbedoPreservesSignatureAndReleasesTemporaryMaterials()
         {
             sourceFolder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","AlbedoRead"));
-            var asset=new Material(cloth);
-            AssetDatabase.CreateAsset(asset,sourceFolder+"/Source.mat");
+            var asset=new Material(cloth) { name="Cloth" };
+            AssetDatabase.CreateAsset(asset,sourceFolder+"/Cloth.mat");
             sample.Skin.sharedMaterials=new[]{asset,asset};
             var stamp=UnitySelectionStamp.Capture(sample.Root);
             var dirty=EditorUtility.IsDirty(asset);
             var count=Resources.FindObjectsOfTypeAll<Material>().Length;
             for (int i=0;i<3;i++)
                 UnityModelAgent.Run(sample.Root,"{'mode':'character','action':'analyze'}");
+            Run(sample.Root,"preview",Tint(1,"#CC8833"));
+            Assert.Throws<ArgumentException>(()=>Run(sample.Root,"preview",Tint(1,"not-a-color")));
             Assert.AreEqual(stamp,UnitySelectionStamp.Capture(sample.Root));
             Assert.AreEqual(dirty,EditorUtility.IsDirty(asset));
             Assert.AreEqual(count,Resources.FindObjectsOfTypeAll<Material>().Length);

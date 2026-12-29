@@ -91,21 +91,31 @@ namespace SceneReplay.Unity.Editor
             names.FirstOrDefault(k=>material.HasProperty(k)) ??
                 throw new ArgumentException("shape.style.shader: shader lacks a supported albedo property.");
 
+        // Legacy shaders can change an asset's in-memory CRC on the first property read.
+        private readonly struct MaterialRead : IDisposable
+        {
+            internal readonly Material View;
+            private readonly bool owned;
+            internal MaterialRead(Material material)
+            {
+                owned=EditorUtility.IsPersistent(material);
+                View=owned ? new Material(material) : material;
+            }
+
+            public void Dispose()
+            {
+                if (owned) UnityEngine.Object.DestroyImmediate(View);
+            }
+        }
+
         internal static string Albedo(Material material)
         {
             if (!material || !material.shader) return null;
-            // Shader property reads can lazily change a legacy asset's CRC.
-            var view=EditorUtility.IsPersistent(material) ? new Material(material) : material;
-            try
-            {
-                string property=view.HasColor("_BaseColor") ? "_BaseColor" :
-                    view.HasColor("_Color") ? "_Color" : null;
-                return property==null ? null : "#"+ColorUtility.ToHtmlStringRGB(view.GetColor(property));
-            }
-            finally
-            {
-                if (view!=material) UnityEngine.Object.DestroyImmediate(view);
-            }
+            using var read=new MaterialRead(material);
+            var view=read.View;
+            string property=view.HasColor("_BaseColor") ? "_BaseColor" :
+                view.HasColor("_Color") ? "_Color" : null;
+            return property==null ? null : "#"+ColorUtility.ToHtmlStringRGB(view.GetColor(property));
         }
 
         internal static Action PrepareStyle(Renderer renderer,JObject request,int slot,JObject report,bool keepName=false)
@@ -116,18 +126,20 @@ namespace SceneReplay.Unity.Editor
             if (slot>=materials.Length || materials[slot]==null)
                 throw new ArgumentException("shape.style.slot: material missing.");
             var source=materials[slot];
+            using var read=new MaterialRead(source);
+            var view=read.View;
             string tint=null,map=null;
             Color color=default;
             bool changed=false;
             if (request["color"]!=null)
             {
-                tint=Property(source,"_BaseColor","_Color");
-                if (!source.HasColor(tint))
+                tint=Property(view,"_BaseColor","_Color");
+                if (!view.HasColor(tint))
                     throw new ArgumentException("shape.style.shader: expected a color property.");
                 if (request["color"].Type!=JTokenType.String || (string)request["color"] is not {Length:7} text ||
                     text[0]!='#' || !ColorUtility.TryParseHtmlString(text,out color))
                     throw new ArgumentException("shape.style.color: use #RRGGBB.");
-                var prior=source.GetColor(tint);
+                var prior=view.GetColor(tint);
                 color.a=prior.a;
                 changed=color!=prior;
                 report["previousColor"]="#"+ColorUtility.ToHtmlStringRGB(prior);
@@ -139,19 +151,20 @@ namespace SceneReplay.Unity.Editor
             {
                 var options=request["texture"] as JObject;
                 Fields(options,"fromSlot","tiling","offset");
-                map=Property(source,"_BaseMap","_BaseColorMap","_MainTex");
-                texture=source.GetTexture(map);
+                map=Property(view,"_BaseMap","_BaseColorMap","_MainTex");
+                texture=view.GetTexture(map);
                 if (options["fromSlot"]!=null)
                 {
                     int k=Index(options["fromSlot"],materials.Length-1);
                     var donor=materials[k];
                     if (donor==null) throw new ArgumentException("shape.style.texture: missing donor material.");
-                    texture=donor.GetTexture(Property(donor,"_BaseMap","_BaseColorMap","_MainTex"));
+                    using var donorRead=new MaterialRead(donor);
+                    texture=donorRead.View.GetTexture(Property(donorRead.View,"_BaseMap","_BaseColorMap","_MainTex"));
                 }
                 if (texture is not Texture2D) throw new ArgumentException("shape.style.texture: select an existing 2D texture.");
-                tiling=options["tiling"]==null ? source.GetTextureScale(map) : Scale(options["tiling"]);
-                offset=Pair(options["offset"],source.GetTextureOffset(map));
-                changed |= texture!=source.GetTexture(map) || tiling!=source.GetTextureScale(map) || offset!=source.GetTextureOffset(map);
+                tiling=options["tiling"]==null ? view.GetTextureScale(map) : Scale(options["tiling"]);
+                offset=Pair(options["offset"],view.GetTextureOffset(map));
+                changed |= texture!=view.GetTexture(map) || tiling!=view.GetTextureScale(map) || offset!=view.GetTextureOffset(map);
                 report["texture"]=texture.name;
                 report["tiling"]=new JArray(tiling.x,tiling.y);
                 report["offset"]=new JArray(offset.x,offset.y);
