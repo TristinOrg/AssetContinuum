@@ -172,7 +172,9 @@ namespace SceneReplay.Unity.Editor
                 Undo.RecordObject(target, "Transform part");
                 target.localPosition = nextPosition;
                 target.localScale = nextScale;
-                target.localEulerAngles = nextEuler;
+                // Rebuilding an unchanged quaternion from Euler angles can create
+                // persistent Prefab overrides during a position-only edit.
+                if (!nextEuler.Equals(target.localEulerAngles)) target.localEulerAngles = nextEuler;
                 PrefabUtility.RecordPrefabInstancePropertyModifications(target);
             }
         }

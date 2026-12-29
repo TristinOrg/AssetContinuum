@@ -141,6 +141,20 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void TranslationDoesNotRoundTripUntouchedRotationThroughEulerAngles()
+        {
+            var child = root.transform.GetChild(0);
+            child.localRotation = Quaternion.Euler(35.12f, 11.333f, 92.7f);
+            var before = child.localRotation;
+            var preview = UnityPartSelection.Select(root, "{'where':{'exactName':'Tile'},'edit':{'translateWorld':[0,0.2,0]}}");
+            UnityEditPreview.Apply(root, JsonUtility.FromJson<Result>(preview).ticket);
+            Assert.IsTrue(before.Equals(child.localRotation));
+            Assert.AreEqual(.2f, child.position.y, .00001f);
+            UnityEditor.Undo.PerformUndo();
+            Assert.IsTrue(before.Equals(child.localRotation));
+        }
+
+        [Test]
         public void AncestorRotationCannotRedirectApprovedMotion()
         {
             var preview = UnityPartSelection.Select(root, "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]}}");
