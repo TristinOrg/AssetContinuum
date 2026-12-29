@@ -92,7 +92,7 @@ namespace SceneReplay.Unity.Editor
             return flips;
         }
 
-        private static List<Face> Simplify(List<Face> faces,Vector3[] points,int goal,float maxError,out float worst)
+        private static List<Face> Simplify(List<Face> faces,Vector3[] points,int goal,float maxError,out float worst,out int allProtected)
         {
             var incident=new List<Face>[points.Length];
             var neighbors=new HashSet<int>[points.Length];
@@ -157,9 +157,13 @@ namespace SceneReplay.Unity.Editor
                 return removed==2;
             }
             var candidates=new List<(float error,float length,int from,int to)>();
+            int referenced=0,protectedCount=0;
             for (int i=0;i<points.Length;i++)
             {
-                if (incident[i]==null || locked[i] || neighbors[i].Count!=incident[i].Count ||
+                if (incident[i]==null) continue;
+                referenced++;
+                if (locked[i]) { protectedCount++; continue; }
+                if (neighbors[i].Count!=incident[i].Count ||
                     neighbors[i].Any(k=>singular[k])) continue;
                 // Reject disconnected fans sharing a single index (bow-tie vertices).
                 var link=new HashSet<int>{neighbors[i].First()};
@@ -176,6 +180,13 @@ namespace SceneReplay.Unity.Editor
                 if (link.Count!=neighbors[i].Count) continue;
                 foreach (int j in neighbors[i])
                     if (Candidate(i,j,out float error)) candidates.Add((error,(points[i]-points[j]).sqrMagnitude,i,j));
+            }
+            // A higher plane tolerance cannot relax topology, boundary or seam locks.
+            allProtected=referenced==protectedCount?referenced:0;
+            if (allProtected>0)
+            {
+                worst=0;
+                return faces;
             }
             candidates.Sort();
             var map=Enumerable.Range(0,points.Length).ToArray();
@@ -240,7 +251,14 @@ namespace SceneReplay.Unity.Editor
             int flipped=Orient(faces,repair);
             int goal=Mathf.CeilToInt(faces.Count*ratio);
             float worst=0;
-            if (goal<faces.Count) faces=Simplify(faces,points,goal,limit,out worst);
+            int allProtected=0;
+            if (goal<faces.Count) faces=Simplify(faces,points,goal,limit,out worst,out allProtected);
+            if (flipped==0 && input==faces.Count && allProtected>0)
+            {
+                var error=new ArgumentException($"shape.cleanup.unchanged: all {allProtected} referenced vertices are protected; increasing maxError cannot help.");
+                error.Data["retryWithHigherError"]=false;
+                throw error;
+            }
             if (flipped==0 && input==faces.Count) throw new ArgumentException("shape.cleanup.unchanged: no admissible change.");
             var edges=Edges(faces);
             if (edges.Values.Any(e=>e.Second>=0 && e.Same))

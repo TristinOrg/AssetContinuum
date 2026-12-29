@@ -68,6 +68,32 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void AProtectedMeshCannotBenefitFromRelaxingTheErrorBudget()
+        {
+            // Four referenced boundary vertices, one unused vertex left over from a reduction.
+            mesh.triangles=new[]{1,2,3,1,3,4};
+            foreach (var error in new[]{0,100})
+            {
+                var ex=Assert.Throws<ArgumentException>(()=>Preview("{'ratio':0.5,'maxError':"+error+"}"));
+                StringAssert.StartsWith("shape.cleanup.unchanged",ex.Message);
+                StringAssert.Contains("all 4 referenced vertices",ex.Message);
+                Assert.AreEqual(false,ex.Data["retryWithHigherError"]);
+                Assert.AreSame(mesh,filter.sharedMesh);
+            }
+        }
+
+        [Test]
+        public void PlaneToleranceRejectionIsNotReportedAsFullyProtected()
+        {
+            var points=mesh.vertices;
+            points[0]+=Vector3.forward*.01f;
+            mesh.vertices=points;
+            var ex=Assert.Throws<ArgumentException>(()=>Preview("{'ratio':0.5,'maxError':0}"));
+            Assert.IsFalse(ex.Data.Contains("retryWithHigherError"));
+            Assert.IsNotNull(Preview("{'ratio':0.5,'maxError':0.1}")["ticket"]);
+        }
+
+        [Test]
         public void InteriorMaterialSeamAndSharpFeatureCannotCollapse()
         {
             mesh.subMeshCount=2;
