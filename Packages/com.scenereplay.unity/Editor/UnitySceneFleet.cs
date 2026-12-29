@@ -842,11 +842,7 @@ namespace SceneReplay.Unity.Editor
                         throw new InvalidOperationException("shape.scene.stale: layout source changed.");
                 UnityModelEdit.Commit(()=>
                 {
-                    // Undo may reload an entire Prefab, including pending edits on
-                    // children that do not receive a direct position write.
-                    foreach (var owner in parts.Skip(1).Take(stop-1)
-                        .Select(p=>PrefabUtility.GetOutermostPrefabInstanceRoot(p)).Where(o=>o).Distinct())
-                        UnityModelEdit.PreservePrefabState(owner);
+                    UnityModelEdit.PreservePrefabOwners(parts.Skip(1).Take(stop-1));
                     float end=boxes[0].max[axis];
                     for (int i=1;i<stop;i++)
                     {

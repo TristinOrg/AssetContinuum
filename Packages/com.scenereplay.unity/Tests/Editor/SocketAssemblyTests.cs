@@ -55,6 +55,34 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(Vector3.back,tip.position);
         }
 
+        [Test]
+        public void SocketUndoAndRedoPreservePendingPlugOverrides()
+        {
+            var path=AssetDatabase.GenerateUniqueAssetPath("Assets/SocketArm.prefab");
+            try
+            {
+                plug.gameObject.AddComponent<BoxCollider>();
+                var prefab=PrefabUtility.SaveAsPrefabAsset(arm.gameObject,path);
+                var instance=((GameObject)PrefabUtility.InstantiatePrefab(prefab)).transform;
+                instance.SetParent(root.transform,false);
+                var child=instance.Find("Plug");
+                var collider=child.GetComponent<BoxCollider>();
+                collider.enabled=false;
+                child.localPosition=Vector3.up*2;
+                request["links"]=new JArray(new JObject {
+                    ["moving"]=Id(instance),["plug"]=Id(child),["socket"]=Id(socket) });
+                var before=UnitySelectionStamp.Capture(root);
+                UnityEditPreview.Apply(root,Preview());
+                Undo.PerformUndo();
+                Assert.IsFalse(collider.enabled);
+                Assert.AreEqual(before,UnitySelectionStamp.Capture(root));
+                Undo.PerformRedo();
+                Assert.IsFalse(collider.enabled);
+                Assert.Less(Vector3.Distance(child.position,socket.position),1e-5);
+            }
+            finally { AssetDatabase.DeleteAsset(path); }
+        }
+
         private static void Bind(GameObject source,params (Transform part,string role)[] roles)
         {
             UnityNativeBinding.Bind(source);

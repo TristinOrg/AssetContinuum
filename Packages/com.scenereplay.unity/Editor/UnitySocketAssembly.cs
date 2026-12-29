@@ -81,9 +81,10 @@ namespace SceneReplay.Unity.Editor
                     throw new InvalidOperationException("shape.socket.stale: recheck mating transforms.");
                 UnityModelEdit.Commit(()=>
                 {
+                    UnityModelEdit.PreservePrefabOwners(plan.Select(p=>p.Part));
                     foreach (var link in plan)
                     {
-                        Undo.RecordObject(link.Part,"Mate sockets");
+                        Undo.RegisterCompleteObjectUndo(link.Part,"Mate sockets");
                         link.Part.SetPositionAndRotation(link.Position,link.Rotation);
                         PrefabUtility.RecordPrefabInstancePropertyModifications(link.Part);
                         if (Vector3.Distance(link.Plug.position,link.Socket.position+link.Socket.forward*link.Gap)>0.0001f ||
