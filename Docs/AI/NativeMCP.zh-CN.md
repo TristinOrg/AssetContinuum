@@ -48,10 +48,6 @@ Python SDK 可用 `snapshot = await sdk.part_snapshot({"exactName": "Coffee"})` 
 
 先用 `python tools/scenereplay_doctor.py --require-mcp` 检查当前仓库的依赖、锁文件与桥接脚本。它不会启动 Unity。下文每个 JSON 对象单独序列化后传给 `scenereplay_agent` 的 `json` 字符串参数。请换成当前选择的 ID、尺寸和参考图。
 
-**两版角色的材质对照**　选中基线，在 `scenereplay_agent` 传 `{"mode":"character","action":"compare","candidate":"Assets/Edited.prefab","view":"portrait","includeImage":true}`。默认 `turnaround` 为全身四面，`portrait` 为正面、45° 和两侧，需要基线头骨。默认只返回各视角平均 RGB 绝对差、通道差至少 8/255 的像素数及左上为原点的 `boundsXYWH`。开启图片后，PNG 三行依次为基线、候选和最大通道差放大四倍。需图形设备和相同姿势。忽略根平移、旋转，保留比例差异。渲染噪声不代表模型变化。
-
-**Blender 往返核对**　同姿势选择基线，传 `{"mode":"character","action":"fidelity","candidate":"Assets/Edited.prefab"}`，或调用 `UnityCharacterFidelity.Compare(a,b)`。检查 `categoryCounts`、`changes` 和 `unverifiedCount`。明细各最多 64 条，`changed` 也可能有未核实项。按根相对路径核对层级、局部骨架与比例、绑定和权重、网格、表情、材质及纹理。忽略根位置与旋转，保留根缩放。重拓扑、重名歧义或无法读取的数据不得据此认定无损。静态对比不能证明动画和着色器行为一致。
-
 **先预览，再提交。** 下列静态编辑请求返回 `ticket` 时，保持原选择，用 `scenereplay_apply` 传入 `{"ticket":"返回的票据"}`。票据单次有效。新预览可能清除旧票据，源对象或材质变动后应重新预览。应用后可用 Unity Undo 撤销。`character` 和 `agent/preview` 各有独立应用入口。
 
 ### 从未知 FBX 选到可编辑部件
@@ -280,6 +276,30 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 4. 用原片段对照变形表面，并在固定相机和照明下对照外观。通过绑定检查仍可能出现权重漂移、法线差异或局部贴图错误。未覆盖重建骨架、四边形布线、布料和表情迁移。
 
 ## 编辑已有蒙皮角色
+
+**两版角色的材质对照**　选中基线，在 `scenereplay_agent` 传 `{"mode":"character","action":"compare","candidate":"Assets/Edited.prefab","view":"portrait","includeImage":true}`。默认 `turnaround` 为全身四面，`portrait` 为正面、45° 和两侧，需要基线头骨。默认只返回各视角平均 RGB 绝对差、通道差至少 8/255 的像素数及左上为原点的 `boundsXYWH`。开启图片后，PNG 三行依次为基线、候选和最大通道差放大四倍。需图形设备和相同姿势。忽略根平移、旋转，保留比例差异。渲染噪声不代表模型变化。
+
+**Blender 往返核对**　同姿势选择基线，传 `{"mode":"character","action":"fidelity","candidate":"Assets/Edited.prefab"}`，或调用 `UnityCharacterFidelity.Compare(a,b)`。检查 `categoryCounts`、`changes` 和 `unverifiedCount`。明细各最多 64 条，`changed` 也可能有未核实项。按根相对路径核对层级、局部骨架与比例、绑定和权重、网格、表情、材质及纹理。忽略根位置与旋转，保留根缩放。重拓扑、重名歧义或无法读取的数据不得据此认定无损。静态对比不能证明动画和着色器行为一致。
+
+### 两版角色的完整动作回归
+
+仅在独立测试项目、唯一的空白场景中进入 Play Mode，以正常速度调用 `scenereplay_agent`。该操作会实例化两个可信 Prefab 并运行其脚本，临时占用播放帧时钟。它不会替你进入播放、打开场景或保存资产。示例路径和子网格序号应从自己的模型分析结果中读取。
+
+```json
+{
+  "mode":"character","action":"regression","fps":30,"requireClear":true,
+  "baseline":{"asset":"Assets/Before.prefab","target":"Eyes","slot":0,"blocker":"Fringe","blockerSlot":0},
+  "candidate":{"asset":"Assets/After.prefab","target":"Face","slot":1,"blocker":"Hair","blockerSlot":0},
+  "clips":[{"path":"Assets/Move.fbx","name":"Turn"}]
+}
+```
+
+- 用 `{"mode":"character","action":"regression","run":"返回的标识"}` 查进度，加 `"cancel":true` 可取消。仅最新任务可查。等待 `state=complete`，检查 `passed`、`reports[].issues`、`issuesOmitted` 和 `contactFree`。失败、取消和中断都没有通过结论。
+- 两边各一名启用的 Humanoid Animator。1–32 个 Humanoid 片段逐个创建副本、预热 15 帧、按指定帧率采至末帧。时间不连续、绑定丢失或未观察到关节旋转会中止。此模式关闭控制器、动画事件与 3D 刚体交互，不验证控制器状态转换、IK 或游戏脚本行为。
+- 默认只拦截新增接触，`requireClear` 也拦截已有接触。遮挡是以头部 +Z 观察的两侧顶点比例，不含纹理透明度。默认单侧增加超过 0.05 即报告。非眼部接触可传 `coverage:false`。两侧均可选传 `tips`（各自遮挡子网格内 1–4096 个顶点索引），检查相对头部的逐帧位移，默认超过 0.05 世界单位就报告。阈值分别为 `maxCoverageIncrease` 和 `maxTipStep`。未传索引时 `tipsChecked=false`。
+- C# 可用 `UnityCharacterPlayback.Start` 和 `Sampled` 回调采集同帧截图。已有自定义播放器时可直接调用 `UnityCharacterRegression.Sample`、`Compare`。
+
+### 角色分析与编辑
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。
 

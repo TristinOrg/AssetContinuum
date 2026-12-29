@@ -19,6 +19,12 @@ namespace SceneReplay.Unity.Editor
         /// Counts distinct indexed samples, not pixels. Contact includes touching.</summary>
         public static JObject MeasureFrame(SkinnedMeshRenderer target,int slot,
             SkinnedMeshRenderer blocker,int blockerSlot,Transform frame,bool coverage=true)
+            =>MeasureFrame(target,slot,blocker,blockerSlot,frame,coverage,null,null);
+
+        // Reuse the posed, frame-relative positions for motion probes without a second bake.
+        internal static JObject MeasureFrame(SkinnedMeshRenderer target,int slot,
+            SkinnedMeshRenderer blocker,int blockerSlot,Transform frame,bool coverage,
+            int[] tipIds,Vector3[] tipPositions)
         {
             if (!target || !blocker || !frame || !target.sharedMesh || !blocker.sharedMesh ||
                 slot<0 || slot>=target.sharedMesh.subMeshCount || blockerSlot<0 ||
@@ -37,11 +43,32 @@ namespace SceneReplay.Unity.Editor
             }
             var left=Read(target,slot);
             var right=Read(blocker,blockerSlot);
+            if (tipIds!=null)
+                for (int i=0;i<tipIds.Length;i++)
+                {
+                    if ((uint)tipIds[i]>=right.vertices.Length) throw Invalid("tip no longer on blocker mesh.");
+                    tipPositions[i]=right.vertices[tipIds[i]];
+                }
             var a=Select(new Region(),left);
             var b=Select(new Region(),right);
-            var tree=new Node(b,0,b.Length);
+            // A small target (e.g. eyes) can only touch a fraction of a large blocker.
+            // Partition in place. Keep the entire array for projected coverage below:
+            // even triangles far in front of the target may hide it.
+            var zone=a[0].box;
+            for (int i=1;i<a.Length;i++) zone.Encapsulate(a[i].box);
+            int possible=0;
+            for (int i=0;i<b.Length;i++)
+                if (zone.Intersects(b[i].box))
+                {
+                    (b[possible],b[i])=(b[i],b[possible]);
+                    possible++;
+                }
             var search=new Search();
-            foreach (var f in a) if (tree.Find(f,b,search)) break;
+            if (possible!=0)
+            {
+                var tree=new Node(b,0,possible);
+                foreach (var f in a) if (tree.Find(f,b,search)) break;
+            }
             if (!coverage) return new JObject { ["intersects"]=search.first>=0,["pairsTested"]=search.tests };
             var ids=left.triangles.Distinct().ToArray();
             if (ids.Length>4096 || (long)ids.Length*b.Length>30000000)

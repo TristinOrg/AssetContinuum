@@ -19,10 +19,7 @@ namespace SceneReplay.Unity.Editor
                 request["view"] is JToken view && view.Type!=JTokenType.String ||
                 request["includeImage"] is JToken image && image.Type!=JTokenType.Boolean)
                 throw new ArgumentException("shape.character.compare: expected candidate asset path, optional view and boolean includeImage.");
-            string path=(string)request["candidate"];
-            if (!path.StartsWith("Assets/",StringComparison.Ordinal) || path.Contains('\\') ||
-                path.Split('/').Any(part=>part is "" or "." or ".."))
-                throw new ArgumentException("shape.character.compare: use an Assets/ model or prefab.");
+            string path=AssetPath(request["candidate"]);
             var candidate=AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if (audit)
             {
@@ -35,6 +32,14 @@ namespace SceneReplay.Unity.Editor
                 return report;
             }
             return Compare(source,candidate,(string)request["view"]??"turnaround",(bool?)request["includeImage"]??false);
+        }
+
+        internal static string AssetPath(JToken token)
+        {
+            if (token?.Type!=JTokenType.String || !((string)token).StartsWith("Assets/",StringComparison.Ordinal) ||
+                ((string)token).Contains('\\') || ((string)token).Split('/').Any(part=>part is "" or "." or ".."))
+                throw new ArgumentException("shape.character.asset: use an Assets/ path.");
+            return (string)token;
         }
 
         /// <summary>Rows show baseline, candidate and amplified absolute RGB difference.</summary>

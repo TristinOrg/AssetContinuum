@@ -155,6 +155,8 @@ namespace SceneReplay.Unity.Editor
                     request.Remove("mode");
                     return UnityMeshEdit.Run(selection,request);
             }
+            if ((string)request["mode"]=="character" && (string)request["action"]=="regression")
+                return UnityCharacterPlaybackRequest.Run(request);
             if ((string)request["mode"]=="character" && (string)request["action"] is "compare" or "fidelity")
                 return UnityCharacterComparison.Run(selection,request);
             if ((string)request["mode"]=="character")
