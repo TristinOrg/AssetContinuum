@@ -42,6 +42,8 @@ namespace SceneReplay.Unity.Tests
             float delta=Time.captureDeltaTime;
             const string prefix="{'mode':'character','action':'regression',";
             Assert.Throws<ArgumentException>(()=>Editor.UnityModelAgent.Run(null,prefix+"'run':'stale','cancel':true}"));
+            Assert.Throws<ArgumentException>(()=>Editor.UnityModelAgent.Run(null,prefix+"'wholeBody':true,'coverage':false}"));
+            Assert.Throws<ArgumentException>(()=>Editor.UnityModelAgent.Run(null,prefix+"'wholeBody':'true'}"));
             Assert.Throws<ArgumentException>(()=>Editor.UnityModelAgent.Run(null,prefix+
                 "'clips':[{}],'baseline':{'asset':'Assets/../x','target':'a','slot':0,'blocker':'b','blockerSlot':1}}"));
             Assert.AreEqual(delta,Time.captureDeltaTime);

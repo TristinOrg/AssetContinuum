@@ -321,6 +321,12 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 
 先用 `surfaces` 确认实际路径。两侧同时指定 1–32 个不同槽，或同时省略。返回 `layers.affectedPixels`，按版本和视角给出相对隐藏这些槽后 RGB 最大通道差至少 8/255 的像素数。开启图片时 `imageBase64` 和 `layers.revealedImageBase64` 分别是原图和隐藏图的两版本对照。使用原材质实绘，透明裁剪和混合由当前图形管线决定。只有视觉变化可观测，不能据此断言碰撞。
 
+### 全身动作回归（P325）
+
+在仅有一个空场景的 Play Mode 中，用可信 Humanoid 资产调用 `shape`。例如 `{"mode":"character","action":"regression","wholeBody":true,"baseline":{"asset":"Assets/Before.prefab"},"candidate":{"asset":"Assets/After.prefab"},"clips":[{"path":"Assets/Motion.fbx","name":"Walk"}],"fps":30}`。用 `{"mode":"character","action":"regression","run":"返回的 ID"}` 轮询，可加 `cancel:true`。
+
+按可见蒙皮渲染器路径、子网格和主骨区域配对，也检查单网格的不同区域。`newPairFrames` 计新增接触的区域对帧，`touchToCrossingPairFrames` 计触碰变成相交，任一出现即不通过。原有接触可用 `requireClear:true` 一并拦截。不可对齐、检查预算不足或漏帧不能视为成功。`issues` 是有限示例，`nearJoint` 用于核查关节附近的接触。仅检查离散帧的三角面，无法推断同一区域内部自交、完全包裹、透明像素是否可见或帧间穿透。局部遮挡和发梢阈值仍需指定表面对。
+
 ### 角色分析与编辑
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。

@@ -21,14 +21,23 @@ namespace SceneReplay.Unity.Editor
             internal readonly string target,blocker;
             internal readonly int slot,blockerSlot;
             internal readonly int[] tips;
+            internal bool WholeBody=>target==null;
 
-            public Subject(GameObject prefab,string target,int slot,string blocker,int blockerSlot,int[] tips=null)
+            /// <summary>Monitor all supported body regions instead of one explicit pair.</summary>
+            public Subject(GameObject prefab)
             {
                 if (!prefab || !EditorUtility.IsPersistent(prefab) || prefab.transform.parent ||
-                    !PrefabUtility.IsPartOfPrefabAsset(prefab) || string.IsNullOrEmpty(target) ||
+                    !PrefabUtility.IsPartOfPrefabAsset(prefab))
+                    throw new ArgumentException("Expected a top-level character asset.");
+                this.prefab=prefab;
+            }
+
+            public Subject(GameObject prefab,string target,int slot,string blocker,int blockerSlot,int[] tips=null)
+                : this(prefab)
+            {
+                if (string.IsNullOrEmpty(target) ||
                     string.IsNullOrEmpty(blocker) || slot<0 || blockerSlot<0)
                     throw new ArgumentException("Expected a prefab asset and two renderer paths with submesh indices.");
-                this.prefab=prefab;
                 this.target=target;
                 this.slot=slot;
                 this.blocker=blocker;
@@ -42,6 +51,7 @@ namespace SceneReplay.Unity.Editor
             internal GameObject copy;
             internal AnimationClipPlayable playable;
             internal UnityCharacterRegression take;
+            internal UnityCharacterBodyScan body;
             internal Transform head;
             internal SkinnedMeshRenderer target,blocker;
             internal Subject source;
@@ -79,8 +89,16 @@ namespace SceneReplay.Unity.Editor
                     found[0].updateWhenOffscreen=true;
                     return found[0];
                 }
-                target=Find(subject.target);
-                blocker=Find(subject.blocker);
+                if (subject.WholeBody)
+                {
+                    foreach (var skin in skins) skin.updateWhenOffscreen=true;
+                    body=new UnityCharacterBodyScan(clip.name,count,fps);
+                }
+                else
+                {
+                    target=Find(subject.target);
+                    blocker=Find(subject.blocker);
+                }
                 playable=AnimationClipPlayable.Create(graph,clip);
                 output=AnimationPlayableOutput.Create(graph,"Character",animator);
                 output.SetSourcePlayable(playable);
@@ -96,6 +114,13 @@ namespace SceneReplay.Unity.Editor
                 else if (!moved) moved=joints.Where((j,i)=>Quaternion.Angle(initial[i],j.localRotation)>.05f).Any();
                 if (last && !moved)
                     throw new InvalidOperationException("No Humanoid joint rotation observed. Cannot verify playback.");
+                if (body!=null)
+                {
+                    if (Math.Abs(playable.GetTime()-take.Seconds(frame))>1e-5)
+                        throw new InvalidOperationException("Unexpected body sample time.");
+                    body.Sample(copy,frame);
+                    return;
+                }
                 if (!target || !blocker || !target.gameObject.activeInHierarchy ||
                     !blocker.gameObject.activeInHierarchy || !target.enabled || !blocker.enabled ||
                     target.forceRenderingOff || blocker.forceRenderingOff)
@@ -133,7 +158,8 @@ namespace SceneReplay.Unity.Editor
                 throw new InvalidOperationException("Use an idle disposable Play Mode scene at normal speed.");
             if (SceneManager.sceneCount!=1 || SceneManager.GetActiveScene().rootCount!=0)
                 throw new InvalidOperationException("Use one empty Play Mode scene with trusted character assets.");
-            if (baseline==null || candidate==null || (baseline.tips==null)!=(candidate.tips==null) ||
+            if (baseline==null || candidate==null || baseline.WholeBody!=candidate.WholeBody ||
+                (baseline.tips==null)!=(candidate.tips==null) ||
                 complete==null || failure==null || clips==null || clips.Length is <1 or >32 ||
                 fps is <1 or >120 || warmupFrames is <0 or >240 ||
                 clips.Any(c=>!c || !c.humanMotion || !float.IsFinite(c.length) || c.length<=0 || c.length*fps>65535) ||
@@ -183,7 +209,9 @@ namespace SceneReplay.Unity.Editor
                         CompletedFrames++;
                         Sampled?.Invoke(left.copy,right.copy,clip,i);
                     }
-                    results.Add(UnityCharacterRegression.Compare(left.take,right.take,maxCoverageIncrease,maxTipStep,requireClear));
+                    results.Add(baseline.WholeBody
+                        ? UnityCharacterBodyScan.Compare(left.body,right.body,requireClear)
+                        : UnityCharacterRegression.Compare(left.take,right.take,maxCoverageIncrease,maxTipStep,requireClear));
                     Release();
                     yield return count;
                 }

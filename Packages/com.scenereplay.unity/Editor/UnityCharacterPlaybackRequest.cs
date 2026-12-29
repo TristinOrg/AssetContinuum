@@ -22,8 +22,14 @@ namespace SceneReplay.Unity.Editor
             return (int)value;
         }
 
-        private static Subject Resolve(JToken value)
+        private static Subject Resolve(JToken value,bool wholeBody)
         {
+            if (wholeBody)
+            {
+                if (value is not JObject entry || entry.Count!=1)
+                    throw Invalid("wholeBody requires only an asset path on each subject.");
+                return new Subject(AssetDatabase.LoadAssetAtPath<GameObject>(UnityCharacterComparison.AssetPath(entry["asset"])));
+            }
             if (value is not JObject o || o.Properties().Any(p=>p.Name is not
                 ("asset" or "target" or "slot" or "blocker" or "blockerSlot" or "tips")) ||
                 o["target"]?.Type!=JTokenType.String || o["blocker"]?.Type!=JTokenType.String ||
@@ -61,7 +67,12 @@ namespace SceneReplay.Unity.Editor
             }
             else
             {
-                UnityCharacterAgent.Fields(request,"baseline","candidate","clips","fps","coverage","maxCoverageIncrease","maxTipStep","requireClear");
+                UnityCharacterAgent.Fields(request,"baseline","candidate","clips","fps","coverage","maxCoverageIncrease","maxTipStep","requireClear","wholeBody");
+                if (request["wholeBody"] is JToken mode && mode.Type!=JTokenType.Boolean)
+                    throw Invalid("expected boolean wholeBody.");
+                bool wholeBody=(bool?)request["wholeBody"]==true;
+                if (wholeBody && (request["coverage"]!=null || request["maxCoverageIncrease"]!=null || request["maxTipStep"]!=null))
+                    throw Invalid("coverage and tip thresholds require an explicit surface pair.");
                 if (request["clips"] is not JArray { Count: >=1 and <=32 } clips ||
                     request["requireClear"]!=null && request["requireClear"].Type!=JTokenType.Boolean ||
                     request["coverage"]!=null && request["coverage"].Type!=JTokenType.Boolean)
@@ -74,7 +85,8 @@ namespace SceneReplay.Unity.Editor
                 }
                 var result=new JObject { ["mode"]="character",["action"]="regression",["applied"]=false,
                     ["run"]=Guid.NewGuid().ToString("N"),["state"]="running" };
-                scan=UnityCharacterPlayback.Start(Resolve(request["baseline"]),Resolve(request["candidate"]),
+                result["wholeBody"]=wholeBody;
+                scan=UnityCharacterPlayback.Start(Resolve(request["baseline"],wholeBody),Resolve(request["candidate"],wholeBody),
                     clips.Select(ResolveClip).ToArray(),reports=>
                     {
                         result["state"]="complete";

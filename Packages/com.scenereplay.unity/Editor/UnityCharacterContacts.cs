@@ -193,7 +193,7 @@ namespace SceneReplay.Unity.Editor
         }
 
         // Do not use the legacy four-influence view. Equally weighted joints have no unique owner.
-        private static Transform[] Owners(Mesh mesh,Transform[] bones)
+        internal static Transform[] Owners(Mesh mesh,Transform[] bones)
         {
             var counts=mesh.GetBonesPerVertex();
             var weights=mesh.GetAllBoneWeights();
@@ -206,6 +206,8 @@ namespace SceneReplay.Unity.Editor
                 for (int j=0;j<counts[i];j++)
                 {
                     var entry=weights[cursor++];
+                    if ((uint)entry.boneIndex>=bones.Length || !float.IsFinite(entry.weight))
+                        throw Invalid("invalid bone influence.");
                     if (entry.weight<max) continue;
                     owners[i]=entry.weight==max ? null : bones[entry.boneIndex];
                     max=entry.weight;
@@ -274,17 +276,41 @@ namespace SceneReplay.Unity.Editor
             finally { Object.DestroyImmediate(baked); }
         }
 
-        private sealed class Search
+        internal sealed class Search
         {
             internal int budget=2000000,tests,first=-1,second,peakFirst,peakSecond;
+            internal int maxTests=200000;
+            // Optional whole-body scan. A zero-gap touch must not mask a later crossing.
+            internal bool body,near,crossing;
+            internal int seamTouches,nearTouches;
+            internal int[] firstIndices,secondIndices;
+            internal Vector3[] firstRest,secondRest;
             internal bool measure;
             internal float peak;
+
+            internal bool Boundary(in Face a,in Face b)
+            {
+                int shared=0;
+                for (int i=0;i<3;i++)
+                    for (int j=0;j<3;j++)
+                    {
+                        int x=firstIndices[3*a.index+i],y=secondIndices[3*b.index+j];
+                        // UV/hard-normal seams can split an index. Both the source points
+                        // and the posed points must agree, not just two animated positions.
+                        if ((firstRest[x]-secondRest[y]).sqrMagnitude>1e-12f ||
+                            (a.Corner(i)-b.Corner(j)).sqrMagnitude>1e-12f) continue;
+                        shared++;
+                        break;
+                    }
+                // An independent layer may simply be a coincident copy. Keep that contact.
+                return shared==2 || shared==1 && firstRest==secondRest;
+            }
         }
 
         // Split the second surface by the widest axis. A budget failure never reports a clear sample.
-        private sealed class Node
+        internal sealed class Node
         {
-            private readonly Bounds box;
+            private Bounds box;
             private readonly int start,end;
             private readonly Node left,right;
 
@@ -306,6 +332,37 @@ namespace SceneReplay.Unity.Editor
                 right=new Node(faces,middle,end);
             }
 
+            // The face array retains its sorted order between poses. Refit leaves first
+            // so even large bone rotations cannot invalidate the broad phase.
+            internal void Refit(Face[] faces)
+            {
+                if (left==null)
+                {
+                    box=faces[start].box;
+                    for (int i=start+1;i<end;i++) box.Encapsulate(faces[i].box);
+                    return;
+                }
+                left.Refit(faces);
+                right.Refit(faces);
+                box=left.box;
+                box.Encapsulate(right.box);
+            }
+
+            internal bool FindPair(Node other,Face[] a,Face[] b,Search search)
+            {
+                if (--search.budget<0) throw Invalid("surface pair search exceeded its budget.");
+                if (!box.Intersects(other.box)) return false;
+                if (left==null)
+                {
+                    for (int i=start;i<end;i++)
+                        if (a[i].normal.sqrMagnitude>0 && other.Find(a[i],b,search)) return true;
+                    return false;
+                }
+                if (other.left!=null && other.end-other.start>end-start)
+                    return FindPair(other.left,a,b,search) || FindPair(other.right,a,b,search);
+                return left.FindPair(other,a,b,search) || right.FindPair(other,a,b,search);
+            }
+
             // Return true only when a first-hit query can stop. Measuring the peak needs both branches.
             internal bool Find(in Face face,Face[] faces,Search search)
             {
@@ -315,13 +372,27 @@ namespace SceneReplay.Unity.Editor
                 for(int i=start;i<end;i++)
                 {
                     if (!faces[i].box.Intersects(face.box)) continue;
-                    if (++search.tests>200000) throw Invalid("too many overlapping triangle pairs.");
+                    if (faces[i].normal.sqrMagnitude==0) continue;
+                    if (++search.tests>search.maxTests) throw Invalid("too many overlapping triangle pairs.");
                     if (!face.Intersects(faces[i],out float distance)) continue;
+                    if (search.body)
+                    {
+                        if (distance>0)
+                        {
+                            search.crossing=true;
+                            search.first=face.index;
+                            search.second=faces[i].index;
+                            return true;
+                        }
+                        if (search.Boundary(face,faces[i])) { search.seamTouches++; continue; }
+                        if (search.near) { search.nearTouches++; continue; }
+                    }
                     if (search.first<0)
                     {
                         search.first=face.index;
                         search.second=faces[i].index;
                     }
+                    if (search.body) continue;
                     if (!search.measure) return true;
                     if (!float.IsFinite(distance)) throw Invalid("invalid triangle separation.");
                     if (distance<=search.peak) continue;
@@ -333,7 +404,7 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
-        private readonly struct Face
+        internal readonly struct Face
         {
             internal readonly int index;
             internal readonly Bounds box;
@@ -355,6 +426,7 @@ namespace SceneReplay.Unity.Editor
             }
 
             private Vector3 Edge(int i)=>i==0 ? b-a : i==1 ? c-b : a-c;
+            internal Vector3 Corner(int i)=>i==0 ? a : i==1 ? b : c;
 
             internal bool InFront(Vector3 p)
             {
