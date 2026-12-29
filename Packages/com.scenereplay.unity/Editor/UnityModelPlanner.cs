@@ -65,7 +65,25 @@ namespace SceneReplay.Unity.Editor
                     "加宽" or "wider" => 0, "加高" or "taller" => 1, _ => 2
                 };
                 var factor = Vector3.one;
-                factor[axis] += value/100;
+                // A diagonal local scale can implement a world-axis stretch only if
+                // one basis vector is parallel and both others lie in its normal plane.
+                var transform = scan.Filter.transform;
+                var basis = new[] { Vector3.right, Vector3.up, Vector3.forward };
+                int aligned = -1;
+                for (int i = 0; i < 3; i++)
+                {
+                    var vector = transform.TransformVector(basis[i]);
+                    float length = vector.magnitude;
+                    if (!(length > 0) || float.IsInfinity(length))
+                        throw new ArgumentException("Degenerate mesh transform.");
+                    var unit = vector / length;
+                    if (Mathf.Abs(unit[axis]) <= 1e-5f) continue;
+                    if (aligned >= 0 || Vector3.Cross(unit, basis[axis]).magnitude > 1e-5f)
+                        throw new ArgumentException("World axis is oblique to the mesh. Inspect local axes before using a local scale.");
+                    aligned = i;
+                }
+                if (aligned < 0) throw new ArgumentException("Missing world axis in mesh transform.");
+                factor[aligned] += value/100;
                 edit["scale"] = UnityMeshRegions.Vec(factor);
             }
             var result = UnityRegionEdit.Preview(root, edit.ToString());

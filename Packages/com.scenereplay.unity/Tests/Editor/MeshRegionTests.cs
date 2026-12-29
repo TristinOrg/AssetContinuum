@@ -826,6 +826,21 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void PlannerMapsHeightToImportedDepthAndRejectsObliqueStretch()
+        {
+            Chair();
+            root.transform.rotation=Quaternion.Euler(-90,0,0);
+            root.transform.localScale=new Vector3(-2,100,100);
+            var plan=UnityModelPlanner.Plan(root,"把r1加高5%");
+            Assert.AreEqual(1.05f,(float)plan["edit"]["scale"][2],.00001f);
+            Assert.AreEqual(1f,(float)plan["edit"]["scale"][1]);
+            root.transform.rotation=Quaternion.Euler(35,0,0);
+            Assert.Throws<ArgumentException>(()=>UnityModelPlanner.Plan(root,"scale r1 taller 5%"));
+            Assert.DoesNotThrow(()=>UnityModelPlanner.Plan(root,"scale r1 wider 5%"));
+            Assert.AreSame(mesh,root.GetComponent<MeshFilter>().sharedMesh);
+        }
+
+        [Test]
         public void BilingualRequestsResolveGeometryAndPreviewOnly()
         {
             Chair();

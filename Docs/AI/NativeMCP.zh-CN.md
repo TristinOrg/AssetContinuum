@@ -613,4 +613,4 @@ python tools/test_mcp.py --editor <Unity.exe> --provider <MCPForUnity目录> --s
 
 ### 合并网格的自然语言指令
 
-`scene-plan` 的移动方向按 Unity 世界轴解释，1 米对应 1 个世界单位。比如 `move r1 up 5cm` 产生世界 Y 轴正向 0.05 的位移。返回的 `edit.translate` 已转换为网格局部向量，直接复用时不要再转换。底层顶点编辑仍用局部坐标。
+`scene-plan` 的移动方向按 Unity 世界轴解释，1 米对应 1 个世界单位。比如 `move r1 up 5cm` 产生世界 Y 轴正向 0.05 的位移。返回的 `edit.translate` 已转换为网格局部向量，直接复用时不要再转换。底层顶点编辑仍用局部坐标。加宽、加高、加深按世界 X、Y、Z 轴映射。目标轴与网格斜交或存在干扰该轴的剪切时拒绝预览，请确认方向后改用显式局部缩放。
