@@ -107,7 +107,11 @@ class SceneReplay:
                 if not isinstance(key, str) or not key.strip() or key in seen:
                     raise SceneReplayError("Missing or repeated part id")
                 seen.add(key)
-            yield dict(query=query, matched=matched, rows=rows)
+            skipped = page.get("skippedCount", 0)
+            if type(skipped) is not int or not 0 <= skipped <= 50000:
+                raise SceneReplayError("Invalid skipped assembly count")
+            yield dict(query=query, matched=matched, rows=rows, skippedCount=skipped,
+                       skipped=page.get("skipped", []))
             if following is None:
                 return
 
@@ -127,6 +131,8 @@ class SceneReplay:
         if kind not in ("static", "assembly"):
             raise ValueError("Layout requires static or assembly targets")
         async for page in self._inventory_pages(128, dict(filters, kind=kind)):
+            if page["skippedCount"]:
+                raise SceneReplayError(f"Incomplete assembly selection ({page['skippedCount']} skipped): {page['skipped']}")
             if not 2 <= page["matched"] <= 128 or page["matched"] != len(page["rows"]):
                 raise SceneReplayError("Select 2 to 128 targets in one complete inventory page")
             return page

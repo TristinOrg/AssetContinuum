@@ -109,7 +109,7 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_snapshot_rejects_incomplete_or_invalid_inventory_without_fetching_more(self):
         page = dict(revision="r", rows=[{"id": "a"}, {"id": "b"}], next=None, matched=2)
-        for changes in [dict(matched=1, rows=[{"id": "a"}]), dict(matched=3, next=2),
+        for changes in [dict(skippedCount=1), dict(skippedCount=True), dict(matched=1, rows=[{"id": "a"}]), dict(matched=3, next=2),
                         dict(matched=129, next=2), dict(matched=3), dict(revision=True),
                         dict(rows=[None, None]), dict(rows=[{"id": "a"}, {"id": "a"}])]:
             self.call.reset_mock()

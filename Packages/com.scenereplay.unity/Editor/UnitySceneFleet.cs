@@ -193,21 +193,23 @@ namespace SceneReplay.Unity.Editor
             internal Hash128 stamp;
             internal readonly List<Transform> surfaces=new();
 
-            internal static AssemblyInfo Read(Transform parent)
+            internal static AssemblyInfo Read(Transform parent,out string reason)
             {
+                reason="driver";
                 if (Driver(parent.parent)) return null;
                 var info=new AssemblyInfo();
                 foreach (var child in Traverse(parent.gameObject))
                 {
                     if (++info.members>4096) throw new ArgumentException("shape.scene.assembly: narrow the assembly.");
-                    if (!child.gameObject.activeInHierarchy || Driven(child)) return null;
+                    if (!child.gameObject.activeInHierarchy) { reason="inactive"; return null; }
+                    if (Driven(child)) { reason="driver"; return null; }
                     UnitySessionId.Append(ref info.stamp,child);
                     UnitySessionId.Append(ref info.stamp,child.parent);
                     info.stamp.Append(child.name);
                     var matrix=child.localToWorldMatrix;
                     info.stamp.Append(ref matrix);
                     if (!child.GetComponent<Renderer>()) continue;
-                    if (!Surface(child,out var bounds)) return null;
+                    if (!Surface(child,out var bounds)) { reason="unsupportedRenderer"; return null; }
                     if (info.surfaces.Count==0) info.box=bounds;
                     else info.box.Encapsulate(bounds);
                     info.surfaces.Add(child);
@@ -217,6 +219,7 @@ namespace SceneReplay.Unity.Editor
                     for (int s=0;s<mesh.subMeshCount;s++)
                         if (mesh.GetTopology(s)==MeshTopology.Triangles) info.faces+=mesh.GetIndexCount(s)/3;
                 }
+                reason="noSurface";
                 return info.surfaces.Count>0 ? info : null;
             }
         }
@@ -274,7 +277,7 @@ namespace SceneReplay.Unity.Editor
                     throw new ArgumentException("shape.scene.spatial: invalid reference.");
                 if (assemblies!=null)
                 {
-                    var reference=AssemblyInfo.Read(anchor);
+                    var reference=AssemblyInfo.Read(anchor,out _);
                     if (reference==null)
                         throw new ArgumentException("shape.scene.spatial: select a complete static reference assembly.");
                     origin=reference.box;
@@ -326,7 +329,8 @@ namespace SceneReplay.Unity.Editor
                 sight?.Describe(node,row);
                 return row;
             }
-            int matched=0,visited=0;
+            var skipped=new JArray();
+            int matched=0,visited=0,skippedCount=0;
             long triangles=0;
             var totals=new Dictionary<string,int>();
             var meta=root.GetComponent<UnityShapeModel>()?.EnumerateSemantics().ToDictionary(x=>x.Key,x=>x.Value);
@@ -356,8 +360,22 @@ namespace SceneReplay.Unity.Editor
                 AssemblyInfo group=null;
                 if (assemblies!=null)
                 {
-                    group=AssemblyInfo.Read(node);
-                    if (group==null) continue;
+                    group=AssemblyInfo.Read(node,out var reason);
+                    if (group==null)
+                    {
+                        // Non-mesh helpers (lights, particles, sockets) are not assembly candidates.
+                        if (node.GetComponentInChildren<MeshRenderer>(true) ||
+                            node.GetComponentInChildren<SkinnedMeshRenderer>(true))
+                        {
+                            skippedCount++;
+                            UnitySessionId.Append(ref revision,node);
+                            revision.Append(node.name);
+                            revision.Append(reason);
+                            if (skipped.Count<8) skipped.Add(new JObject {
+                                ["id"]=Id(node), ["name"]=node.name, ["reason"]=reason });
+                        }
+                        continue;
+                    }
                     box=group.box;
                     visible=true;
                 }
@@ -416,9 +434,15 @@ namespace SceneReplay.Unity.Editor
                     rows.Add(row);
                 }
             }
-            return new JObject { ["matched"]=matched,["visited"]=visited,["counts"]=JObject.FromObject(totals),
+            var page=new JObject { ["matched"]=matched,["visited"]=visited,["counts"]=JObject.FromObject(totals),
                 ["triangles"]=triangles,["revision"]=revision.ToString(),["rows"]=rows,
                 ["next"]=offset+rows.Count<matched?new JValue(offset+rows.Count):JValue.CreateNull() };
+            if (assemblies!=null)
+            {
+                page["skippedCount"]=skippedCount;
+                page["skipped"]=skipped;
+            }
+            return page;
         }
 
         // Clothing renderers can live on siblings of the bones they reference.
@@ -510,6 +534,8 @@ namespace SceneReplay.Unity.Editor
                 query=(JObject)filters.DeepClone();
                 query["limit"]=128;
                 var page=Inventory(root,query);
+                if ((int?)page["skippedCount"]>0)
+                    throw new ArgumentException("shape.scene.incomplete: inspect skipped assemblies and narrow the query or explicitly select reviewed IDs.");
                 if ((int)page["matched"]>128)
                     throw new ArgumentException("shape.scene.query: narrow selection to at most 128 targets.");
                 ids=new JArray(page["rows"].Select(row=>(string)row["id"]));

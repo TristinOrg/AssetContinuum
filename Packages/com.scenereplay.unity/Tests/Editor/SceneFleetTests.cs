@@ -362,6 +362,29 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(10,last.position.x);
         }
 
+        [Test]
+        public void IneligibleMeshAssemblyCannotSilentlyShrinkAQuery()
+        {
+            Bundle(a,0);
+            Bundle(b,4);
+            var third=Bundle(c,8);
+            var query=JObject.Parse("{'action':'inventory','kind':'assembly','exactName':'Lamp'}");
+            var driver=third.gameObject.AddComponent<Rigidbody>();
+            var page=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(2,(int)page["matched"]);
+            Assert.AreEqual(1,(int)page["skippedCount"]);
+            Assert.AreEqual("driver",(string)page["skipped"][0]["reason"]);
+            Assert.AreEqual(UnitySessionId.Selector(third),(string)page["skipped"][0]["id"]);
+            query["revision"]=page["revision"];
+            query.Remove("action");
+            var layout=new JObject { ["action"]="layout",["query"]=query,["axis"]="x",["gap"]=1 };
+            StringAssert.Contains("shape.scene.incomplete",
+                Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,layout)).Message);
+            Object.DestroyImmediate(driver);
+            Assert.Throws<InvalidOperationException>(()=>UnitySceneFleet.Run(root,layout));
+            Assert.AreEqual(4,b.position.x);
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");
