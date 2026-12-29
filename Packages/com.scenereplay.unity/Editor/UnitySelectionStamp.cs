@@ -158,7 +158,11 @@ namespace SceneReplay.Unity.Editor
                 hash.Append(go.activeInHierarchy ? 1 : 0);
                 hash.Append(go.layer);
                 Value(t.localPosition);
-                Value(t.localRotation);
+                // FBX Prefab reload can flip the sign bit of zero without
+                // changing the rotation. Retain every nonzero component exactly.
+                var rotation=t.localRotation;
+                for (int i=0;i<4;i++) if (rotation[i]==0f) rotation[i]=0f;
+                Value(rotation);
                 Value(t.localScale);
                 Value(t.localToWorldMatrix);
                 if (t.parent != null) Value(t.parent.localToWorldMatrix);

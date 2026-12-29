@@ -43,6 +43,35 @@ namespace SceneReplay.Unity.Tests
         private JObject Preview()=>UnityModelAgent.Run(root,request.ToString());
 
         [Test]
+        public void PreviewPreservesUnrecordedPrefabScale()
+        {
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","LoopPose"));
+            Assert.IsNotEmpty(folder);
+            try
+            {
+                left.localScale=Vector3.one;
+                var source=PrefabUtility.SaveAsPrefabAsset(root,folder+"/Assembly.prefab");
+                Object.DestroyImmediate(root);
+                root=(GameObject)PrefabUtility.InstantiatePrefab(source);
+                left=root.transform.GetChild(0);
+                left.name="Live alias";
+                left.localScale=new Vector3(.8f,1,1);
+                var before=UnitySelectionStamp.Capture(root);
+                var overrides=PrefabUtility.GetPropertyModifications(root)?.Length??0;
+                var plan=Preview();
+                Assert.IsTrue((bool)plan["ready"],(string)plan["reason"]);
+                Assert.AreEqual(before,UnitySelectionStamp.Capture(root));
+                Assert.AreEqual(overrides,PrefabUtility.GetPropertyModifications(root)?.Length??0);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                root=null;
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [Test]
         public void IndependentViewAndMeasurementsMustBothPassAndReplayExactly()
         {
             var stamp=UnitySelectionStamp.Capture(root);

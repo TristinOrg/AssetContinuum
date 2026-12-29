@@ -182,6 +182,7 @@ namespace SceneReplay.Unity.Editor
             string stop="round limit";
             JObject holdout=null;
             int? group=null;
+            UnityCharacterPoseState pose=null;
             try
             {
                 for (int i=0;i<maxRounds && current.Score<1 && !budget.Exhausted;i++)
@@ -201,6 +202,10 @@ namespace SceneReplay.Unity.Editor
                     // No rehearsal writes may survive, even on a later failed verification.
                     if (!group.HasValue)
                     {
+                        // Reverting a real trial may reload the entire Prefab, including
+                        // script changes that have not yet become persistent overrides.
+                        var owner=PrefabUtility.GetOutermostPrefabInstanceRoot(root);
+                        pose=new UnityCharacterPoseState(owner ? owner : root,true);
                         Undo.IncrementCurrentGroup();
                         group=Undo.GetCurrentGroup();
                     }
@@ -250,6 +255,7 @@ namespace SceneReplay.Unity.Editor
                 {
                     Undo.FlushUndoRecordObjects();
                     Undo.RevertAllDownToGroup(group.Value);
+                    pose.Restore();
                     Undo.IncrementCurrentGroup();
                 }
             }

@@ -11,6 +11,7 @@ namespace SceneReplay.Unity.Editor
     internal sealed class UnityCharacterPoseState
     {
         private readonly List<(GameObject owner,PropertyModification[] overrides)> instances=new();
+        private readonly List<(GameObject node,string name)> names=new();
         private readonly List<(Animator animator,Avatar avatar,RuntimeAnimatorController controller)> animators=new();
         private readonly List<(Transform bone,Vector3 position,Quaternion rotation,Vector3 scale)> bones=new();
         private readonly List<(SkinnedMeshRenderer skin,Mesh mesh,Material[] slots,float[] weights)> skins=new();
@@ -27,7 +28,10 @@ namespace SceneReplay.Unity.Editor
             if (instances.Count==0 && !rebinding) return;
             foreach (var a in root.GetComponentsInChildren<Animator>(true)) animators.Add((a,a.avatar,a.runtimeAnimatorController));
             foreach (var t in transforms)
+            {
+                if (preview) names.Add((t.gameObject,t.name));
                 bones.Add((t,t.localPosition,t.localRotation,t.localScale));
+            }
             foreach (var s in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 var weights=new float[s.sharedMesh ? s.sharedMesh.blendShapeCount : 0];
@@ -55,6 +59,8 @@ namespace SceneReplay.Unity.Editor
                 if (current.Length!=overrides.Length || !current.Zip(overrides,Same).All(equal=>equal))
                     PrefabUtility.SetPropertyModifications(owner,overrides);
             }
+            foreach (var (node,name) in names)
+                if (node.name!=name) node.name=name;
             foreach (var (a,avatar,controller) in animators)
             {
                 if (a.avatar!=avatar) a.avatar=avatar;
