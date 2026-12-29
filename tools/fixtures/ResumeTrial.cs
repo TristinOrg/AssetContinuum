@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using SceneReplay.Unity.Editor;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -111,6 +113,70 @@ public static class ResumeTrial
         if (!timed) Debug.Log("REWORK_EDITS " + count);
     }
 
+    // The direct arm deliberately has no independent postcondition. Count writes
+    // requiring rollback, not authoring effort or mistakes by a particular agent.
+    static void Faults(JObject records)
+    {
+        int directWrites = 0, prevented = 0;
+        foreach (string fault in new[] { "clean", "factor", "uv", "normal", "sign", "pose" })
+        foreach (bool guarded in new[] { false, true })
+        {
+            var root = EditorSceneManager.OpenScene(Path).GetRootGameObjects()[0];
+            var part = root.transform.GetChild(0).GetChild(0);
+            var before = UnitySelectionStamp.Capture(root);
+            int calls = 0;
+            bool Callback(GameObject go)
+            {
+                calls++;
+                if (!DirectStretch.TryEdit(go, fault == "factor" ? 1.3f : 1.2f)) return false;
+                var mesh = go.GetComponent<MeshFilter>().sharedMesh;
+                if (fault == "uv") mesh.uv = mesh.uv.Reverse().ToArray();
+                if (fault == "normal") mesh.normals = mesh.normals.Select(n => -n).ToArray();
+                if (fault == "sign")
+                    mesh.tangents = mesh.tangents.Select(t => new Vector4(t.x, t.y, t.z, -t.w)).ToArray();
+                if (fault == "pose")
+                {
+                    Undo.RegisterCompleteObjectUndo(go.transform, "Unexpected movement");
+                    go.transform.position = Vector3.one;
+                }
+                return true;
+            }
+
+            Undo.IncrementCurrentGroup();
+            int group = Undo.GetCurrentGroup();
+            try
+            {
+                bool accepted;
+                if (guarded)
+                {
+                    var selector = new JObject { ["bookmark"] = JObject.Parse((string)records["child"]["checked"]) };
+                    string plan = null;
+                    try { plan = UnityScriptEdit.Preview(root, selector, Callback, UnityScriptEdit.Stretch(1, 1.2f)); }
+                    catch (InvalidOperationException) when (fault != "clean" && calls == 1) { }
+                    if (UnitySelectionStamp.Capture(root) != before) throw new Exception("Preview leaked: " + fault);
+                    accepted = plan != null && UnityEditPreview.Apply(root, (string)JObject.Parse(plan)["ticket"]) == 1;
+                }
+                else
+                {
+                    var target = NativeResume.Resolve(root, (string)records["child"]["native"]);
+                    if (target != part) throw new Exception("Native target drifted");
+                    accepted = Callback(target.gameObject);
+                }
+                bool changed = UnitySelectionStamp.Capture(root) != before;
+                if (calls != 1 || accepted != changed || accepted != (!guarded || fault == "clean"))
+                    throw new Exception($"Unexpected result for {fault}, guarded={guarded}");
+                if (fault != "clean")
+                {
+                    if (changed) directWrites++;
+                    else prevented++;
+                }
+            }
+            finally { Undo.RevertAllDownToGroup(group); }
+            if (UnitySelectionStamp.Capture(root) != before) throw new Exception("Rollback failed: " + fault);
+        }
+        Debug.Log($"REWORK_FAULTS directWrites={directWrites} prevented={prevented}");
+    }
+
     public static void Restore()
     {
         var records = JObject.Parse(File.ReadAllText(Records));
@@ -214,5 +280,6 @@ public static class ResumeTrial
         if (failures.Count > 0) throw new Exception("Regrouping failed: " + string.Join(",", failures));
         Debug.Log("REWORK_REGROUP passed");
         Edits(records);
+        Faults(records);
     }
 }

@@ -109,6 +109,8 @@ def exercise_agent(project: Path, run: Path, editor: Path, timeout: int) -> None
     resume = log.read_text(encoding="utf-8", errors="replace").splitlines()
     if "REWORK_RESULT cases=25 failures=" not in resume or "REWORK_EDITS 14" not in resume:
         raise SystemExit(f"Missing or failed saved-part comparison. See {log}")
+    if "REWORK_FAULTS directWrites=5 prevented=5" not in resume:
+        raise SystemExit(f"Saved callback fault comparison failed. See {log}")
     if os.environ.get("SCENEREPLAY_TIME_RESUME") == "1":
         print("Saved edit median ms:", resume_cost(resume))
     if "CHARACTER_PASS Restore" not in log.read_text(encoding="utf-8", errors="replace"):
