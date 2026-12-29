@@ -44,19 +44,13 @@ namespace SceneReplay.Unity.Editor
             if (factor.x <= 0 || factor.y <= 0 || factor.z <= 0)
                 throw new ArgumentException("shape.selection.scale: use positive scale factors.");
 
-            var model = root.GetComponent<UnityShapeModel>();
-            var ids = model?.EnumerateBindings().ToDictionary(p => p.Key, p => p.Value);
-            var semantics = model?.EnumerateSemantics().ToDictionary(p => p.Key, p => p.Value);
             var parts = new JArray();
             var patch = new ShapePatchDocument();
             var selected = new HashSet<Transform>();
             int hits = 0;
-            foreach (var part in root.GetComponentsInChildren<Transform>(true))
+            var targets = new HashSet<(Transform, string)>();
+            foreach (var (part, id) in Find(root, where))
             {
-                string id = ids != null && ids.TryGetValue(part, out var stable) ? stable : UnitySessionId.Selector(part);
-                UnityPartSemantics data = null;
-                semantics?.TryGetValue(part, out data);
-                if (!where.Properties().All(p => Matches(part, id, data, p.Name, (string)p.Value))) continue;
                 hits++;
                 if (parts.Count < 100) parts.Add(new JObject { ["id"] = id, ["name"] = part.name });
                 if (edit == null)
@@ -69,6 +63,7 @@ namespace SceneReplay.Unity.Editor
                     if (selected.Contains(parent))
                         throw new ArgumentException("shape.selection.nested: avoid transforming both ancestor and descendant.");
                 selected.Add(part);
+                targets.Add((part, id));
                 patch.Operations.Add(new ShapePatchOperation
                 {
                     Kind = ShapePatchOperationKind.UpdateNode, NodeId = id,
@@ -100,7 +95,30 @@ namespace SceneReplay.Unity.Editor
             if (expected != null && hits != (int)expected)
                 throw new ArgumentException($"shape.selection.count: expected {expected}, matched {hits}. Review the new set.");
             if (hits == 0) throw new ArgumentException("shape.selection.empty: no matching parts.");
-            return UnityEditPreview.Preview(root, new ShapeJsonSerializer().Serialize(patch));
+            IEnumerable<(Transform, Transform)> Affected() => selected
+                .SelectMany(t => t.GetComponentsInChildren<Transform>(true)).Select(t => (t, t.parent));
+            var affected = new HashSet<(Transform, Transform)>(Affected());
+            void Verify()
+            {
+                if (!targets.SetEquals(Find(root, where)) || !affected.SetEquals(Affected()))
+                    throw new InvalidOperationException("shape.selection.stale: matching parts or affected hierarchy changed.");
+            }
+            return UnityEditPreview.Preview(root, new ShapeJsonSerializer().Serialize(patch), Verify);
+        }
+
+        private static IEnumerable<(Transform part, string id)> Find(GameObject root, JObject where)
+        {
+            var model = root.GetComponent<UnityShapeModel>();
+            var ids = model?.EnumerateBindings().ToDictionary(p => p.Key, p => p.Value);
+            var semantics = model?.EnumerateSemantics().ToDictionary(p => p.Key, p => p.Value);
+            foreach (var part in root.GetComponentsInChildren<Transform>(true))
+            {
+                string id = ids != null && ids.TryGetValue(part, out var stable) ? stable : UnitySessionId.Selector(part);
+                UnityPartSemantics data = null;
+                semantics?.TryGetValue(part, out data);
+                if (!where.Properties().All(p => Matches(part, id, data, p.Name, (string)p.Value))) continue;
+                yield return (part, id);
+            }
         }
 
         private static string PersistentId(Transform part)

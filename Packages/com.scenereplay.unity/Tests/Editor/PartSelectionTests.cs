@@ -103,6 +103,33 @@ namespace SceneReplay.Unity.Tests
                 "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]},'expectedCount':" + value + "}"));
 
         [Test]
+        public void ChangedTagCannotRedirectApprovedBatch()
+        {
+            var child = root.transform.GetChild(0);
+            child.tag = "Player";
+            var preview = UnityPartSelection.Select(root, "{'where':{'tag':'Player'},'edit':{'translate':[0,1,0]}}");
+            child.tag = "Untagged";
+            root.transform.GetChild(1).tag = "Player";
+            Assert.Throws<System.InvalidOperationException>(() =>
+                UnityEditPreview.Apply(root, JsonUtility.FromJson<Result>(preview).ticket));
+            Assert.AreEqual(Vector3.zero, child.localPosition);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void RejectsNewMatchOrNewDescendantBeforeApply(bool sibling)
+        {
+            var preview = UnityPartSelection.Select(root, "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]}}");
+            var extra = new GameObject(sibling ? "Tile" : "Protected");
+            extra.transform.SetParent(sibling ? root.transform : root.transform.GetChild(0));
+            var error = Assert.Throws<System.InvalidOperationException>(() =>
+                UnityEditPreview.Apply(root, JsonUtility.FromJson<Result>(preview).ticket));
+            StringAssert.Contains("shape.selection.stale", error.Message);
+            Assert.AreEqual(Vector3.zero, root.transform.GetChild(0).localPosition);
+            Assert.AreEqual(Vector3.zero, extra.transform.position);
+        }
+
+        [Test]
         public void BatchIsPreviewedAndReversibleAsOneGroup()
         {
             var result = UnityPartSelection.Select(root, "{'where':{'colorRole':'roof'},'edit':{'translate':[0,2,0],'scaleBy':[1,3,1]}}");
