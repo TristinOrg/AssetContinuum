@@ -98,7 +98,7 @@ namespace SceneReplay.Unity.Editor
             applied = true;
         }
 
-        // Restoring a Prefab override can reload siblings with pending script edits.
+        // A Prefab reload can reset pending edits on any serialized sibling component.
         internal static void PreservePrefabOwners(IEnumerable<Transform> writes)
         {
             // Undo may reload untouched children with pending overrides.
@@ -112,7 +112,7 @@ namespace SceneReplay.Unity.Editor
             var prefabNodes=root.GetComponentsInChildren<Transform>(true)
                 .Where(t=>PrefabUtility.IsPartOfPrefabInstance(t))
                 .SelectMany(t=>t.GetComponents<Component>()
-                    .Where(c=>c is Transform or Renderer or MeshFilter or Collider or Animator)
+                    .Where(c=>c!=null)
                     .Cast<UnityEngine.Object>().Prepend(t.gameObject)).ToArray();
             if (prefabNodes.Length>0)
                 Undo.RegisterCompleteObjectUndo(prefabNodes,"Preserve live Prefab state");

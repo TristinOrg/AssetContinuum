@@ -191,7 +191,7 @@ namespace SceneReplay.Unity.Tests
             Object.DestroyImmediate(seed.GetComponent<BoxCollider>());
             var original=seed.GetComponent<MeshFilter>().sharedMesh;
             seed.AddComponent<MeshCollider>().sharedMesh=original;
-            new GameObject("Sensor",typeof(BoxCollider)).transform.SetParent(seed.transform,false);
+            new GameObject("Sensor",typeof(BoxCollider),typeof(Light)).transform.SetParent(seed.transform,false);
             try
             {
                 var prefab=PrefabUtility.SaveAsPrefabAsset(seed,path);
@@ -199,14 +199,18 @@ namespace SceneReplay.Unity.Tests
                 beam.transform.SetParent(root.transform,false);
                 var sensor=beam.transform.Find("Sensor").GetComponent<BoxCollider>();
                 sensor.enabled=false;
+                var lamp=sensor.GetComponent<Light>();
+                lamp.enabled=false;
                 var plan=UnitySpanRecovery.Run(beam,JObject.Parse(
                     "{'axis':'x','full':true,'factor':1.2,'anchor':'low'}"));
                 UnityEditPreview.Apply(beam,(string)plan["ticket"]);
                 Undo.PerformUndo();
                 Assert.IsFalse(sensor.enabled);
+                Assert.IsFalse(lamp.enabled);
                 Assert.AreSame(original,beam.GetComponent<MeshFilter>().sharedMesh);
                 Undo.PerformRedo();
                 Assert.IsFalse(sensor.enabled);
+                Assert.IsFalse(lamp.enabled);
                 var edited=beam.GetComponent<MeshFilter>().sharedMesh;
                 Assert.AreNotSame(original,edited);
                 Assert.AreSame(edited,beam.GetComponent<MeshCollider>().sharedMesh);
