@@ -396,6 +396,7 @@ async def exercise(project, env, server):
                     await asyncio.sleep(.25)
                 else:
                     raise TimeoutError("Region selection failed")
+                await call("bind")
                 rows = (await call("regions"))["regions"]
                 ambiguous = await call("regions", instruction="move leg up 1cm", expected_code="shape.region.ambiguous")
                 choices = ambiguous.get("regionSelection", {})
@@ -417,7 +418,34 @@ async def exercise(project, env, server):
                 await call("regions", instruction=instruction, expected_code="shape.region.stale")
                 if (await call("regions"))["regions"] != after:
                     raise RuntimeError("Stale region retry mutated selection")
-                print("Guarded region preview, apply and rejection passed", flush=True)
+                # Lifting the seat separates it from its supports. Do not assume the
+                # furniture classifier still sees the original support relations.
+                def identifies(row, original):
+                    delta = .05 if original == seat else 0
+                    return (row["triangles"] == original["triangles"]
+                            and all(abs(x-y) < 1e-5 for x, y in zip(row["worldSize"], original["worldSize"], strict=True))
+                            and all(abs(x-y-(delta if i == 1 else 0)) < 1e-5 for i, (x, y) in enumerate(
+                                zip(row["worldCenter"], original["worldCenter"], strict=True))))
+
+                targets = []
+                for original in rows:
+                    if original["role"] in ("furniture.seat", "furniture.back"):
+                        match, = [row for row in after if identifies(row, original)]
+                        targets.append(match)
+                if len(targets) != 2:
+                    raise RuntimeError("Missing chair targets after edit")
+                steps = [{"instruction": "scale " + row["guardedId"] + " wider 1%"} for row in targets]
+                bad = [steps[0], {"instruction": instruction}]
+                await call("task", json=json.dumps({"steps": bad}), expected_code="shape.region.stale")
+                if (await call("regions"))["regions"] != after:
+                    raise RuntimeError("Stale second instruction did not roll back the entire task")
+                await call("task", json=json.dumps({"steps": steps}))
+                final = (await call("regions"))["regions"]
+                for old, new in zip(after, final, strict=True):
+                    factor = 1.01 if old in targets else 1
+                    if old["id"] != new["id"] or abs(new["worldSize"][0] - old["worldSize"][0] * factor) > 1e-5:
+                        raise RuntimeError("Unexpected width after guarded task")
+                print("Guarded region preview, apply, rejection and atomic task passed", flush=True)
                 if set(names) != called:
                     raise RuntimeError(f"Tool coverage mismatch: {set(names) ^ called}")
                 print("All native tools passed including scene reload, goal search and mixed FBX editing", flush=True)

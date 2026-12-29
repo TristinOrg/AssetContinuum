@@ -89,6 +89,7 @@ namespace SceneReplay.Unity.Editor
                     int changed = plan?["ticket"] == null ? 0 : UnityEditPreview.Apply(root,(string)plan["ticket"]);
                     results.Add(new JObject { ["action"] = action.Name, ["changed"] = changed });
                 }
+                batch?.VerifyFinal(root);
                 var comparison = UnityQualityBaseline.Compare(root,baseline.ToString());
                 bool accepted = (bool)comparison["passed"] && (float)comparison["current"]["score"] >= threshold;
                 var result = new JObject { ["accepted"] = accepted, ["steps"] = results, ["hybrid"] = hybrid,

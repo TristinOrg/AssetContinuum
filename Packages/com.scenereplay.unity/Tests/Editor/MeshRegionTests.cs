@@ -664,6 +664,24 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void LastGuardedStepCannotMergeTwoRegions()
+        {
+            mesh.Clear();
+            mesh.vertices=new[] {Vector3.zero,Vector3.right,Vector3.up,
+                Vector3.right*3,Vector3.right*3+Vector3.up,Vector3.right*2+Vector3.up};
+            mesh.triangles=new[] {0,1,2,3,4,5};
+            UnityNativeBinding.Bind(root);
+            var rows=UnityModelPlanner.InspectGuarded(root)["regions"];
+            Assert.AreEqual(2,rows.Count());
+            var task=new JObject { ["steps"]=new JArray(
+                new JObject { ["instruction"]="move "+rows[0]["guardedId"]+" right 1m" },
+                new JObject { ["instruction"]="move "+rows[1]["guardedId"]+" left 1m" }) };
+            StringAssert.Contains("shape.region.stale",Assert.Throws<ArgumentException>(()=>
+                UnityModelTask.Run(root,task.ToString())).Message);
+            Assert.AreSame(mesh,root.GetComponent<MeshFilter>().sharedMesh);
+        }
+
+        [Test]
         public void TaskRevertsRejectedAndInvalidPlans()
         {
             Chair();

@@ -65,6 +65,12 @@ namespace SceneReplay.Unity.Editor
                 geometry = UnitySelectionStamp.MeshContent(initial.Mesh);
             }
 
+            internal void VerifyFinal(GameObject root)
+            {
+                if (!Matches(new UnityMeshRegions(root, null), geometry))
+                    throw new ArgumentException("shape.region.stale: Final step changed mesh regions. Batch rolled back.");
+            }
+
             internal bool Matches(UnityMeshRegions current, string expected)
             {
                 if (expected != geometry || initial.Filter != current.Filter ||
