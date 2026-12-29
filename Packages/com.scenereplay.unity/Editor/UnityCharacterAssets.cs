@@ -29,6 +29,13 @@ namespace SceneReplay.Unity.Editor
                 var info=UnityCharacterAgent.Inspect(selected);
                 if (!(bool)info["skin"]["valid"] || !info["skin"]["skins"].Any())
                     throw new ArgumentException("shape.character.asset: a valid skinned model is required.");
+                foreach (var renderer in selected.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (!renderer.HasPropertyBlock()) continue;
+                    var pathHint=AnimationUtility.CalculateTransformPath(renderer.transform,selected.transform);
+                    throw new ArgumentException("shape.character.propertyBlock: Prefabs cannot store MaterialPropertyBlock on "+
+                        (pathHint.Length==0 ? "." : pathHint)+". Persist the appearance in a material or remove the override before saving.");
+                }
                 var response=new JObject { ["mode"]="character",["action"]="save",["analysis"]=info,
                     ["accepted"]=true,["applied"]=false };
                 UnityCharacterReview.Attach(selected,request["review"],response);

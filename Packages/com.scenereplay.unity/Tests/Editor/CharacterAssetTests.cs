@@ -74,6 +74,37 @@ namespace SceneReplay.Unity.Tests
             Assert.AreSame(sample.Mesh,sample.Skin.sharedMesh);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SaveDoesNotSilentlyDropRendererOverrides(bool accessory)
+        {
+            using var sample=new SkinnedSample();
+            Renderer renderer=sample.Skin;
+            if (accessory)
+            {
+                var badge=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                badge.name="Badge";
+                badge.transform.SetParent(sample.Root.transform,false);
+                badge.SetActive(false);
+                renderer=badge.GetComponent<MeshRenderer>();
+            }
+            var block=new MaterialPropertyBlock();
+            block.SetColor("_Color",Color.magenta);
+            if (accessory) renderer.SetPropertyBlock(block);
+            else
+            {
+                renderer.sharedMaterials=new Material[1];
+                renderer.SetPropertyBlock(block,0);
+            }
+            var folders=AssetDatabase.GetSubFolders("Assets");
+            var error=Assert.Throws<ArgumentException>(()=>
+                UnityModelAgent.Run(sample.Root,"{'mode':'character','action':'save'}"));
+            StringAssert.Contains("shape.character.propertyBlock",error.Message);
+            if (accessory) StringAssert.Contains("Badge",error.Message);
+            Assert.IsTrue(renderer.HasPropertyBlock());
+            CollectionAssert.AreEquivalent(folders,AssetDatabase.GetSubFolders("Assets"));
+        }
+
         [Test]
         public void EditAndSaveVariantPreservesSourceAndReloadsMorph()
         {
