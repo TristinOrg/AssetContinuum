@@ -64,6 +64,29 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void ChangedCountRejectsBatchAndClearsOldApproval()
+        {
+            const string edit = "{'where':{'exactName':'Tile'},'expectedCount':3,'edit':{'translate':[0,1,0]}}";
+            var ticket = JsonUtility.FromJson<Result>(UnityPartSelection.Select(root, edit)).ticket;
+            var duplicate = new GameObject("Tile");
+            duplicate.transform.SetParent(root.transform);
+            var error = Assert.Throws<System.ArgumentException>(() => UnityPartSelection.Select(root, edit));
+            StringAssert.Contains("expected 3, matched 4", error.Message);
+            Object.DestroyImmediate(duplicate);
+            Assert.Throws<System.InvalidOperationException>(() => UnityEditPreview.Apply(root, ticket));
+            Assert.AreEqual(Vector3.zero, root.transform.GetChild(0).localPosition);
+        }
+
+        [TestCase("0")]
+        [TestCase("65")]
+        [TestCase("3.0")]
+        [TestCase("true")]
+        [TestCase("'3'")]
+        public void InvalidCountCannotStage(string value) =>
+            Assert.Throws<System.ArgumentException>(() => UnityPartSelection.Select(root,
+                "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]},'expectedCount':" + value + "}"));
+
+        [Test]
         public void BatchIsPreviewedAndReversibleAsOneGroup()
         {
             var result = UnityPartSelection.Select(root, "{'where':{'colorRole':'roof'},'edit':{'translate':[0,2,0],'scaleBy':[1,3,1]}}");

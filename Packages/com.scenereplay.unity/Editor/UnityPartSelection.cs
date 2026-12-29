@@ -14,8 +14,9 @@ namespace SceneReplay.Unity.Editor
         {
             UnityModelEdit.RequireScene(root);
             JObject request = JObject.Parse(json, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+            if (request["edit"] != null) UnityEditPreview.Clear();
             if (request["where"] is not JObject where || where.Count == 0 ||
-                request.Properties().Any(p => p.Name != "where" && p.Name != "edit"))
+                request.Properties().Any(p => p.Name != "where" && p.Name != "edit" && p.Name != "expectedCount"))
                 throw new ArgumentException("shape.selection.required: provide a non-empty where object.");
             var allowed = new[] { "role", "shapeType", "colorRole", "rigRole", "material", "tag", "name", "exactName", "idPrefix" };
             foreach (var field in where.Properties())
@@ -26,6 +27,10 @@ namespace SceneReplay.Unity.Editor
             if (request["edit"] != null && (edit == null || edit.Count == 0 ||
                 edit.Properties().Any(p => p.Name != "translate" && p.Name != "scaleBy")))
                 throw new ArgumentException("shape.selection.edit: specify translate or scaleBy.");
+            var expected = request["expectedCount"];
+            if (expected != null && (edit == null || expected.Type != JTokenType.Integer ||
+                !int.TryParse(expected.ToString(), out int count) || count < 1 || count > 64))
+                throw new ArgumentException("shape.selection.count: expectedCount requires an edit and an integer from 1 to 64.");
             Vector3 delta = ReadVector(edit?["translate"], Vector3.zero);
             Vector3 factor = ReadVector(edit?["scaleBy"], Vector3.one);
             if (factor.x <= 0 || factor.y <= 0 || factor.z <= 0)
@@ -65,6 +70,8 @@ namespace SceneReplay.Unity.Editor
             }
             if (edit == null) return new JObject { ["total"] = hits, ["parts"] = parts,
                 ["truncated"] = hits > parts.Count }.ToString(Newtonsoft.Json.Formatting.None);
+            if (expected != null && hits != (int)expected)
+                throw new ArgumentException($"shape.selection.count: expected {expected}, matched {hits}. Review the new set.");
             if (hits == 0) throw new ArgumentException("shape.selection.empty: no matching parts.");
             return UnityEditPreview.Preview(root, new ShapeJsonSerializer().Serialize(patch));
         }
