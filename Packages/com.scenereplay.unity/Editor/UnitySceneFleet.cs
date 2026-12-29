@@ -162,6 +162,28 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
+        private static Transform Driver(Transform node)
+        {
+            for (var t=node;t;t=t.parent)
+                if (Driven(t)) return t;
+            return null;
+        }
+
+        private static bool Driven(Transform t) =>
+            t.GetComponent<Rigidbody>() || t.GetComponent<ArticulationBody>() ||
+            t.GetComponent<Animator>() || t.GetComponent<Animation>();
+
+        private static void RequireUncontrolled(IEnumerable<Transform> targets)
+        {
+            foreach (var part in targets)
+            {
+                var driver=Driver(part) ?? Traverse(part.gameObject).FirstOrDefault(Driven);
+                if (driver)
+                    throw new ArgumentException("shape.scene.driven: "+Id(part)+
+                        " belongs to a physics or animation hierarchy at "+Id(driver)+".");
+            }
+        }
+
         // Opt-in assembly scope always means one complete direct child, including its LOD levels.
         private sealed class AssemblyInfo
         {
@@ -173,12 +195,12 @@ namespace SceneReplay.Unity.Editor
 
             internal static AssemblyInfo Read(Transform parent)
             {
+                if (Driver(parent.parent)) return null;
                 var info=new AssemblyInfo();
                 foreach (var child in Traverse(parent.gameObject))
                 {
                     if (++info.members>4096) throw new ArgumentException("shape.scene.assembly: narrow the assembly.");
-                    if (!child.gameObject.activeInHierarchy || child.GetComponent<Animator>() ||
-                        child.GetComponent<Rigidbody>() || child.GetComponent<Animation>()) return null;
+                    if (!child.gameObject.activeInHierarchy || Driven(child)) return null;
                     UnitySessionId.Append(ref info.stamp,child);
                     UnitySessionId.Append(ref info.stamp,child.parent);
                     info.stamp.Append(child.name);
@@ -283,6 +305,7 @@ namespace SceneReplay.Unity.Editor
                 if (type=="static")
                 {
                     row["leaf"]=node.childCount==0;
+                    if (Driver(node) is Transform driver) row["drivenBy"]=Id(driver);
                     if (Surface(node,out var bounds))
                     {
                         row["boundsMin"]=UnityMeshRegions.Vec(bounds.min);
@@ -342,6 +365,7 @@ namespace SceneReplay.Unity.Editor
                 }
                 if (type=="static")
                 {
+                    UnitySessionId.Append(ref revision,Driver(node));
                     UnitySessionId.Append(ref revision,mesh);
                     revision.Append(node.childCount);
                     revision.Append(visible?1:0);
@@ -519,6 +543,7 @@ namespace SceneReplay.Unity.Editor
             float gap=distribute ? 0 : UnityMeshEdit.Number(request["gap"],0,10000);
             int stop=distribute ? parts.Length-1 : parts.Length;
             float limit=request["maxDistance"]==null?100:UnityMeshEdit.Number(request["maxDistance"],0,100000);
+            RequireUncontrolled(parts);
             RequireStatic(root,scope);
             var boxes=scope.Select(Measure).ToArray();
             // Test final world AABBs only. Contact is allowed at zero clearance, penetration never is.
@@ -605,6 +630,7 @@ namespace SceneReplay.Unity.Editor
                     if (parts.Any(p=>!p || leaves && (p.childCount!=0 || !Surface(p,out _))))
                         throw new InvalidOperationException("shape.scene.changed: refresh the selection.");
                 }
+                RequireUncontrolled(parts);
                 RequireStatic(root,scope);
                 for (int i=0;i<scope.Length;i++)
                     if (scope[i]==null || !scope[i].IsChildOf(root.transform) ||

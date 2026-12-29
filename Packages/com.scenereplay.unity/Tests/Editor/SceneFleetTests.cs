@@ -306,6 +306,40 @@ namespace SceneReplay.Unity.Tests
             Assert.IsNotNull(page["rows"][0]["sightPoint"]);
         }
 
+        [Test]
+        public void RefusesPhysicsAncestorEvenOutsideTheSelection()
+        {
+            var parent=new GameObject("Driver");
+            try
+            {
+                root.transform.SetParent(parent.transform);
+                parent.AddComponent<Rigidbody>();
+                var row=UnitySceneFleet.Run(root,JObject.Parse("{'action':'inventory','exactName':'Case2'}"))["rows"][0];
+                Assert.AreEqual(UnitySessionId.Selector(parent.transform),(string)row["drivenBy"]);
+                foreach (var request in new[]{Cases(),Layout()})
+                    StringAssert.Contains("shape.scene.driven",
+                        Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request)).Message);
+            }
+            finally { root.transform.SetParent(null); Object.DestroyImmediate(parent); }
+        }
+
+        [Test]
+        public void RejectsNewAnimationDriverAfterPreviewAndInactiveDescendant()
+        {
+            var request=Layout();
+            var ticket=UnitySceneFleet.Run(root,request)["ticket"];
+            var anim=b.gameObject.AddComponent<Animator>();
+            anim.enabled=false;
+            Assert.Throws<ArgumentException>(()=>UnityEditPreview.Apply(root,(string)ticket));
+            Assert.AreEqual(Vector3.zero,b.position);
+            Object.DestroyImmediate(anim);
+            var child=new GameObject("Driven");
+            child.transform.SetParent(c);
+            child.SetActive(false);
+            child.AddComponent<Animation>();
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");

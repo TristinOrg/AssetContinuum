@@ -159,6 +159,8 @@ async def preview_assembly(sdk, reference):
 
 - Python 先用 `snapshot = await sdk.layout_snapshot(kind="assembly", underId=room_id, exactName="Shelf")` 取得一次完整选择，核对 `snapshot["rows"]`。再用 `plan = await sdk.preview_layout(snapshot, axis="x", gap=0.3)` 预览。确认 `plan["changes"]` 后才调用 `await sdk.apply(plan)`。SDK 拒绝截断选择、重复或超出范围的目标、错误固定件数和失效票据。
 
+- 静态网格可能属于物理或动画层级。`drivenBy` 标出本节点或最近父级上的 Rigidbody、ArticulationBody、Animator 或 Animation。布局在预览与应用时还会检查目标后代和选区外祖先，禁止连带搬动这些对象。
+
 - 可用 `avoidIds` 同时指定同一根下 1–128 个独立的只读静态障碍物。不能与目标重复或有父子关系。`clearance` 默认 0，允许贴边，拒绝穿透。预览和应用会检查每件与障碍物最终世界包围盒间的最短距离，包括首件。只覆盖点名的邻居和最终位置，未检查移动路径或逐三角形碰撞。
 - 装配按先后顺序执行最多 64 个连接，`plug` 属于 `moving`，间距沿插座前向，扭角以度计。移动受 `maxDistance` 限制，仍需单独检查碰撞。
 - 预算的 `draws` 是剔除、LOD、批处理和着色器多遍处理前的估算值。`uniqueBytes` 只统计范围内的独立顶点和索引缓冲。查看 `passed`、`failures` 和 `potentialBytes`。只有来源兼容、材质一致且缓冲逐字节相同的合格网格才会共享，应用后再审计一次。
