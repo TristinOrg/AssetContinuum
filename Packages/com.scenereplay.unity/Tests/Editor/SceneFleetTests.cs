@@ -86,6 +86,41 @@ namespace SceneReplay.Unity.Tests
             finally { filter.sharedMesh=original; Object.DestroyImmediate(clone); }
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void RefusesPartialLodEvenWhenGroupLivesOutsideSelection(bool byQuery)
+        {
+            var sibling=new GameObject("LOD");
+            try
+            {
+                var lod=sibling.AddComponent<LODGroup>();
+                lod.SetLODs(new[]{new LOD(0.5f,new Renderer[]{a.GetComponent<Renderer>()}),
+                    new LOD(0.1f,new Renderer[]{b.GetComponent<Renderer>()})});
+                var error=Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,byQuery?Cases():Layout()));
+                StringAssert.Contains("shape.scene.lod",error.Message);
+                Assert.AreEqual(Vector3.zero,b.position);
+            }
+            finally { Object.DestroyImmediate(sibling); }
+        }
+
+        [Test]
+        public void RechecksLodMembershipAtApplyAndAcceptsWholeGroup()
+        {
+            var ticket=UnitySceneFleet.Run(root,Cases())["ticket"];
+            var lod=c.gameObject.AddComponent<LODGroup>();
+            lod.SetLODs(new[]{new LOD(0.1f,new Renderer[]{b.GetComponent<Renderer>()})});
+            Assert.Throws<ArgumentException>(()=>UnityEditPreview.Apply(root,(string)ticket));
+            Assert.AreEqual(Vector3.zero,b.position);
+            b.SetParent(c);
+            var request=Layout();
+            request["ids"][1].Remove();
+            var plan=UnitySceneFleet.Run(root,request);
+            Assert.AreEqual(1,UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(Vector3.zero,b.localPosition);
+            Undo.PerformUndo();
+            Assert.AreEqual(Vector3.zero,b.position);
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");

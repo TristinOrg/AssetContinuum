@@ -305,7 +305,27 @@ namespace SceneReplay.Unity.Editor
                     if (selected.Contains(t))
                         throw new ArgumentException("shape.scene.skin: use character editing for bound transforms.");
             }
-            foreach (var tree in root.scene.GetRootGameObjects())
+            Transform Owner(Transform node)
+            {
+                for (;node!=null;node=node.parent)
+                    if (selected.Contains(node)) return node;
+                return null;
+            }
+            var trees=root.scene.GetRootGameObjects();
+            // LOD renderers can be siblings of the group, or live under a different parent.
+            foreach (var tree in trees)
+            foreach (var group in tree.GetComponentsInChildren<LODGroup>(true))
+            {
+                var owner=Owner(group.transform);
+                foreach (var level in group.GetLODs())
+                foreach (var renderer in level.renderers)
+                {
+                    if (!renderer && !owner) continue;
+                    if (!renderer || owner!=Owner(renderer.transform))
+                        throw new ArgumentException("shape.scene.lod: select a common parent containing the complete LOD group "+Id(group.transform)+".");
+                }
+            }
+            foreach (var tree in trees)
             foreach (var skin in tree.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 Check(skin.transform);
