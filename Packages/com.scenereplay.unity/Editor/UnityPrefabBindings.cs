@@ -75,8 +75,10 @@ namespace SceneReplay.Unity.Editor
                     (before[i].localScale-after[i].localScale).sqrMagnitude>1e-10f ||
                     Mathf.Abs(Quaternion.Dot(before[i].localRotation,after[i].localRotation))<.9999999f))
                     throw Changed("rest transform",before[i]);
-                if (reduced && before[i].gameObject.activeSelf!=after[i].gameObject.activeSelf)
+                if (before[i].gameObject.activeSelf!=after[i].gameObject.activeSelf)
                     throw Changed("active state",before[i]);
+                if (before[i].gameObject.layer!=after[i].gameObject.layer)
+                    throw Changed("layer",before[i]);
                 nodes.Add(before[i],after[i]);
             }
 
@@ -101,7 +103,10 @@ namespace SceneReplay.Unity.Editor
             foreach (var (a,b) in Pairs<MeshRenderer>())
                 if (a.additionalVertexStreams!=b.additionalVertexStreams) throw Changed("additional vertex streams",a);
             foreach (var (a,b) in Pairs<Collider>())
+            {
                 if (a.sharedMaterial!=b.sharedMaterial) throw Changed("physics material",a);
+                if (a.enabled!=b.enabled || a.isTrigger!=b.isTrigger) throw Changed("collider state",a);
+            }
             foreach (var (a,b) in Pairs<MeshCollider>())
                 if (a.sharedMesh!=b.sharedMesh) throw Changed("collider mesh",a);
 
@@ -109,13 +114,10 @@ namespace SceneReplay.Unity.Editor
             foreach (var (a,b) in Pairs<Renderer>())
             {
                 renderers.Add(a,b);
-                if (reduced)
-                {
-                    if (a.enabled!=b.enabled || a.gameObject.layer!=b.gameObject.layer ||
-                        a.renderingLayerMask!=b.renderingLayerMask) throw Changed("renderer visibility",a);
-                    if (a.shadowCastingMode!=b.shadowCastingMode || a.receiveShadows!=b.receiveShadows)
-                        throw Changed("renderer shadows",a);
-                }
+                if (a.enabled!=b.enabled || a.gameObject.layer!=b.gameObject.layer ||
+                    a.renderingLayerMask!=b.renderingLayerMask) throw Changed("renderer visibility",a);
+                if (a.shadowCastingMode!=b.shadowCastingMode || a.receiveShadows!=b.receiveShadows)
+                    throw Changed("renderer shadows",a);
                 if (!a.sharedMaterials.SequenceEqual(b.sharedMaterials)) throw Changed("material slots",a);
                 if (!Matches(a.probeAnchor,b.probeAnchor)) throw Changed("probe anchor",a);
                 if (a is not SkinnedMeshRenderer skin) continue;
@@ -160,7 +162,6 @@ namespace SceneReplay.Unity.Editor
             {
                 if (a.avatar!=b.avatar || a.runtimeAnimatorController!=b.runtimeAnimatorController)
                     throw Changed("Avatar or controller",a);
-                if (!reduced) continue;
                 if (a.enabled!=b.enabled) throw Changed("Animator enabled",a);
                 if (a.applyRootMotion!=b.applyRootMotion) throw Changed("root motion",a);
                 if (a.cullingMode!=b.cullingMode || a.updateMode!=b.updateMode)

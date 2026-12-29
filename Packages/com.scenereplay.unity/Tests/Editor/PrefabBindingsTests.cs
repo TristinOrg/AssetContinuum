@@ -119,6 +119,35 @@ namespace SceneReplay.Unity.Tests
             finally { if (other) Object.DestroyImmediate(other); }
         }
 
+        [TestCase("Animator enabled")]
+        [TestCase("Animator playback mode")]
+        [TestCase("root motion")]
+        [TestCase("active state")]
+        [TestCase("layer")]
+        [TestCase("renderer shadows")]
+        [TestCase("renderer visibility")]
+        [TestCase("collider state")]
+        public void VerifyRejectsRuntimeStateLostInARegularVariant(string field)
+        {
+            source.Root.AddComponent<Animator>();
+            source.Head.gameObject.AddComponent<BoxCollider>();
+            var skin=Duplicate();
+            var animator=copy.GetComponent<Animator>();
+            var head=copy.transform.GetChild(1).gameObject;
+            switch (field)
+            {
+                case "Animator enabled": animator.enabled=false; break;
+                case "Animator playback mode": animator.updateMode=AnimatorUpdateMode.UnscaledTime; break;
+                case "root motion": animator.applyRootMotion=!animator.applyRootMotion; break;
+                case "active state": head.SetActive(false); break;
+                case "layer": head.layer=2; break;
+                case "renderer shadows": skin.receiveShadows=!skin.receiveShadows; break;
+                case "renderer visibility": skin.enabled=false; break;
+                case "collider state": head.GetComponent<BoxCollider>().enabled=false; break;
+            }
+            Reject(field);
+        }
+
         [Test]
         public void ChecksControllerOnTheCorrectChild()
         {
