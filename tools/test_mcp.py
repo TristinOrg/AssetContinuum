@@ -183,7 +183,7 @@ async def exercise(project, env, server):
 
                 called = set()
 
-                async def call(name, *, expected_error=None, **args):
+                async def call(name, *, expected_error=None, expected_code=None, **args):
                     called.add("scenereplay_" + name)
                     result = await client.call_tool("scenereplay_" + name, args)
                     data = result.structuredContent or json.loads(result.content[0].text)
@@ -191,7 +191,10 @@ async def exercise(project, env, server):
                         raise RuntimeError(str(result.content))
                     if "result" in data:
                         data = data["result"]
-                    if expected_error is not None:
+                    if expected_code is not None:
+                        if data.get("success") is not False or not data.get("error", "").startswith(expected_code + ":"):
+                            raise RuntimeError(f"Expected {expected_code}: {data}")
+                    elif expected_error is not None:
                         if data.get("success") is not False or data.get("error") != expected_error:
                             raise RuntimeError(f"Expected {expected_error}: {data}")
                     elif data.get("success") is False:
@@ -394,6 +397,12 @@ async def exercise(project, env, server):
                 else:
                     raise TimeoutError("Region selection failed")
                 rows = (await call("regions"))["regions"]
+                ambiguous = await call("regions", instruction="move leg up 1cm", expected_code="shape.region.ambiguous")
+                choices = ambiguous.get("regionSelection", {})
+                if ambiguous.get("Code") != "shape.region.ambiguous" or choices.get("matches") != 4 or {r["guardedId"] for r in choices["regions"]} != {
+                    r["guardedId"] for r in rows if r["role"] == "furniture.leg"
+                }:
+                    raise RuntimeError(f"Missing guarded alternatives: {ambiguous}")
                 seat, = [row for row in rows if row["role"] == "furniture.seat"]
                 instruction = "move " + seat["guardedId"] + " up 5cm"
                 preview = await call("regions", instruction=instruction)
@@ -405,7 +414,10 @@ async def exercise(project, env, server):
                     delta = .05 if old["id"] == seat["id"] else 0
                     if abs(new["worldCenter"][1] - old["worldCenter"][1] - delta) > 1e-5:
                         raise RuntimeError("Unexpected region displacement")
-                print("Guarded region preview and apply passed", flush=True)
+                await call("regions", instruction=instruction, expected_code="shape.region.stale")
+                if (await call("regions"))["regions"] != after:
+                    raise RuntimeError("Stale region retry mutated selection")
+                print("Guarded region preview, apply and rejection passed", flush=True)
                 if set(names) != called:
                     raise RuntimeError(f"Tool coverage mismatch: {set(names) ^ called}")
                 print("All native tools passed including scene reload, goal search and mixed FBX editing", flush=True)

@@ -35,17 +35,22 @@ namespace SceneReplay.Unity.Editor
             }
             catch (Exception exception)
             {
-                var diagnostic = DescribeFailure(exception);
-                var data = JObject.FromObject(diagnostic, JsonSerializer.Create(Settings));
-                if (exception.Data["regionSelection"] is JObject selection)
-                    data["regionSelection"] = selection;
                 WriteResult(new AutomationResult
                 {
                     Success = false,
                     Error = exception.Message,
-                    Data = data
+                    Data = FailureData(exception)
                 });
             }
+        }
+
+        /// <summary>Include bounded alternatives when region selection needs clarification.</summary>
+        public static JObject FailureData(Exception exception)
+        {
+            var data = JObject.FromObject(DescribeFailure(exception), JsonSerializer.Create(Settings));
+            if (exception.Data["regionSelection"] is JObject selection)
+                data["regionSelection"] = selection;
+            return data;
         }
 
         /// <summary>Preserves structured failures for agents while retaining the legacy error message.</summary>

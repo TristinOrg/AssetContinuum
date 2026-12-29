@@ -22,7 +22,12 @@ namespace SceneReplay.Integration.Editor
             }
             catch (Exception e)
             {
-                return new ErrorResponse(e.Message,SceneReplayAutomationBridge.DescribeFailure(e));
+                var diagnostic = SceneReplayAutomationBridge.DescribeFailure(e);
+                if (e.Data["regionSelection"] is not JObject selection)
+                    return new ErrorResponse(e.Message, diagnostic);
+                var detail = JObject.FromObject(diagnostic);
+                detail["regionSelection"] = selection;
+                return new ErrorResponse(e.Message, detail);
             }
         }
 

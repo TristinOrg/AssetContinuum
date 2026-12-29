@@ -924,7 +924,7 @@ namespace SceneReplay.Unity.Tests
             var none=Assert.Throws<ArgumentException>(() => UnityModelPlanner.Plan(root, "move r999 up 1cm"));
             Assert.AreEqual("shape.region.ambiguous",SceneReplayAutomationBridge.DescribeFailure(many).Code);
             Assert.AreEqual("shape.region.unresolved",SceneReplayAutomationBridge.DescribeFailure(none).Code);
-            var selection=(JObject)many.Data["regionSelection"];
+            var selection=(JObject)SceneReplayAutomationBridge.FailureData(many)["regionSelection"];
             Assert.AreEqual(4,(int)selection["matches"]);
             Assert.AreEqual(4,selection["regions"].Count());
             Assert.AreEqual(0,(int)((JObject)none.Data["regionSelection"])["matches"]);
