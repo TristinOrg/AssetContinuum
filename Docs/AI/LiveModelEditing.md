@@ -201,6 +201,7 @@ check when other parts affect acceptance.
 - If the selection also includes visual-only parts, pass `refitBox: true, allowMissingBox: true`. This leaves parts without boxes unboxed. A linked mesh collider follows the new mesh. Custom boxes, triggers and other primitive shapes still require review. Keep both flags off when the original collision volumes must remain unchanged.
 - `UnityScriptEdit.PreviewBatch(selection, instances, focus, script, intent, check)` uses disjoint instances under one selection. The optional read-only `Func<bool>` checks the combined scene after all writes. False or an exception rolls back the group. Apply a successful batch with the same single-use ticket API. Use one native Undo to restore it.
 - Tickets expire on a new preview or domain reload. After an edit, save and refresh the part bookmark before resuming. Validate the returned geometry and pose. Bookmarks cannot prove a role label was correct.
+- Built-in positive stretch and radius intents reject a nonzero normal or tangent turned by 90 degrees or more, and tangent handedness flips. Smaller directional errors can still pass. Custom position intents can rotate surfaces, so review their shading independently.
 - No code is compiled or downloaded by this API. Keep callbacks away from global scene objects, assets, selection, external files and Undo history controls. The proxy cannot sandbox C# side effects. Trial Undo operations may clear prior redo history. Review shading and materials separately.
 
 ## Bounded model context

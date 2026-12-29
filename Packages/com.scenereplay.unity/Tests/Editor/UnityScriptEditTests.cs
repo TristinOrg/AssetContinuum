@@ -321,6 +321,8 @@ namespace SceneReplay.Unity.Tests
         [TestCase("partial")]
         [TestCase("uv")]
         [TestCase("faces")]
+        [TestCase("orthogonalNormal")]
+        [TestCase("orthogonalTangent")]
         [TestCase("reversedNormal")]
         [TestCase("reversedTangent")]
         [TestCase("handedness")]
@@ -345,6 +347,12 @@ namespace SceneReplay.Unity.Tests
                         var v = input.vertices;
                         v[0] = Vector3.zero;
                         input.vertices = v;
+                        break;
+                    case "orthogonalNormal":
+                        input.normals = input.normals.Select(n => Mathf.Abs(n.x) > .5f ? Vector3.up : Vector3.right).ToArray();
+                        break;
+                    case "orthogonalTangent":
+                        input.tangents = input.tangents.Select(t => Mathf.Abs(t.x) > .5f ? new Vector4(0,1,0,t.w) : new Vector4(1,0,0,t.w)).ToArray();
                         break;
                     case "reversedNormal": input.normals = input.normals.Select(n => -n).ToArray(); break;
                     case "reversedTangent":

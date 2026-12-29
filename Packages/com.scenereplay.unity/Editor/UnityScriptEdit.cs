@@ -260,12 +260,12 @@ namespace SceneReplay.Unity.Editor
                     // Positive diagonal scale and its inverse transpose both have
                     // positive dot product with every nonzero input direction.
                     for (int i = 0; i < oldNormals.Length; i++)
-                        if (Vector3.Dot(oldNormals[i], normals[i]) < 0)
-                            throw new InvalidOperationException("shape.script.attributes: reversed normal.");
+                        if (oldNormals[i].sqrMagnitude >= 1e-12f && !SameHemisphere(oldNormals[i], normals[i]))
+                            throw new InvalidOperationException("shape.script.attributes: normal turned at least 90 degrees.");
                     for (int i = 0; i < oldTangents.Length; i++)
                         if (ValidTangent(oldTangents[i]) && (oldTangents[i].w * tangents[i].w < 0 ||
-                            Vector3.Dot(oldTangents[i], tangents[i]) < 0))
-                            throw new InvalidOperationException("shape.script.attributes: reversed tangent frame.");
+                            !SameHemisphere(oldTangents[i], tangents[i])))
+                            throw new InvalidOperationException("shape.script.attributes: tangent direction or handedness changed incompatibly.");
                 }
 
                 var before = source.vertices;
@@ -307,6 +307,9 @@ namespace SceneReplay.Unity.Editor
                     };
                 }
             }
+
+            static bool SameHemisphere(Vector3 a, Vector3 b) =>
+                (double)a.x * b.x + (double)a.y * b.y + (double)a.z * b.z > 0;
 
             static bool ValidTangent(Vector4 t) =>
                 ((Vector3)t).sqrMagnitude >= 1e-12f && Mathf.Approximately(Mathf.Abs(t.w), 1f);
