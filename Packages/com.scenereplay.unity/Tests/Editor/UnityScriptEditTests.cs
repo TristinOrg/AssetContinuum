@@ -402,6 +402,57 @@ namespace SceneReplay.Unity.Tests
             Assert.AreSame(source, filter.sharedMesh);
         }
 
+        [TestCase("accept")]
+        [TestCase("reject")]
+        [TestCase("trigger")]
+        [TestCase("late")]
+        public void BatchBoxFitChecksEveryTargetAndRollsBackTogether(string scenario)
+        {
+            var group = new GameObject("Pair");
+            root.transform.SetParent(group.transform);
+            var second = Object.Instantiate(root, group.transform);
+            var instances = new[] { root, second };
+            var last = second.GetComponent<BoxCollider>();
+            int calls = 0;
+            bool AllFit() => instances.All(go =>
+            {
+                var m = go.GetComponent<MeshFilter>().sharedMesh;
+                var b = go.GetComponent<BoxCollider>();
+                return m != source && b.size == m.bounds.size && b.center == m.bounds.center &&
+                    go.GetComponent<MeshCollider>().sharedMesh == m;
+            });
+            string Preview() => UnityScriptEdit.PreviewBatch(group, instances, null,
+                go => { calls++; return Edit(go); }, Stretch, refitBox: true,
+                check: () => AllFit() && scenario != "reject");
+            try
+            {
+                if (scenario == "trigger")
+                {
+                    last.isTrigger = true;
+                    Assert.AreEqual("refitBox", Assert.Throws<ArgumentException>(() => Preview()).ParamName);
+                    Assert.Zero(calls);
+                    return;
+                }
+                var ticket = Ticket(Preview());
+                if (scenario == "late") last.center = Vector3.left;
+                var stamp = UnitySelectionStamp.Capture(group);
+                if (scenario == "accept")
+                {
+                    Assert.AreEqual(2, UnityEditPreview.Apply(group, ticket));
+                    Assert.IsTrue(AllFit());
+                    Undo.PerformUndo();
+                }
+                else Assert.Throws<InvalidOperationException>(() => UnityEditPreview.Apply(group, ticket));
+                Assert.AreEqual(2, calls);
+                Assert.AreEqual(stamp, UnitySelectionStamp.Capture(group));
+            }
+            finally
+            {
+                root.transform.SetParent(null);
+                Object.DestroyImmediate(group);
+            }
+        }
+
         [TestCase("ok")]
         [TestCase("reject")]
         [TestCase("exception")]

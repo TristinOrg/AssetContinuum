@@ -67,15 +67,7 @@ namespace SceneReplay.Unity.Editor
             UnityEditPreview.Clear();
             var saved = (focus as JObject)?["bookmark"] != null ? focus.DeepClone() : null;
             var target = Resolve(root, saved ?? focus);
-            BoxCollider box = null;
-            if (refitBox)
-            {
-                box = target.Filter.GetComponent<BoxCollider>();
-                if (!box || !box.enabled || box.isTrigger ||
-                    target.Filter.GetComponents<Collider>().Any(c => c != box && !(c is MeshCollider)) ||
-                    !box.center.Equals(target.Mesh.bounds.center) || !box.size.Equals(target.Mesh.bounds.size))
-                    throw new ArgumentException("shape.script.box: review the target collision shape.", nameof(refitBox));
-            }
+            var box = FittedBox(target, refitBox);
             var patch = Measure(target, script, intent, box);
             if (saved != null)
             {
@@ -99,6 +91,11 @@ namespace SceneReplay.Unity.Editor
         /// </summary>
         public static string PreviewBatch(GameObject root, GameObject[] instances, JToken focus,
             Func<GameObject, bool> script, ExpectedPosition intent, Func<bool> check = null)
+            => PreviewBatch(root, instances, focus, script, intent, false, check);
+
+        /// <summary>Opt in only when every target has one solid, fitted box.</summary>
+        public static string PreviewBatch(GameObject root, GameObject[] instances, JToken focus,
+            Func<GameObject, bool> script, ExpectedPosition intent, bool refitBox, Func<bool> check = null)
         {
             UnityEditPreview.Clear();
             UnityModelEdit.RequireScene(root);
@@ -111,12 +108,13 @@ namespace SceneReplay.Unity.Editor
             var targets = instances.Select(go => Resolve(go, focus)).ToArray();
             if (targets.Sum(target => (long)target.Mesh.vertexCount) > 600000)
                 throw new ArgumentException("shape.script.limit: split batches above 600000 vertices.");
+            var boxes = targets.Select(t => FittedBox(t, refitBox)).ToArray();
             var changes = new JArray();
             var writes = new Action[targets.Length];
             for (int i = 0; i < targets.Length; i++)
             {
                 var target = targets[i];
-                var patch = Measure(target, script, intent);
+                var patch = Measure(target, script, intent, boxes[i]);
                 patch.Report["instance"] = UnitySessionId.Of(target.Root);
                 writes[i] = target.Prepare(patch.Report, patch.Write, patch.Finish);
                 changes.Add(patch.Report);
@@ -134,6 +132,20 @@ namespace SceneReplay.Unity.Editor
                 });
                 return writes.Length;
             });
+        }
+
+        static BoxCollider FittedBox(UnityMeshEdit.Target target, bool refitBox)
+        {
+            BoxCollider box = null;
+            if (refitBox)
+            {
+                box = target.Filter.GetComponent<BoxCollider>();
+                if (!box || !box.enabled || box.isTrigger ||
+                    target.Filter.GetComponents<Collider>().Any(c => c != box && !(c is MeshCollider)) ||
+                    !box.center.Equals(target.Mesh.bounds.center) || !box.size.Equals(target.Mesh.bounds.size))
+                    throw new ArgumentException("shape.script.box: review the target collision shape.", nameof(refitBox));
+            }
+            return box;
         }
 
         static UnityMeshEdit.Target Resolve(GameObject root, JToken focus)
