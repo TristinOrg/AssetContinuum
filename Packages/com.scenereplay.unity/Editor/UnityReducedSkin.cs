@@ -19,7 +19,15 @@ namespace SceneReplay.Unity.Editor
             if (index<0 || index>=skins.Length) throw new ArgumentException("Missing source skin.");
             var before=original.sharedMesh;
             var after=skins[index].sharedMesh;
-            if (!before || !after || before==after || before.blendShapeCount!=0 || after.blendShapeCount!=0 ||
+            if (before && after && before!=after && (before.blendShapeCount!=0 || after.blendShapeCount!=0))
+            {
+                var missing=Enumerable.Range(0,before.blendShapeCount).Select(before.GetBlendShapeName)
+                    .Where(name=>after.GetBlendShapeIndex(name)<0).ToArray();
+                if (missing.Length>0)
+                    throw new InvalidOperationException($"Missing {missing.Length} blend shape(s), first: {missing[0]} on {original.name}.");
+                throw new InvalidOperationException($"Cannot approve unverified morph data on {original.name}. Keep the original mesh.");
+            }
+            if (!before || !after || before==after ||
                 !EditorUtility.IsPersistent(after) || after.vertexCount==0 ||
                 before.subMeshCount!=after.subMeshCount || before.bindposes.Length==0 ||
                 !before.bindposes.SequenceEqual(after.bindposes))

@@ -9,6 +9,8 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class ReducedSkinTests
     {
+        [TestCase("lost")]
+        [TestCase("retained")]
         [TestCase("valid")]
         [TestCase("pose")]
         [TestCase("bind")]
@@ -25,7 +27,7 @@ namespace SceneReplay.Unity.Tests
             GameObject instance=null;
             try
             {
-                sample.Mesh.ClearBlendShapes();
+                if (fault!="lost" && fault!="retained") sample.Mesh.ClearBlendShapes();
                 sample.Mesh.uv=new Vector2[6];
                 sample.Mesh.uv2=new Vector2[6];
                 sample.Mesh.SetUVs(7,new Vector4[6]);
@@ -34,6 +36,7 @@ namespace SceneReplay.Unity.Tests
                 instance=(GameObject)PrefabUtility.InstantiatePrefab(source);
                 var skin=instance.GetComponent<SkinnedMeshRenderer>();
                 var copy=Object.Instantiate(sample.Mesh);
+                if (fault=="lost") copy.ClearBlendShapes();
                 copy.triangles=new[]{0,1,2};
                 if (fault=="uv") copy.uv=null;
                 if (fault=="uv1") copy.uv2=null;
@@ -55,6 +58,8 @@ namespace SceneReplay.Unity.Tests
                 else
                 {
                     var failure=Assert.Throws<InvalidOperationException>(Check);
+                    if (fault=="lost") StringAssert.Contains("Missing 1 blend shape(s), first: Smile",failure.Message);
+                    if (fault=="retained") StringAssert.Contains("unverified morph",failure.Message);
                     if (fault=="uv1") StringAssert.Contains("Missing UV1",failure.Message);
                     if (fault=="uv7") StringAssert.Contains("Missing UV7",failure.Message);
                     if (fault=="dimension") StringAssert.Contains("UV7 dimension",failure.Message);
