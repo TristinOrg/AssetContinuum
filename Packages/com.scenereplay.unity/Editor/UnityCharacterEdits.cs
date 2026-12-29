@@ -167,12 +167,15 @@ namespace SceneReplay.Unity.Editor
                 }
                 if (kind == "headRatio")
                 {
-                    Fields(edit,"heads");
+                    Fields(edit,"heads","landmarks");
+                    if ((edit["heads"]==null)==(edit["landmarks"]==null))
+                        throw new ArgumentException("shape.character.reference: supply either heads or landmarks.");
                     Claim(kind);
                     if (token!=edits.Last)
                         throw new ArgumentException("shape.character.head: fit proportions as the final step.");
                     var head=ResolveBone(rig,"Head");
-                    float ratio=Number(edit["heads"],3,10);
+                    float ratio=edit["heads"]!=null ? Number(edit["heads"],3,10) :
+                        ReferenceHeads(edit["landmarks"] as JArray);
                     operations.Add(()=>UnityHeadProportion.Fit(root,head,ratio,rig));
                     continue;
                 }
@@ -234,6 +237,29 @@ namespace SceneReplay.Unity.Editor
             foreach (var write in operations) changes.Add(write());
             foreach (var aim in aims) aim.Verify(root.transform);
             return changes;
+        }
+
+        /// <summary>Infer head count from two or three upright crown/chin/sole landmarks in top-down image coordinates.</summary>
+        public static float ReferenceHeads(JArray views)
+        {
+            if (views==null || views.Count is <2 or >3)
+                throw new ArgumentException("shape.character.reference: supply front, side and optionally back landmarks.");
+            var ratios=new List<float>();
+            foreach (var item in views)
+            {
+                if (item is not JArray row || row.Count!=3)
+                    throw new ArgumentException("shape.character.reference: expected [crown,chin,sole].");
+                float top=Number(row[0],0,65536),chin=Number(row[1],0,65536),floor=Number(row[2],0,65536);
+                float ratio=(floor-top)/(chin-top);
+                if (chin-top<16 || !float.IsFinite(ratio) || ratio<3 || ratio>10)
+                    throw new ArgumentException("shape.character.reference: invalid or undersampled head.");
+                ratios.Add(ratio);
+            }
+            ratios.Sort();
+            float median=ratios.Count==2 ? (ratios[0]+ratios[1])*.5f : ratios[1];
+            if (ratios[^1]-ratios[0]>.08f*median)
+                throw new ArgumentException("shape.character.reference: inconsistent views, verify landmarks.");
+            return median;
         }
 
         private static string Text(JObject edit, string key)

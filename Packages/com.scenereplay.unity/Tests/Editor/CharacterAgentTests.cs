@@ -72,6 +72,17 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<ArgumentException>(()=>UnityCharacterEdits.Apply(root,edit));
         }
 
+        [Test]
+        public void ReferenceHeadsNormalizesZoomAndRejectsConflictingOrTinyViews()
+        {
+            float Fit(string rows)=>UnityCharacterEdits.ReferenceHeads(JArray.Parse(rows));
+            Assert.AreEqual(7f,Fit("[[0,100,700],[40,90,390]]"));
+            Assert.AreEqual(7f,Fit("[[0,100,700],[40,90,390],[0,100,740]]"));
+            Assert.Throws<ArgumentException>(()=>Fit("[[0,100,700],[0,100,810]]"));
+            Assert.Throws<ArgumentException>(()=>Fit("[[0,10,70],[0,100,700]]"));
+            Assert.Throws<ArgumentException>(()=>Fit("[[0,100,700]]"));
+        }
+
         private const string Preview="{'mode':'character','action':'preview','edits':[{'kind':'blendShape','name':'Smile','weight':60}]}";
         private JObject Apply(JToken ticket)=>UnityModelAgent.Run(root,
             new JObject { ["mode"]="character",["action"]="apply",["ticket"]=ticket }.ToString());
