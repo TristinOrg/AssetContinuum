@@ -50,6 +50,7 @@
 | 修改槽 0 的颜色与 UV | `{"mode":"style","slot":0,"color":"#168B92","uv":{"channel":0,"rotation":90}}` |
 
 - `mesh` 和 `sculpt` 每次支持 1–16 步，坐标和距离按网格局部空间计算。`mesh` 的每步选区从 `region`、`vertices` 或 `box` 中任选一种，省略时作用于整个网格。`rotate` 使用欧拉角度数，`scale` 使用各轴倍率，可指定 `pivot`。正的 `radius` 让影响沿连通表面衰减。笔刷还可用 `grab` 配 `delta`、`flatten` 配 `normal` 或 `smooth`。
+- 若 `shape.mesh.limit` 给出 `bind poses` 或 `blend shapes` 数量，静态编辑路径不接受该网格。即使把原网格挂在普通 MeshFilter 上也不会消除绑定。外部处理后先对比绑定姿态、权重、表情帧与实际动画，再考虑回写。
 - 减面保护边界、接缝和锐边。核对 `changes` 中的 `afterTriangles`、`maxPlaneError` 和 `nonManifoldEdges`。目标比例可能无法达到，保留原顶点编号也可能不减少顶点内存。若 `shape.cleanup.unchanged` 说明所有引用的顶点均受保护，停止提高 `maxError`。C# 可检查异常 `Data["retryWithHigherError"] is false`。其他未改变结果不一定是保护锁导致。
 - `style` 复制材质后修改。可追加 `"texture":{"fromSlot":1,"tiling":[2,2]}` 复用已有二维贴图。跨槽共享顶点时拒绝仅改一个槽的 UV，已烘焙光照贴图的 UV 也受保护。
 

@@ -67,6 +67,19 @@ namespace SceneReplay.Unity.Tests
             Assert.AreSame(mesh,filter.sharedMesh);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void StaticProxyCannotHideRigChannels(bool skeleton)
+        {
+            if (skeleton) mesh.bindposes=new[]{Matrix4x4.identity};
+            else mesh.AddBlendShapeFrame("Expression",100,new Vector3[mesh.vertexCount],null,null);
+            var ex=Assert.Throws<ArgumentException>(()=>Preview("{'ratio':0.7}"));
+            StringAssert.StartsWith("shape.mesh.limit:",ex.Message);
+            StringAssert.Contains(skeleton?"bind poses=1":"blend shapes=1",ex.Message);
+            Assert.AreSame(mesh,filter.sharedMesh);
+            CollectionAssert.AreEqual(fan,mesh.triangles);
+        }
+
         [Test]
         public void AProtectedMeshCannotBenefitFromRelaxingTheErrorBudget()
         {

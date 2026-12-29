@@ -63,8 +63,9 @@ namespace SceneReplay.Unity.Editor
                         !id.EndsWith(".raw",StringComparison.Ordinal)))
                     throw new ArgumentException("shape.mesh.bound: select an imported static mesh or retained hybrid geometry.");
                 Mesh=Filter.sharedMesh;
-                if (Mesh.vertexCount<3 || Mesh.vertexCount>600000 || Mesh.subMeshCount>256 ||
-                    Mesh.blendShapeCount!=0 || Mesh.bindposeCount!=0)
+                if (Mesh.blendShapeCount!=0 || Mesh.bindposeCount!=0)
+                    throw new ArgumentException($"shape.mesh.limit: static edit refused (bind poses={Mesh.bindposeCount}, blend shapes={Mesh.blendShapeCount}). Use a workflow that preserves rig and expression data.");
+                if (Mesh.vertexCount<3 || Mesh.vertexCount>600000 || Mesh.subMeshCount>256)
                     throw new ArgumentException("shape.mesh.limit: unsupported mesh layout.");
                 int triangles=0;
                 for (int s=0;s<Mesh.subMeshCount;s++)
