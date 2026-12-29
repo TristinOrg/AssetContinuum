@@ -107,6 +107,7 @@ namespace SceneReplay.Unity.Editor
                     {
                         if (edit!=null)
                         {
+                            UnityModelEdit.PreservePrefabOwners(new[] { Filter.transform });
                             var copy=Object.Instantiate(Mesh);
                             Undo.RegisterCreatedObjectUndo(copy,"Create edited mesh");
                             copy.name=Mesh.name+" Edited";
