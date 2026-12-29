@@ -24,7 +24,11 @@ namespace SceneReplay.Unity.Editor
                 var missing=Enumerable.Range(0,before.blendShapeCount).Select(before.GetBlendShapeName)
                     .Where(name=>after.GetBlendShapeIndex(name)<0).ToArray();
                 if (missing.Length>0)
-                    throw new InvalidOperationException($"Missing {missing.Length} blend shape(s), first: {missing[0]} on {original.name}.");
+                {
+                    var binding=UnityCharacterMotion.BlendBindings(original,missing).FirstOrDefault();
+                    var risk=binding.channel==null ? "" : $" {binding.channel} bound by {binding.controller}/{binding.clip}.";
+                    throw new InvalidOperationException($"Missing {missing.Length} blend shape(s), first: {missing[0]} on {original.name}."+risk);
+                }
                 throw new InvalidOperationException($"Cannot approve unverified morph data on {original.name}. Keep the original mesh.");
             }
             if (!before || !after || before==after ||

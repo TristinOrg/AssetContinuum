@@ -19,7 +19,23 @@ namespace SceneReplay.Unity.Editor
         internal static void DescribeBlendCurves(SkinnedMeshRenderer skin,string name,JObject change)
         {
             var hits=new JArray();
-            // Limit the response, not the search for a matching binding.
+            foreach (var binding in BlendBindings(skin,new[]{name}))
+            {
+                if (hits.Count==Limit)
+                {
+                    change["controllerCurvesTruncated"]=true;
+                    break;
+                }
+                hits.Add(new JObject { ["controller"]=binding.controller, ["clip"]=binding.clip,
+                    ["path"]=binding.path, ["enabled"]=binding.enabled });
+            }
+            if (hits.Count>0) change["controllerCurves"]=hits;
+        }
+
+        internal static System.Collections.Generic.IEnumerable<(string controller,string clip,string path,bool enabled,string channel)>
+            BlendBindings(SkinnedMeshRenderer skin,string[] names)
+        {
+            var properties=names.ToDictionary(n=>"blendShape."+n,n=>n,StringComparer.Ordinal);
             foreach (var animator in skin.GetComponentsInParent<Animator>(true))
             {
                 var controller=animator.runtimeAnimatorController;
@@ -27,19 +43,14 @@ namespace SceneReplay.Unity.Editor
                 string path=AnimationUtility.CalculateTransformPath(skin.transform,animator.transform);
                 foreach (var clip in controller.animationClips.Where(c=>c).Distinct().OrderBy(c=>c.name,StringComparer.Ordinal))
                 {
-                    if (!AnimationUtility.GetCurveBindings(clip).Any(b=>b.type==typeof(SkinnedMeshRenderer) &&
-                        b.path==path && b.propertyName=="blendShape."+name)) continue;
-                    if (hits.Count==Limit)
+                    foreach (var curve in AnimationUtility.GetCurveBindings(clip))
                     {
-                        change["controllerCurvesTruncated"]=true;
-                        break;
+                        if (curve.type!=typeof(SkinnedMeshRenderer) || curve.path!=path ||
+                            !properties.TryGetValue(curve.propertyName,out var channel)) continue;
+                        yield return (controller.name,clip.name,path,animator.isActiveAndEnabled,channel);
                     }
-                    hits.Add(new JObject { ["controller"]=controller.name, ["clip"]=clip.name,
-                            ["path"]=path, ["enabled"]=animator.isActiveAndEnabled });
                 }
-                if (change["controllerCurvesTruncated"]!=null) break;
             }
-            if (hits.Count>0) change["controllerCurves"]=hits;
         }
 
         // The clip graph never evaluates layer blending or OnAnimatorIK.
