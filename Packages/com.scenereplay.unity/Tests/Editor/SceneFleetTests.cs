@@ -197,6 +197,43 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(Vector3.zero,b.position);
         }
 
+        [Test]
+        public void SelectsExactDescendantsWithoutSameNamedSiblings()
+        {
+            var room=new GameObject("Chair").transform;
+            room.SetParent(root.transform);
+            a.SetParent(room);
+            b.SetParent(room);
+            a.name=b.name=c.name="Chair";
+            var other=Object.Instantiate(a,room);
+            other.name="Chair Back";
+            var query=JObject.Parse("{'action':'inventory','exactName':'Chair','kind':'static'}");
+            query["underId"]=UnitySessionId.Selector(room);
+            var result=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(2,(int)result["matched"]);
+            query["revision"]=result["revision"];
+            query.Remove("action");
+            var plan=UnitySceneFleet.Run(root,new JObject { ["action"]="layout",["query"]=query,["axis"]="x",["gap"]=1 });
+            Assert.AreEqual(1,UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(Vector3.right*2.5f,b.position);
+            Assert.AreEqual(Vector3.zero,c.position);
+            Assert.AreEqual(Vector3.zero,other.position);
+            Undo.PerformUndo();
+            query["underId"]=UnitySessionId.Selector(root.transform);
+            Assert.Throws<InvalidOperationException>(()=>UnitySceneFleet.Run(root,new JObject {
+                ["action"]="layout",["query"]=query,["axis"]="x",["gap"]=1 }));
+        }
+
+        [Test]
+        public void RejectsAmbiguousNameFiltersAndForeignSubtrees()
+        {
+            var query=JObject.Parse("{'action':'inventory','exactName':'Case1','name':'Case'}");
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,query));
+            query.Remove("name");
+            query["underId"]=UnitySessionId.Selector(c);
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(a.gameObject,query));
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");

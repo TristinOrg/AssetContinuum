@@ -164,16 +164,24 @@ namespace SceneReplay.Unity.Editor
 
         private static JObject Inventory(GameObject root,JObject request)
         {
-            UnityMeshEdit.Fields(request,"action","name","role","kind","offset","limit","revision","active","evidence","visibleFrom","spatial");
+            UnityMeshEdit.Fields(request,"action","name","exactName","underId","role","kind","offset","limit","revision","active","evidence","visibleFrom","spatial");
             int offset=Integer(request,"offset",0,0,50000), limit=Integer(request,"limit",50,1,200);
-            foreach (var field in new[]{"name","role","kind","revision","evidence"})
+            foreach (var field in new[]{"name","exactName","underId","role","kind","revision","evidence"})
                 if (request[field]!=null && (request[field].Type!=JTokenType.String || ((string)request[field]).Length>128))
                     throw new ArgumentException("shape.scene.filter: invalid "+field);
             string name=(string)request["name"],role=(string)request["role"],kind=(string)request["kind"];
             if (kind is not (null or "static" or "skin" or "group"))
                 throw new ArgumentException("shape.scene.filter: invalid kind.");
+            string exact=(string)request["exactName"],under=(string)request["underId"];
+            if (exact!=null && (name!=null || exact.Length==0))
+                throw new ArgumentException("shape.scene.filter: use either name or a nonempty exactName.");
+            var scope=under==null?root.transform:UnitySessionId.Resolve(under);
+            if (!scope || !scope.IsChildOf(root.transform) || under!=null && Id(scope)!=under)
+                throw new ArgumentException("shape.scene.scope: underId must name an in-scope transform.");
             var rows=new JArray();
             var revision=new Hash128();
+            revision.Append(under??"");
+            revision.Append(exact??"");
             UnitySessionId.Append(ref revision,root.transform);
             revision.Append(name??"");
             revision.Append(role??"");
@@ -243,9 +251,11 @@ namespace SceneReplay.Unity.Editor
             long triangles=0;
             var totals=new Dictionary<string,int>();
             var meta=root.GetComponent<UnityShapeModel>()?.EnumerateSemantics().ToDictionary(x=>x.Key,x=>x.Value);
-            foreach (var node in Traverse(root))
+            foreach (var node in Traverse(scope.gameObject))
             {
                 visited++;
+                if (under!=null && node==scope) continue;
+                if (exact!=null && !string.Equals(node.name,exact,StringComparison.Ordinal)) continue;
                 if (active.HasValue && node.gameObject.activeInHierarchy!=active.Value) continue;
                 if (name!=null && node.name.IndexOf(name,StringComparison.OrdinalIgnoreCase)<0) continue;
                 var skin=node.GetComponent<SkinnedMeshRenderer>();
@@ -399,7 +409,7 @@ namespace SceneReplay.Unity.Editor
                 if (request["ids"]!=null || selection is not JObject filters || filters["revision"]==null ||
                     filters["kind"]?.Type!=JTokenType.String || (string)filters["kind"]!="static")
                     throw new ArgumentException("shape.scene.query: supply static filters and revision instead of ids.");
-                UnityMeshEdit.Fields(filters,"name","role","kind","active","evidence","visibleFrom","spatial","revision");
+                UnityMeshEdit.Fields(filters,"name","exactName","underId","role","kind","active","evidence","visibleFrom","spatial","revision");
                 query=(JObject)filters.DeepClone();
                 query["limit"]=128;
                 var page=Inventory(root,query);
