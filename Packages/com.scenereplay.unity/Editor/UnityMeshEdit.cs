@@ -90,9 +90,28 @@ namespace SceneReplay.Unity.Editor
                 }));
             }
 
+            // Prefab Undo can reload serialized zero scale onto a screen canvas
+            // even when its live, driven scale was nonzero. Never toggle unrelated UI.
+            internal void RequireSafePrefabUndo()
+            {
+                var owner=PrefabUtility.GetOutermostPrefabInstanceRoot(Filter);
+                if (!owner) return;
+                foreach (var canvas in owner.GetComponentsInChildren<Canvas>())
+                {
+                    if (!canvas.isActiveAndEnabled || !canvas.isRootCanvas ||
+                        canvas.renderMode==RenderMode.WorldSpace || canvas.transform.localScale.Equals(Vector3.zero))
+                        continue;
+                    // The source RectTransform can itself have a driven scale in
+                    // the Editor. Its current value is not the serialized default.
+                    if (PrefabUtility.IsPartOfPrefabInstance(canvas))
+                        throw new InvalidOperationException("shape.mesh.canvas: Prefab Undo may reset a screen canvas. Edit the model in a separate instance without the UI.");
+                }
+            }
+
             // A batch composes the same source guards, Undo writes and readback as a single ticket.
             internal Action Prepare(JObject report,Action<Mesh> edit,Action extra,GameObject watch=null)
             {
+                if (edit!=null) RequireSafePrefabUndo();
                 report["focus"]=Focus;
                 report["mesh"]=Mesh.name;
                 var subject=watch ?? Root;
@@ -103,6 +122,7 @@ namespace SceneReplay.Unity.Editor
                     if (Filter==null || Mesh==null || Filter.sharedMesh!=Mesh || !Filter.transform.IsChildOf(Root.transform) ||
                         !colliders.SequenceEqual(Linked()) || stamp!=UnitySelectionStamp.Capture(subject))
                         throw new InvalidOperationException("shape.mesh.stale: source changed after preview.");
+                    if (edit!=null) RequireSafePrefabUndo();
                     UnityModelEdit.Commit(()=>
                     {
                         if (edit!=null)

@@ -225,6 +225,47 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(stamp, UnitySelectionStamp.Capture(root));
         }
 
+        [Test]
+        public void ScreenCanvasOutsideSelectionIsRecheckedBeforePrefabUndoRegistration()
+        {
+            var seed=new GameObject("Machine");
+            var path=AssetDatabase.GenerateUniqueAssetPath("Assets/CanvasMachine.prefab");
+            GameObject instance=null;
+            try
+            {
+                var body=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                body.transform.SetParent(seed.transform,false);
+                var hud=new GameObject("HUD",typeof(RectTransform),typeof(Canvas));
+                hud.transform.SetParent(seed.transform,false);
+                hud.transform.localScale=Vector3.zero;
+                var prefab=PrefabUtility.SaveAsPrefabAsset(seed,path);
+                instance=(GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                var target=instance.transform.Find("Cube").gameObject;
+                var original=target.GetComponent<MeshFilter>().sharedMesh;
+                var canvas=instance.GetComponentInChildren<Canvas>();
+                canvas.renderMode=RenderMode.WorldSpace;
+                canvas.transform.localScale=Vector3.one;
+                var ticket=Ticket(UnityScriptEdit.Preview(target,null,Edit,Stretch));
+                canvas.renderMode=RenderMode.ScreenSpaceOverlay;
+                canvas.transform.localScale=Vector3.one;
+                var late=Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(target,ticket));
+                StringAssert.Contains("shape.mesh.canvas",late.Message);
+                int calls=0;
+                var early=Assert.Throws<InvalidOperationException>(()=>UnityScriptEdit.Preview(target,null,
+                    go=>{ calls++; return Edit(go); },Stretch));
+                Assert.Zero(calls);
+                StringAssert.Contains("shape.mesh.canvas",early.Message);
+                Assert.AreSame(original,target.GetComponent<MeshFilter>().sharedMesh);
+                Assert.IsTrue(canvas.enabled);
+            }
+            finally
+            {
+                if (instance) Object.DestroyImmediate(instance);
+                Object.DestroyImmediate(seed);
+                AssetDatabase.DeleteAsset(path);
+            }
+        }
+
         [TestCase("partial")]
         [TestCase("uv")]
         [TestCase("faces")]

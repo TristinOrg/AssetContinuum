@@ -163,6 +163,8 @@ namespace SceneReplay.Unity.Editor
             var colliders = target.Filter.GetComponents<MeshCollider>();
             if (colliders.Length > 1 || colliders.Any(c => c.sharedMesh != target.Mesh))
                 throw new ArgumentException("shape.script.collider: require at most one linked mesh collider.");
+            // Even the isolated callback opens an Undo group. Check before invoking it.
+            target.RequireSafePrefabUndo();
             var scene = EditorSceneManager.NewPreviewScene();
             Mesh input = null;
             Undo.IncrementCurrentGroup();
