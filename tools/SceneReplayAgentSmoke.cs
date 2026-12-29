@@ -21,7 +21,15 @@ public static class SceneReplayAgentSmoke
             var empty=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
             var seed=GameObject.CreatePrimitive(PrimitiveType.Cube);
             UnityEngine.Object.DestroyImmediate(seed.GetComponent<BoxCollider>());
-            seed.AddComponent<MeshCollider>().sharedMesh=seed.GetComponent<MeshFilter>().sharedMesh;
+            var cube=seed.GetComponent<MeshFilter>().sharedMesh;
+            CombineInstance Rail(float z) => new CombineInstance { mesh=cube, transform=Matrix4x4.TRS(
+                new Vector3(0,.7f,z),Quaternion.identity,new Vector3(1,.4f,.1f)) };
+            var assembly=new Mesh();
+            assembly.CombineMeshes(new[] { new CombineInstance { mesh=cube, transform=Matrix4x4.identity },
+                Rail(.4f), Rail(-.4f) });
+            AssetDatabase.CreateAsset(assembly,"Assets/SpanBody.asset");
+            seed.GetComponent<MeshFilter>().sharedMesh=assembly;
+            seed.AddComponent<MeshCollider>().sharedMesh=assembly;
             new GameObject("Sensor",typeof(Light)).transform.SetParent(seed.transform,false);
             var body=PrefabUtility.SaveAsPrefabAsset(seed,"Assets/SpanBeam.prefab");
             UnityEngine.Object.DestroyImmediate(seed);
@@ -52,6 +60,38 @@ public static class SceneReplayAgentSmoke
         }
         float start=create?1f:1.2f;
         Check(start);
+        const string record="span-rail.txt";
+        var focus=UnitySessionId.Selector(root.transform);
+        if (!create)
+        {
+            // Use the saved identifier, never a freshly resolved index as fallback.
+            var rail=new JObject { ["kind"]="scale", ["region"]=File.ReadAllText(record),
+                ["value"]=new JArray(1,1.25,1), ["pivot"]=new JArray(0,.5,0) };
+            var edit=new JObject { ["focus"]=focus, ["steps"]=new JArray(rail) };
+            var points=original.vertices;
+            var preview=UnityMeshEdit.Run(root,edit);
+            UnityEditPreview.Apply(root,(string)preview["ticket"]);
+            Check(start);
+            var actual=filter.sharedMesh.vertices;
+            int raised=0;
+            for (int i=0;i<points.Length;i++)
+            {
+                var expected=points[i];
+                if (expected.z>.3f && expected.y>.55f) { expected.y=1; raised++; }
+                if (Vector3.Distance(actual[i],expected)>1e-5f) throw new Exception("Rail drift at "+i);
+            }
+            if (raised==0) throw new Exception("Missing rail vertices.");
+            try
+            {
+                UnityMeshEdit.Run(root,edit);
+                throw new Exception("Reused a stale rail selector.");
+            }
+            catch (ArgumentException e) when (e.Message.StartsWith("shape.region.stale",StringComparison.Ordinal)) { }
+            Undo.PerformUndo();
+            Check(start);
+            if (filter.sharedMesh!=original) throw new Exception("Rail Undo lost the previous mesh.");
+            Debug.Log("RAIL_PASS Restore");
+        }
         var request=new JObject { ["mode"]="span",["axis"]="x",["full"]=true,
             ["factor"]=1.2,["anchor"]="low",["focus"]=UnitySessionId.Selector(root.transform),
             ["follow"]=UnitySessionId.Selector(tip) };
@@ -66,6 +106,11 @@ public static class SceneReplayAgentSmoke
         Check(start*1.2f);
         PrefabUtility.RecordPrefabInstancePropertyModifications(lamp);
         if (!EditorSceneManager.SaveScene(scene,path)) throw new IOException(path);
+        if (create)
+        {
+            var rows=UnityModelPlanner.InspectGuarded(root,focus)["regions"];
+            File.WriteAllText(record,(string)rows.Single(r=>(float)r["center"][2]>.3f)["guardedId"]);
+        }
         // Release scene objects while the Editor selection callbacks are still live.
         Selection.activeObject=null;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
