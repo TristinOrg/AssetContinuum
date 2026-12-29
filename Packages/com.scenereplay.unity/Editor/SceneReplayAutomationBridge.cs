@@ -115,6 +115,8 @@ namespace SceneReplay.Unity.Editor
                 case "scene-annotate":
                     return Result(true, UnityPartRecognition.Annotate(Selection.activeGameObject, Read(request.Source)));
                 case "scene-regions":
+                    if (request.Guarded)
+                        return Result(true, UnityModelPlanner.InspectGuarded(Selection.activeGameObject, request.Argument));
                     return Result(true, UnityMeshRegions.Inspect(Selection.activeGameObject, request.Argument));
                 case "scene-split":
                     return Result(true, UnityMeshRegions.Split(Selection.activeGameObject, request.Argument));
@@ -389,6 +391,7 @@ namespace SceneReplay.Unity.Editor
             public float ModelDepth { get; set; }
             public int Rows { get; set; }
             public int Bays { get; set; }
+            public bool Guarded { get; set; }
             public string Focus { get; set; }
             public int Budget { get; set; } = 4096;
             public int Depth { get; set; } = 64;

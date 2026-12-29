@@ -28,6 +28,32 @@ namespace SceneReplay.Unity.Editor
             return Hash128.Compute(session + "/" + UnitySessionId.Of(filter)).ToString();
         }
 
+        /// <summary>Inspect region bounds and selectors scoped to this mesh instance.</summary>
+        public static JObject InspectGuarded(GameObject root, string focus = null)
+        {
+            var scan = new UnityMeshRegions(root, focus);
+            string suffix = "@" + UnitySelectionStamp.MeshContent(scan.Mesh) + "@" + InstanceKey(scan.Filter);
+            var result = scan.Report(false);
+            var matrix = scan.Filter.transform.localToWorldMatrix;
+            for (int i = 0; i < scan.Parts.Count; i++)
+            {
+                var region = scan.Parts[i];
+                var row = (JObject)result["regions"][i];
+                row["guardedId"] = region.Id + suffix;
+                AddWorldBounds(row, scan, region, matrix);
+            }
+            return result;
+        }
+
+        private static void AddWorldBounds(JObject row, UnityMeshRegions scan, UnityMeshRegions.Region region, Matrix4x4 matrix)
+        {
+            var bounds = new Bounds(matrix.MultiplyPoint3x4(scan.Points[region.Vertices[0]]), Vector3.zero);
+            foreach (int vertex in region.Vertices)
+                bounds.Encapsulate(matrix.MultiplyPoint3x4(scan.Points[vertex]));
+            row["worldCenter"] = UnityMeshRegions.Vec(bounds.center);
+            row["worldSize"] = UnityMeshRegions.Vec(bounds.size);
+        }
+
         /// <summary>Return an inspectable plan and single-use preview. Never apply automatically.</summary>
         public static JObject Plan(GameObject root, string text, string focus = null)
         {
@@ -71,13 +97,12 @@ namespace SceneReplay.Unity.Editor
                 var candidates = new JArray();
                 foreach (var region in regions)
                 {
-                    var bounds = new Bounds(matrix.MultiplyPoint3x4(scan.Points[region.Vertices[0]]), Vector3.zero);
-                    foreach (int vertex in region.Vertices)
-                        bounds.Encapsulate(matrix.MultiplyPoint3x4(scan.Points[vertex]));
-                    candidates.Add(new JObject {
-                        ["id"] = region.Id, ["guardedId"] = Guard(region.Id), ["role"] = region.Role, ["triangles"] = region.Faces.Count,
-                        ["worldCenter"] = UnityMeshRegions.Vec(bounds.center), ["worldSize"] = UnityMeshRegions.Vec(bounds.size)
-                    });
+                    var row = new JObject {
+                        ["id"] = region.Id, ["guardedId"] = Guard(region.Id), ["role"] = region.Role,
+                        ["triangles"] = region.Faces.Count
+                    };
+                    AddWorldBounds(row, scan, region, matrix);
+                    candidates.Add(row);
                 }
                 error.Data["regionSelection"] = new JObject {
                     ["target"] = target, ["matches"] = matches.Length, ["total"] = scan.Parts.Count,

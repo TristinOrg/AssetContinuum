@@ -88,6 +88,8 @@ def run_document(args: argparse.Namespace) -> int:
         request["argument"] = args.argument
     if args.command == "library-link":
         request["asset"] = args.asset
+    if args.command == "scene-regions" and args.guarded:
+        request["guarded"] = True
     if args.command == "scene-plan" and args.focus:
         request["focus"] = args.focus
     if args.command == "template":
@@ -327,6 +329,7 @@ def parser() -> argparse.ArgumentParser:
     cmd.add_argument("-o", "--output")
     cmd.set_defaults(handler=run_document)
     cmd = commands.add_parser("scene-regions")
+    cmd.add_argument("--guarded", action="store_true", help="Include mesh instance guards and world bounds")
     cmd.add_argument("--focus", dest="argument")
     cmd.add_argument("-o", "--output")
     cmd.set_defaults(handler=run_document)

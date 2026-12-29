@@ -841,6 +841,24 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void GuardedInspectionReturnsReusableSelectorsWithoutChangingLegacyReports()
+        {
+            Chair();
+            root.transform.position=Vector3.right*4;
+            root.transform.localScale=new Vector3(3,1,1);
+            Assert.IsNull(UnityMeshRegions.Inspect(root)["regions"][0]["guardedId"]);
+            var rows=UnityModelPlanner.InspectGuarded(root,null)["regions"];
+            Assert.AreEqual(6,rows.Count());
+            Assert.AreEqual(4,(float)rows[0]["worldCenter"][0],.001);
+            Assert.AreEqual(6,(float)rows[0]["worldSize"][0],.001);
+            foreach (var row in rows)
+            {
+                var plan=UnityModelPlanner.Plan(root,"move "+row["guardedId"]+" up 1cm");
+                Assert.AreEqual((string)row["id"],(string)plan["edit"]["region"]);
+            }
+        }
+
+        [Test]
         public void GuardedRegionRejectsAnIdenticalSibling()
         {
             Chair();

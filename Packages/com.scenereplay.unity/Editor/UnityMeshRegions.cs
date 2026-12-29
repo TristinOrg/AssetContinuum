@@ -211,15 +211,20 @@ namespace SceneReplay.Unity.Editor
             bool retainDegenerate = false)
         {
             var scan = new UnityMeshRegions(Resolve(root,focus),surfaces,segments,curvature,retainDegenerate);
+            return scan.Report(curvature);
+        }
+
+        internal JObject Report(bool curvature)
+        {
             var rows = new JArray();
-            foreach (var p in scan.Parts)
+            foreach (var p in Parts)
                 rows.Add(new JObject { ["id"] = p.Id, ["vertices"] = p.Vertices.Length, ["triangles"] = p.Faces.Count,
                     ["role"] = p.Role, ["evidence"] = p.Evidence, ["score"] = p.Score,
                     ["center"] = Vec(p.Box.center), ["size"] = Vec(p.Box.size),
                     ["slots"] = new JArray(p.Faces.Select(f => f.slot).Distinct()) });
             if (curvature)
-                for (int i=0;i<scan.Parts.Count;i++)
-                    rows[i]["peakCurvature"] = scan.Parts[i].Curvature;
+                for (int i=0;i<Parts.Count;i++)
+                    rows[i]["peakCurvature"] = Parts[i].Curvature;
             return new JObject { ["regions"] = rows, ["total"] = rows.Count };
         }
 
