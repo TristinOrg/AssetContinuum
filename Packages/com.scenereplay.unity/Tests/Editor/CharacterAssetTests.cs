@@ -165,6 +165,26 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void MissingControllerCannotBeMistakenForAnEmptySlot()
+        {
+            using var sample=new SkinnedSample();
+            sourceFolder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","MissingController"));
+            AssetDatabase.CreateAsset(sample.Mesh,sourceFolder+"/Weighted.asset");
+            var controllerPath=sourceFolder+"/Original.controller";
+            var controller=UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+            sample.Root.AddComponent<Animator>().runtimeAnimatorController=controller;
+            var path=sourceFolder+"/Original.prefab";
+            PrefabUtility.SaveAsPrefabAsset(sample.Root,path);
+            Assert.IsTrue(AssetDatabase.DeleteAsset(controllerPath));
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+            instance=(GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(path));
+            var error=Assert.Throws<ArgumentException>(()=>
+                UnityModelAgent.Run(instance,"{'mode':'character','action':'save'}"));
+            StringAssert.Contains("shape.prefab.missing",error.Message);
+            StringAssert.Contains("m_Controller",error.Message);
+        }
+
+        [Test]
         public void EditAndSaveVariantPreservesSourceAndReloadsMorph()
         {
             using var sample=new SkinnedSample();

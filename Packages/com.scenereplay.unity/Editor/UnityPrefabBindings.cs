@@ -27,7 +27,20 @@ namespace SceneReplay.Unity.Editor
                         property.propertyType==SerializedPropertyType.ManagedReference && visited.Add(property.managedReferenceId);
                     if (property.propertyType!=SerializedPropertyType.ObjectReference) continue;
                     var value=property.objectReferenceValue;
-                    if (!value || EditorUtility.IsPersistent(value)) continue;
+                    if (!value)
+                    {
+                        // A missing asset and an intentionally empty field both read as null.
+#if UNITY_6000_5_OR_NEWER
+                        bool missing=EntityId.ToULong(property.objectReferenceEntityIdValue)!=0;
+#else
+                        bool missing=property.objectReferenceInstanceIDValue!=0;
+#endif
+                        if (missing)
+                            throw new ArgumentException($"shape.prefab.missing: repair {component.name} " +
+                                $"{component.GetType().Name}.{property.propertyPath} before saving.");
+                        continue;
+                    }
+                    if (EditorUtility.IsPersistent(value)) continue;
                     var target=value switch { GameObject go=>go.transform, Component c=>c.transform, _=>null };
                     if (!target || target.IsChildOf(root.transform)) continue;
                     var path=AnimationUtility.CalculateTransformPath(component.transform,root.transform);
