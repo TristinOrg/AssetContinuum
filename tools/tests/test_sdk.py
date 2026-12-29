@@ -73,6 +73,78 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(SceneReplayError):
                 _ = [r async for r in self.sdk.inventory()]
 
+    async def test_layout_snapshot_pins_one_complete_query_and_previews_without_apply(self):
+        rows = [{"id": "a"}, {"id": "b"}]
+        self.call.side_effect = [dict(revision="r1", rows=rows, next=None, matched=2),
+                                 {"ticket": "t", "changes": [{"id": "b"}]}, {"changed": 1}]
+        filters = dict(kind="assembly", underId="unity:10", exactName="Shelf")
+        snapshot = await self.sdk.layout_snapshot(**filters)
+        self.call.assert_awaited_once()
+        self.assertEqual(json.loads(self.call.call_args.args[1]["json"]),
+                         dict(mode="scene", action="inventory", limit=128, offset=0, **filters))
+        self.assertEqual(snapshot["rows"], rows)
+        self.assertEqual(snapshot["matched"], 2)
+        self.assertEqual(snapshot["query"], dict(filters, revision="r1"))
+        plan = await self.sdk.preview_layout(snapshot, axis="x", gap=0.2, avoidIds=["unity:5"])
+        self.assertEqual(self.call.await_count, 2)
+        self.assertEqual(json.loads(self.call.call_args.args[1]["json"]),
+                         dict(mode="scene", action="layout", query=snapshot["query"],
+                              axis="x", gap=0.2, avoidIds=["unity:5"]))
+        await self.sdk.apply(plan)
+        self.call.assert_awaited_with("scenereplay_apply", {"ticket": "t"})
+
+    async def test_layout_snapshot_preserves_observer_and_checks_size_before_preview(self):
+        self.call.return_value = dict(revision="r", rows=[{"id": str(i)} for i in range(128)],
+                                      next=None, matched=128)
+        point = [2, 4, 3]
+        snapshot = await self.sdk.layout_snapshot(visibleFrom=point)
+        point[0] = 9
+        self.assertEqual(snapshot["query"], dict(kind="static", visibleFrom=[2, 4, 3], revision="r"))
+        with self.assertRaises(ValueError):
+            await self.sdk.preview_layout(snapshot, axis="z", gap=0, ids=["a", "b"])
+        snapshot["rows"].pop()
+        with self.assertRaises(ValueError):
+            await self.sdk.preview_layout(snapshot, axis="z", gap=0)
+        self.call.assert_awaited_once()
+
+    async def test_snapshot_rejects_incomplete_or_invalid_inventory_without_fetching_more(self):
+        page = dict(revision="r", rows=[{"id": "a"}, {"id": "b"}], next=None, matched=2)
+        for changes in [dict(matched=1, rows=[{"id": "a"}]), dict(matched=3, next=2),
+                        dict(matched=129, next=2), dict(matched=3), dict(revision=True),
+                        dict(rows=[None, None]), dict(rows=[{"id": "a"}, {"id": "a"}])]:
+            self.call.reset_mock()
+            self.call.return_value = dict(page, **changes)
+            with self.assertRaises(SceneReplayError):
+                await self.sdk.layout_snapshot()
+            self.call.assert_awaited_once()
+
+    async def test_preview_rejects_foreign_missing_and_duplicate_changes(self):
+        self.call.return_value = dict(revision="v", rows=[dict(id=k) for k in "abc"], matched=3)
+        snapshot = await self.sdk.layout_snapshot()
+        for ids in ("aa", "ax", "a", "abc", ""):
+            self.call.return_value = dict(ticket="t", changes=[dict(id=k) for k in ids])
+            with self.assertRaises(SceneReplayError):
+                await self.sdk.preview_layout(snapshot, axis="y", gap=1)
+        self.call.return_value = dict(ticket="t", changes=[{"id": "b"}])
+        plan = await self.sdk.preview_layout(snapshot, axis="y", gap="auto")
+        self.assertEqual("t", plan["ticket"])
+
+    async def test_snapshot_rejects_nonlayout_kinds_but_inventory_keeps_them(self):
+        with self.assertRaises(ValueError):
+            await self.sdk.layout_snapshot(kind="skin")
+        self.call.assert_not_awaited()
+        self.call.return_value = dict(revision="r", rows=[], next=None, matched=0)
+        self.assertEqual([row async for row in self.sdk.inventory(kind="skin")], [])
+
+    async def test_layout_preview_does_not_retry_stale_queries_or_accept_malformed_tickets(self):
+        self.call.side_effect = [dict(revision="r", rows=[{"id": "a"}, {"id": "b"}], next=None, matched=2),
+                                 {"error": "stale"}, {"ticket": ""}, {"ticket": "t", "applied": True}]
+        snapshot = await self.sdk.layout_snapshot()
+        for _ in range(3):
+            with self.assertRaises(SceneReplayError):
+                await self.sdk.preview_layout(snapshot, axis="x", gap=1)
+        self.assertEqual(self.call.await_count, 4)
+
     async def test_proposal_needs_explicit_apply(self):
         self.call.side_effect = [{"job": "j"}, {"ready": True, "ticket": "t"}, {"changed": 1}]
         session = await self.sdk.start_fit({"views": {}}, maxTrials=2)

@@ -6,6 +6,7 @@ All actions run once. Explicitly discard stale tickets after a Unity edit.
 import base64
 import binascii
 import json
+from copy import deepcopy
 
 
 class SceneReplayError(RuntimeError):
@@ -77,35 +78,87 @@ class SceneReplay:
             summary["motionCheck"] = extract(checks, "motionCheck.review")
         return summary, images
 
-    async def inventory(self, *, limit=100, **filters):
-        """Iterate rows on one revision. A hierarchy change requires a fresh iteration."""
-        if set(filters) - {"name", "kind", "role", "active", "evidence", "spatial"} or type(limit) is not int or not 1 <= limit <= 200:
-            raise ValueError("Use name, kind, role, active, evidence, spatial and a page size from 1 to 200")
+    async def _inventory_pages(self, limit, filters):
+        allowed = {"name", "exactName", "underId", "kind", "role", "active", "evidence", "spatial", "visibleFrom"}
+        if set(filters) - allowed or type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError("Expected inventory filters and a page size from 1 to 200")
+        query = deepcopy(filters)
         seen = set()
-        offset = 0
-        revision = None
+        total = None
         while True:
-            page = await self.agent("scene", action="inventory", offset=offset, limit=limit, **filters)
-            rows = page.get("rows")
-            if not isinstance(rows, list) or len(rows) > limit or not page.get("revision"):
+            page = await self.agent("scene", action="inventory", offset=len(seen), limit=limit, **query)
+            rows, revision, matched = page.get("rows"), page.get("revision"), page.get("matched")
+            if (not isinstance(rows, list) or len(rows) > limit or not isinstance(revision, str)
+                    or not revision.strip() or type(matched) is not int or not 0 <= matched <= 50000):
                 raise SceneReplayError("Malformed inventory page")
-            if revision is not None and revision != page["revision"]:
+            if total is not None and (total != matched or query["revision"] != revision):
                 raise SceneReplayError("Scene changed during iteration")
-            revision = filters["revision"] = page["revision"]
+            query["revision"] = revision
+            total = matched
             following = page.get("next")
-            offset += len(rows)
-            if offset > 50000 or (following is not None and (not rows or following != offset)):
-                raise SceneReplayError("Invalid page cursor")
+            offset = len(seen) + len(rows)
+            if following is not None:
+                if type(following) is not int or not rows or following != offset or offset >= matched:
+                    raise SceneReplayError("Invalid page cursor")
+            elif offset != matched:
+                raise SceneReplayError("Incomplete inventory")
             for row in rows:
-                key = row.get("id")
-                if not key or key in seen:
+                key = row.get("id") if isinstance(row, dict) else None
+                if not isinstance(key, str) or not key.strip() or key in seen:
                     raise SceneReplayError("Missing or repeated part id")
                 seen.add(key)
-                yield row
+            yield dict(query=query, matched=matched, rows=rows)
             if following is None:
-                if len(seen) != page.get("matched"):
-                    raise SceneReplayError("Incomplete inventory")
                 return
+
+    async def inventory(self, *, limit=100, **filters):
+        """Iterate rows on one revision. A hierarchy change requires a fresh iteration."""
+        async for page in self._inventory_pages(limit, filters):
+            for row in page["rows"]:
+                yield row
+
+    async def layout_snapshot(self, *, kind="static", **filters):
+        """Read a complete layout selection and its revision in one inventory call.
+
+        snapshot = await sdk.layout_snapshot(kind="assembly", exactName="Shelf")
+        plan = await sdk.preview_layout(snapshot, axis="x", gap=0.3)
+        # Inspect snapshot["rows"] and plan["changes"] before await sdk.apply(plan).
+        """
+        if kind not in ("static", "assembly"):
+            raise ValueError("Layout requires static or assembly targets")
+        async for page in self._inventory_pages(128, dict(filters, kind=kind)):
+            if not 2 <= page["matched"] <= 128 or page["matched"] != len(page["rows"]):
+                raise SceneReplayError("Select 2 to 128 targets in one complete inventory page")
+            return page
+
+    async def preview_layout(self, snapshot, *, axis, gap, **options):
+        """Recheck the complete pinned query in Unity. Never recapture or apply on failure."""
+        query = snapshot.get("query") if isinstance(snapshot, dict) else None
+        rows = snapshot.get("rows") if isinstance(snapshot, dict) else None
+        if (not isinstance(query, dict) or query.get("kind") not in ("static", "assembly")
+                or not isinstance(query.get("revision"), str) or not query["revision"].strip()
+                or not isinstance(rows, list) or not 2 <= len(rows) <= 128 or snapshot.get("matched") != len(rows)
+                or set(options) & {"ids", "query", "mode", "action"}):
+            raise ValueError("Preview requires the complete layout snapshot without replacement targets")
+        selected = {row["id"] for row in rows if isinstance(row, dict) and
+                    isinstance(row.get("id"), str) and row["id"].strip()}
+        if len(selected) != len(rows):
+            raise ValueError("Expected unique selection IDs")
+        result = await self.agent("scene", action="layout", query=query, axis=axis, gap=gap, **options)
+        if (result.get("applied") or result.get("ready") is False
+                or not isinstance(result.get("ticket"), str) or not result["ticket"].strip()):
+            raise SceneReplayError("Expected an unapplied layout ticket")
+        changes = result.get("changes")
+        if not isinstance(changes, list) or not changes:
+            raise SceneReplayError("Missing layout changes")
+        for change in changes:
+            key = change.get("id") if isinstance(change, dict) else None
+            if not isinstance(key, str) or key not in selected:
+                raise SceneReplayError("Layout includes a duplicate or unselected target")
+            selected.remove(key)
+        if len(selected) != (2 if gap == "auto" else 1):
+            raise SceneReplayError("Unexpected number of fixed layout targets")
+        return result
 
     async def capture(self):
         return (await self.agent("vision", action="capture"))["reference"]
