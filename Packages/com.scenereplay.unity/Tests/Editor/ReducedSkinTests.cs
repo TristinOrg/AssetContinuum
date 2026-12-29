@@ -18,6 +18,9 @@ namespace SceneReplay.Unity.Tests
         [TestCase("shadows")]
         [TestCase("receive")]
         [TestCase("layer")]
+        [TestCase("bounds")]
+        [TestCase("quality")]
+        [TestCase("offscreen")]
         [TestCase("preserved")]
         [TestCase("expression")]
         [TestCase("controller")]
@@ -63,6 +66,9 @@ namespace SceneReplay.Unity.Tests
                 if (fault=="shadows") sibling.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
                 if (fault=="receive") sibling.receiveShadows=!sibling.receiveShadows;
                 if (fault=="layer") sibling.gameObject.layer=2;
+                if (fault=="bounds") sibling.localBounds=new Bounds(Vector3.up*300,Vector3.one);
+                if (fault=="quality") target.quality=SkinQuality.Bone1;
+                if (fault=="offscreen") sibling.updateWhenOffscreen=!sibling.updateWhenOffscreen;
                 if (fault=="expression") sibling.SetBlendShapeWeight(0,0);
                 if (fault=="controller") animator.runtimeAnimatorController=null;
                 foreach (var item in new Object[]{target,sibling,sibling.gameObject,animator})

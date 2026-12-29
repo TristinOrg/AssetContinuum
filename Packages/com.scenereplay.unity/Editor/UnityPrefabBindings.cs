@@ -76,6 +76,12 @@ namespace SceneReplay.Unity.Editor
                 if (a is not SkinnedMeshRenderer skin) continue;
                 var copy=(SkinnedMeshRenderer)b;
                 if (skin!=reduced && skin.sharedMesh!=copy.sharedMesh) throw Changed("skinned mesh",a);
+                if (reduced)
+                {
+                    if (skin.quality!=copy.quality) throw Changed("skinning quality",a);
+                    if (skin.updateWhenOffscreen!=copy.updateWhenOffscreen) throw Changed("offscreen skinning",a);
+                    if (skin!=reduced && skin.localBounds!=copy.localBounds) throw Changed("sibling skin bounds",a);
+                }
                 if (!Matches(skin.rootBone,copy.rootBone)) throw Changed("root bone",a);
                 var bones=skin.bones;
                 var targets=copy.bones;
