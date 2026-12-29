@@ -133,7 +133,12 @@ def surface_errors(source, candidate):
             expected = barycentric_transform(nearest, *(points[i] for i in ids), *(uv[i] for i in ids))
             distances.append(distance)
             drift.append((expected - tex).length)
+        # Candidate-only sampling cannot see removed thin geometry.
+        reduced_faces = [reduced[i:i+3] for i in range(0, len(reduced), 3)]
+        back = BVHTree.FromPolygons(candidate["positions"], reduced_faces, all_triangles=True)
+        worst, vertex = max((back.find_nearest(points[i])[3], i) for i in set(indices))
         drift.sort()
         results.append(dict(faces=len(drift), maxDistance=max(distances),
+                            maxMissingDistance=worst, sourceVertex=vertex,
                             p99UV=drift[int(.99 * len(drift))], maxUV=drift[-1]))
     return results

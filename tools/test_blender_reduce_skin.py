@@ -40,3 +40,10 @@ if __name__ == "__main__":
     shifted = dict(result, uv=[[x + 0.5, y] for x, y in result["uv"]])
     assert all(r["p99UV"] > .45 for r in surface_errors(source, shifted))
     print("PASS face-center material audit")
+
+    thin = dict(positions=[[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 2]],
+                uv=[[0, 0]] * 4, submeshes=[[0, 1, 2, 0, 1, 3]])
+    lost = surface_errors(thin, dict(thin, submeshes=[[0, 1, 2]]))[0]
+    assert lost["maxDistance"] < 1e-6
+    assert lost["sourceVertex"] == 3 and lost["maxMissingDistance"] == 2
+    print("PASS missing triangle identified by reverse query")
