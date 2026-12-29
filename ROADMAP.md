@@ -99,7 +99,7 @@
 - **人物**　保留新接触检查，已有相交可选择 `maxContactGrowth` 并回查峰值时刻。SD UnityChan 侧翻验证了仅看新增接触漏掉的加重情况。三角面分离距离仅用于筛查，离散采样与选面策略仍可能漏检。
 - **投入边界**　当前可复现的误改与漏报已设回归。暂不增加通用场景生成、连续碰撞求解或更多建模器。下一次扩展需要独立项目中可重现的新失败，或能量化减少审核与返工的对照证据。
 
-- **下一步**　P277 定位真实 Prefab 撤销差异，逐笔隔离重测。
+- **下一步**　P278 编辑前和提交前复核同实例屏幕 UI，回测 354 个目标。
 
 | 同一 GridWorld 墙体变更 | 首次交付 | 失败修正 | 两段合计 | 返工 | 按题面要求复核 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -294,6 +294,7 @@
 | P274 原始场景 61 个目标的配对续改 | 按 P63 固定版本直接打开原场景文件，遍历含 MeshRenderer 且 sharedMesh.name 为 Cube 的节点，Water 21、ElasticSystemExamples 20、Stage2 4、GridWorld 16 |
 | P275 批准前用户改动对照 | 两版本同一批 61 个节点各自预览后修改局部缩放，两路径共 244 次均拒绝并保留用户修改 |
 | P276 完整示例工程首次接入 | [Unity 官方设计模式示例](https://github.com/Unity-Technologies/game-programming-patterns-demo/tree/edbd64fd5635e567d99cf0cfd4f2f7f37ef9dc97) 隔离副本从 6000.0.9f1 升至本机 6000.7.1f1，保留脚本与依赖，包随编辑器升级 |
+| P277 真实 Prefab 的屏幕 UI 回滚差异 | 354 个目标两条路径各 337 个回滚快照完全一致，余下各 17 个来自 ObjectPoolAssets、SingletonAssets |
 
 P71–P100 的生成实验已结束，试验数据仅作为历史记录。保留独立的参考轮廓测量。头发、服装和面部生成交给创作工具，角色编辑限于有验证依据的部件和参数。已测少量角色的编辑器播放。未验证任意控制器、实时性能、自动蒙皮、布料模拟或任意网格的通用捏脸。
 
@@ -934,6 +935,8 @@ Every milestone should include, where applicable:
 - **P275 · 批准前用户改动对照**　两版本同一批 61 个节点各自预览后修改局部缩放，两路径共 244 次均拒绝并保留用户修改。另在目标私有副本上原地修改 UV0，接入版 122 次因证据变化拒绝，原生 122 次继续拉伸并保留新 UV。未发现 UV 丢失。严格拒绝会增加重新预览，不能把拒绝计作避免误改的次数。已验证范围内不放松已批准几何证据。
 
 - **P276 · 完整示例工程首次接入**　[Unity 官方设计模式示例](https://github.com/Unity-Technologies/game-programming-patterns-demo/tree/edbd64fd5635e567d99cf0cfd4f2f7f37ef9dc97) 隔离副本从 6000.0.9f1 升至本机 6000.7.1f1，保留脚本与依赖，包随编辑器升级。八个选定模式场景未找到直接的 MeshFilter 与 MeshRenderer 配对，改用环境、设计模式、SOLID 三目录下 70 个原始 Prefab，实例化为三个测试场景。504 个配对节点中 108 个禁用读写，396 个可读，双方同时获得书签 354 个。首轮恢复在 Environments 序号 45 的 TurretGunBase 回滚后快照不同，停止计时排查。
+
+- **P277 · 真实 Prefab 的屏幕 UI 回滚差异**　354 个目标两条路径各 337 个回滚快照完全一致，余下各 17 个来自 ObjectPoolAssets、SingletonAssets。逐字段定位屏幕 Canvas 缩放从约 1/3 归零，组件 JSON 未显示差异。两种 Undo 调用均复现，ForceUpdateCanvases 无效，诊断时切换 Canvas.enabled 可恢复 34/34，但不自动修改用户 UI。
 
 ## Delivery history
 
