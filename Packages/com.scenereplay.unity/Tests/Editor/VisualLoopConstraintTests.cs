@@ -77,6 +77,48 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TwoInstancesRestoreBothScaleStatesInOneUndo(bool recorded)
+        {
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","LoopInstances"));
+            Assert.IsNotEmpty(folder);
+            try
+            {
+                left.localScale=Vector3.one;
+                var source=PrefabUtility.SaveAsPrefabAsset(left.gameObject,folder+"/Part.prefab");
+                Object.DestroyImmediate(root);
+                root=new GameObject("Pair");
+                Transform Add(float x)
+                {
+                    var part=((GameObject)PrefabUtility.InstantiatePrefab(source)).transform;
+                    part.SetParent(root.transform,false);
+                    part.localPosition=Vector3.right*x;
+                    return part;
+                }
+                left=Add(-1);
+                right=Add(1);
+                UnityNativeBinding.Bind(root);
+                request["reference"]=UnityVisualReference.Run(root,new JObject { ["action"]="capture" })["reference"];
+                left.localScale=.8f*Vector3.one;
+                right.localScale=1.2f*Vector3.one;
+                if (recorded)
+                {
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(left);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(right);
+                }
+                CheckUniformErrors();
+                Assert.AreSame(source,PrefabUtility.GetCorrespondingObjectFromSource(left.gameObject));
+                Assert.AreSame(source,PrefabUtility.GetCorrespondingObjectFromSource(right.gameObject));
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                root=null;
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
         [Test]
         public void PreviewPreservesUnrecordedPrefabScale()
         {
