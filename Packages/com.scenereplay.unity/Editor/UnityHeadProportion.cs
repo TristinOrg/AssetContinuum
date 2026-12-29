@@ -80,7 +80,7 @@ namespace SceneReplay.Unity.Editor
             return (floor,chin,crown,(top-floor)/(crown-chin));
         }
 
-        internal static JObject Fit(GameObject root,Transform head,float target,Dictionary<Bone,Transform> rig)
+        internal static JObject Fit(GameObject root,Transform head,float target,Dictionary<Bone,Transform> rig,float width=1)
         {
             if (head==root.transform || head.parent==null)
                 throw new ArgumentException("shape.character.head: expected a separate head joint.");
@@ -88,6 +88,9 @@ namespace SceneReplay.Unity.Editor
             rig.TryGetValue(Bone.Jaw,out var jaw);
             var before=Measure(root,head,face,jaw);
             var initial=head.localScale;
+            if (width!=1 && Mathf.Abs(Vector3.Dot(head.TransformVector(Vector3.right).normalized,root.transform.right))<.999f)
+                throw new ArgumentException("shape.character.head: width requires a lateral local X axis.");
+            initial.x*=width;
             float factor=(before.ratio-1)/(target-1);
             if (factor<0.35f || factor>3.5f || !float.IsFinite(factor))
                 throw new ArgumentException("shape.character.head: target outside the supported scale range.");
@@ -111,7 +114,7 @@ namespace SceneReplay.Unity.Editor
                 throw new InvalidOperationException("shape.character.head: cannot preserve chin and foot positions.");
             PrefabUtility.RecordPrefabInstancePropertyModifications(head);
             return new JObject { ["kind"]="headRatio",["before"]=before.ratio,["after"]=after.ratio,
-                ["chinSource"]=face ? "face" : "envelope", ["factor"]=factor,["chinDrift"]=after.chin-before.chin,["floorDrift"]=after.floor-before.floor };
+                ["chinSource"]=face ? "face" : "envelope", ["factor"]=factor,["widthFactor"]=width,["chinDrift"]=after.chin-before.chin,["floorDrift"]=after.floor-before.floor };
         }
     }
 }

@@ -167,7 +167,8 @@ namespace SceneReplay.Unity.Editor
                 }
                 if (kind == "headRatio")
                 {
-                    Fields(edit,"heads","landmarks");
+                    Fields(edit,"heads","landmarks","widthFactor");
+                    float width=edit["widthFactor"]==null ? 1 : Number(edit["widthFactor"],.9f,1.1f);
                     if ((edit["heads"]==null)==(edit["landmarks"]==null))
                         throw new ArgumentException("shape.character.reference: supply either heads or landmarks.");
                     Claim(kind);
@@ -176,7 +177,7 @@ namespace SceneReplay.Unity.Editor
                     var head=ResolveBone(rig,"Head");
                     float ratio=edit["heads"]!=null ? Number(edit["heads"],3,10) :
                         ReferenceHeads(edit["landmarks"] as JArray);
-                    operations.Add(()=>UnityHeadProportion.Fit(root,head,ratio,rig));
+                    operations.Add(()=>UnityHeadProportion.Fit(root,head,ratio,rig,width));
                     continue;
                 }
                 if (kind is "pose" or "aim")

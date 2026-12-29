@@ -49,7 +49,7 @@ namespace SceneReplay.Unity.Tests
             try
             {
                 var pos=sample.Head.position;
-                const string edit="{'mode':'character','action':'edit','edits':[{'kind':'headRatio','heads':5}]}";
+                const string edit="{'mode':'character','action':'edit','edits':[{'kind':'headRatio','heads':5,'widthFactor':1.05}]}";
                 if (duplicate)
                 {
                     StringAssert.Contains("ambiguous facial",Assert.Throws<ArgumentException>(()=>
@@ -59,6 +59,7 @@ namespace SceneReplay.Unity.Tests
                     return;
                 }
                 var result=UnityModelAgent.Run(sample.Root,edit)["changes"][0];
+                Assert.AreEqual(1.05f,sample.Head.localScale.x/sample.Head.localScale.y,.0001f);
                 Assert.AreEqual(useEyes ? "face" : "envelope",(string)result["chinSource"]);
                 Assert.AreEqual(useEyes ? 6f : 3f,(float)result["before"],.001f);
                 Assert.AreEqual(5f,(float)result["after"],.01f);
