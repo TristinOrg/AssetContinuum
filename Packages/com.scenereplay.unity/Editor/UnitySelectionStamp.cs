@@ -287,6 +287,7 @@ namespace SceneReplay.Unity.Editor
                     hash.Append(serialized.FindProperty("m_DirtyAABB")?.boolValue==true ? 1 : 0);
                 }
                 hash.Append((int)skin.quality);
+                hash.Append(skin.updateWhenOffscreen ? 1 : 0);
                 var bones=skin.bones;
                 if (bones.Length>4096) throw Limit();
                 hash.Append(bones.Length);
@@ -379,6 +380,10 @@ namespace SceneReplay.Unity.Editor
             {
                 hash.Append(renderer.enabled ? 1 : 0);
                 hash.Append(renderer.forceRenderingOff ? 1 : 0);
+                hash.Append((int)renderer.shadowCastingMode);
+                hash.Append(renderer.receiveShadows ? 1 : 0);
+                hash.Append(unchecked((int)renderer.renderingLayerMask));
+                Identity(renderer.probeAnchor);
                 if (renderer is SkinnedMeshRenderer skin) Skin(skin);
                 if (renderer is MeshRenderer surface) Geometry(surface.additionalVertexStreams);
                 var materials = renderer.sharedMaterials;

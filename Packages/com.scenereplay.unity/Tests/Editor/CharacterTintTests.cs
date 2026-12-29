@@ -130,6 +130,27 @@ namespace SceneReplay.Unity.Tests
             finally { Object.DestroyImmediate(mesh); }
         }
 
+        [TestCase("cast")]
+        [TestCase("receive")]
+        [TestCase("mask")]
+        [TestCase("anchor")]
+        [TestCase("offscreen")]
+        public void ChangedRenderSettingsInvalidateTintApproval(string field)
+        {
+            var preview=Run(sample.Root,"preview",Tint(1,"#00FF00"));
+            var skin=sample.Skin;
+            switch (field)
+            {
+                case "cast": skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly; break;
+                case "receive": skin.receiveShadows=!skin.receiveShadows; break;
+                case "mask": skin.renderingLayerMask^=2; break;
+                case "anchor": skin.probeAnchor=sample.Head; break;
+                case "offscreen": skin.updateWhenOffscreen=!skin.updateWhenOffscreen; break;
+            }
+            Assert.Throws<InvalidOperationException>(()=>Apply(preview["ticket"]));
+            AssertShared();
+        }
+
         [Test]
         public void AChangedSourceColorInvalidatesThePreview()
         {
