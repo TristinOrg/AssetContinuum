@@ -7,7 +7,7 @@ using UnityEditor;
 
 namespace SceneReplay.Unity.Editor
 {
-    /// <summary>Combines exact semantic predicates with optional local-space bulk changes.</summary>
+    /// <summary>Combines exact semantic predicates with optional local or world-space bulk changes.</summary>
     public static class UnityPartSelection
     {
         private static readonly string Session = "live:" + Guid.NewGuid().ToString("N") + ":";
@@ -29,8 +29,8 @@ namespace SceneReplay.Unity.Editor
 
             JObject edit = request["edit"] as JObject;
             if (request["edit"] != null && (edit == null || edit.Count == 0 ||
-                edit.Properties().Any(p => p.Name != "translate" && p.Name != "scaleBy")))
-                throw new ArgumentException("shape.selection.edit: specify translate or scaleBy.");
+                edit.Properties().Any(p => p.Name != "translate" && p.Name != "translateWorld" && p.Name != "scaleBy")))
+                throw new ArgumentException("shape.selection.edit: specify translate, translateWorld or scaleBy.");
             var capture = request["captureSet"];
             var reviewed = request["expectedSet"];
             bool live = capture?.Type == JTokenType.String && (string)capture == "live" ||
@@ -44,7 +44,10 @@ namespace SceneReplay.Unity.Editor
             if (expected != null && (edit == null || expected.Type != JTokenType.Integer ||
                 !int.TryParse(expected.ToString(), out int count) || count < 1 || count > 64))
                 throw new ArgumentException("shape.selection.count: expectedCount requires an edit and an integer from 1 to 64.");
-            Vector3 delta = ReadVector(edit?["translate"], Vector3.zero);
+            bool world = edit?["translateWorld"] != null;
+            if (world && edit["translate"] != null)
+                throw new ArgumentException("shape.selection.space: choose either translate or translateWorld.");
+            Vector3 delta = ReadVector(edit?[world ? "translateWorld" : "translate"], Vector3.zero);
             Vector3 factor = ReadVector(edit?["scaleBy"], Vector3.one);
             if (factor.x <= 0 || factor.y <= 0 || factor.z <= 0)
                 throw new ArgumentException("shape.selection.scale: use positive scale factors.");
@@ -74,7 +77,7 @@ namespace SceneReplay.Unity.Editor
                     Kind = ShapePatchOperationKind.UpdateNode, NodeId = id,
                     Update = new ShapeNodeUpdate { Transform = new ShapeTransform
                     {
-                        Position = (part.localPosition + delta).ToForge(),
+                        Position = (world ? WorldPosition(part, delta) : part.localPosition + delta).ToForge(),
                         EulerAngles = part.localEulerAngles.ToForge(),
                         Scale = Vector3.Scale(part.localScale, factor).ToForge()
                     } }
@@ -153,6 +156,18 @@ namespace SceneReplay.Unity.Editor
                     renderer.sharedMaterials.Any(m => m != null && m.name == value),
                 _ => false
             };
+        }
+
+        private static Vector3 WorldPosition(Transform part, Vector3 delta)
+        {
+            var parent = part.parent;
+            var local = part.localPosition + (parent ? parent.InverseTransformVector(delta) : delta);
+            var reached = parent ? parent.TransformPoint(local) : local;
+            float error = (reached - part.position - delta).magnitude;
+            if (!float.IsFinite(error) || error > Mathf.Max(1e-5f, delta.magnitude * 1e-4f) ||
+                (delta.sqrMagnitude > 0 && reached.Equals(part.position)))
+                throw new ArgumentException("shape.selection.space: parent transform or precision prevents world motion.");
+            return local;
         }
 
         private static Vector3 ReadVector(JToken token, Vector3 fallback)

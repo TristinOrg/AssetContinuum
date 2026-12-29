@@ -118,6 +118,29 @@ namespace SceneReplay.Unity.Tests
                 "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]},'expectedCount':" + value + "}"));
 
         [Test]
+        public void WorldTranslationSurvivesMirroredAndRotatedParents()
+        {
+            root.transform.rotation = Quaternion.Euler(13, 41, 90);
+            root.transform.localScale = new Vector3(-2, .05f, 4);
+            var preview = UnityPartSelection.Select(root, "{'where':{'exactName':'Tile'},'edit':{'translateWorld':[0,0.2,0]}}");
+            UnityEditPreview.Apply(root, JsonUtility.FromJson<Result>(preview).ticket);
+            foreach (Transform t in root.transform)
+                Assert.Less((t.position - Vector3.up * .2f).magnitude, .00001f);
+            UnityEditor.Undo.PerformUndo();
+            Assert.AreEqual(Vector3.zero, root.transform.GetChild(0).position);
+        }
+
+        [Test]
+        public void WorldTranslationRejectsUnreachableOrAmbiguousMotion()
+        {
+            root.transform.localScale = new Vector3(1,0,1);
+            Assert.Throws<System.ArgumentException>(() => UnityPartSelection.Select(root,
+                "{'where':{'exactName':'Tile'},'edit':{'translateWorld':[0,1,0]}}"));
+            Assert.Throws<System.ArgumentException>(() => UnityPartSelection.Select(root,
+                "{'where':{'exactName':'Tile'},'edit':{'translateWorld':[0,1,0],'translate':[0,1,0]}}"));
+        }
+
+        [Test]
         public void AncestorRotationCannotRedirectApprovedMotion()
         {
             var preview = UnityPartSelection.Select(root, "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]}}");

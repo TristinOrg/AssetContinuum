@@ -105,6 +105,8 @@ Run `python tools/scenereplay.py scene-relate arm torso --tolerance 0.001` with 
 
 Run `python tools/scenereplay.py scene-select selector.json`. For example, use the following to preview raising all roof-colored tiles by 0.2 local units and scaling their local Y by 15 percent.
 
+To move targets by the same world-space vector across rotated or scaled parents, use `edit.translateWorld` instead of `edit.translate`. The preview reports the resulting local transforms. Unrepresentable displacements reject the batch.
+
 For a literal object name, use `where.exactName` (case-sensitive). `where.name` searches case-insensitive substrings and can include numbered copies. Inspect the complete match set before editing. Set top-level `expectedCount` to the reviewed total (1–64) when staging an edit. A count check alone cannot detect a same-name replacement. For unsaved work use `captureSet: "live"` and pass back the returned `selectionSet` as `expectedSet` within the same Editor domain. For 1–64 matches in a saved, clean scene, query with top-level `captureSet: true`. Copy the entire returned `selectionSet` into `expectedSet` on the edit request after reopening. This compares root and target identities independent of order. It does not verify pose, mesh content or descendants. Recheck the preview before approval. Apply re-evaluates predicates and rejects changes to the matching set or its descendant membership, world matrices and parent links.
 
 ```json
