@@ -244,7 +244,13 @@ namespace SceneReplay.Unity.Editor
         {
             UnityModelEdit.RequireScene(root);
             bool capture=(string)request?["action"]=="capture";
-            if (capture) Fields(request,"mode","action","review");
+            var skipped=new JObject();
+            if (capture)
+            {
+                Fields(request,"mode","action","review","allowSparseViews");
+                if (request["allowSparseViews"]!=null && request["allowSparseViews"].Type!=JTokenType.Boolean)
+                    throw new ArgumentException("shape.vision.request: allowSparseViews must be boolean.");
+            }
             else
             {
                 Fields(request,"mode","action","reference","review");
@@ -261,6 +267,12 @@ namespace SceneReplay.Unity.Editor
                 var views=new JObject();
                 for (int k=0;k<Names.Length;k++)
                 {
+                    int hits=masks[k].Count(hit=>hit);
+                    if (hits<8 && (bool?)request["allowSparseViews"]==true)
+                    {
+                        skipped[Names[k]]=hits;
+                        continue;
+                    }
                     CheckMask(masks[k]);
                     views[Names[k]]=Encode(masks[k].Select(hit=>hit ? new Color32(255,255,255,255) :
                         new Color32(0,0,0,255)).ToArray(),Size);
@@ -272,6 +284,7 @@ namespace SceneReplay.Unity.Editor
             var target=new Target(reference);
             var result=target.Evaluate(render);
             if (capture) result.Report["reference"]=reference;
+            if (skipped.HasValues) result.Report["skippedForegroundSamples"]=skipped;
             if ((bool?)request["review"]==true) result.Report["review"]=target.Review(result);
             return result.Report;
         }

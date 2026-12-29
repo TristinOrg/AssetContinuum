@@ -27,6 +27,25 @@ namespace SceneReplay.Unity.Tests
         private JObject Compare(JToken reference)=>UnityVisualReference.Run(root,new JObject {
             ["action"]="compare",["reference"]=reference,["review"]=true });
 
+        [Test]
+        public void SparseEndViewRequiresOptInAndTwoUsableOrthographicMasks()
+        {
+            root.transform.localScale=new Vector3(.015f,1,.015f);
+            StringAssert.Contains("shape.vision.empty",Assert.Throws<ArgumentException>(()=>Capture()).Message);
+            var request=JObject.Parse("{'action':'capture','allowSparseViews':true}");
+            var captured=UnityVisualReference.Run(root,request);
+            Assert.Less((int)captured["skippedForegroundSamples"]["top"],8);
+            var reference=captured["reference"];
+            Assert.IsNull(reference["views"]["top"]);
+            Assert.IsNotNull(reference["views"]["front"]);
+            Assert.IsNotNull(reference["views"]["right"]);
+            Assert.AreEqual(1f,(float)Compare(reference)["minIoU"]);
+            root.transform.localScale=new Vector3(.00001f,1,.00001f);
+            Assert.Throws<ArgumentException>(()=>UnityVisualReference.Run(root,request));
+            request["allowSparseViews"]="yes";
+            Assert.Throws<ArgumentException>(()=>UnityVisualReference.Run(root,request));
+        }
+
         private static string Mask(int w,int h,bool alpha)
         {
             var texture=new Texture2D(128,128,TextureFormat.RGBA32,false);

@@ -130,6 +130,8 @@ async def preview_assembly(sdk, reference):
 
 ### 多视图评估和自动纠错
 
+细长部件的端面可能不足 8 个前景像素。默认捕获会拒绝。需要检查其他方向时可用 `{"mode":"vision","action":"capture","allowSparseViews":true}`，先查看 `skippedForegroundSamples` 中遗漏的视角与像素数。仍须至少两张有效正交视图。外部参考不会自动删图。薄轴上即使 IoU 为 1 也可能有尺寸偏差，请另行核对世界尺寸。
+
 在目标外形上调用 `{"mode":"vision","action":"capture"}`，保留返回的整个 `reference`。切回待修模型，保持同一世界坐标标定。也可提供外部正交轮廓，`center` 是世界中心，`span` 是正方形视野的世界边长。至少给出 `front`、`top`、`right` 中的两张，另可加 `iso`。每张须为留有背景边距的 64–1024 像素正方形 PNG，传 Base64 字符串。可用 `foreground` 指定 `white`、`dark` 或 `alpha`。默认 `auto` 优先使用透明背景，否则按浅色前景处理。比较分辨率为 160 × 160。原生 MCP 的整条 JSON 字符串最多 500,000 个 UTF-16 代码单元。
 
 以下示例中的 `reference` 均需替换为完整标定对象。用 `compare` 检查 `constraints`、各视角的 `missingPixels`、`extraPixels`、`minIoU` 和差异图 `review.diffBase64`。相同轮廓仍可能对应不同的内部几何或材质。
