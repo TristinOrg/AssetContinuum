@@ -870,6 +870,29 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void RecenteredParentRestoresLayoutWithTheSameWorldPositions()
+        {
+            root.transform.rotation=Quaternion.Euler(0,29,0);
+            root.transform.localScale=new Vector3(2,1,.5f);
+            var nodes=new[]{a,b,c};
+            var center=Vector3.right*5000;
+            var local=new[]{Vector3.zero,Vector3.right*3,Vector3.right*6};
+            for (int i=0;i<nodes.Length;i++) nodes[i].position=center+local[i];
+            var positions=nodes.Select(node=>node.position).ToArray();
+            StringAssert.Contains("shape.scene.precision",Assert.Throws<ArgumentException>(()=>
+                UnitySceneFleet.Run(root,Layout())).Message);
+            root.transform.position=center;
+            for (int i=0;i<nodes.Length;i++) nodes[i].position=positions[i];
+            var plan=UnitySceneFleet.Run(root,Layout());
+            UnityEditPreview.Apply(root,(string)plan["ticket"]);
+            for (int i=1;i<nodes.Length;i++)
+                Assert.AreEqual(.25f,nodes[i].GetComponent<Renderer>().bounds.min.x-
+                    nodes[i-1].GetComponent<Renderer>().bounds.max.x,.0001f);
+            Undo.PerformUndo();
+            for (int i=0;i<nodes.Length;i++) Assert.AreEqual(positions[i].x,nodes[i].position.x,.001f);
+        }
+
+        [Test]
         public void DistantRotatedParentCannotIssueAnUnrepresentablePosition()
         {
             root.transform.rotation=Quaternion.Euler(0,29,0);
