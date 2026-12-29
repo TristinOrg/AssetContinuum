@@ -299,6 +299,18 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 - 默认只拦截新增接触，`requireClear` 也拦截已有接触。遮挡是以头部 +Z 观察的两侧顶点比例，不含纹理透明度。默认单侧增加超过 0.05 即报告。非眼部接触可传 `coverage:false`。两侧均可选传 `tips`（各自遮挡子网格内 1–4096 个顶点索引），检查相对头部的逐帧位移，默认超过 0.05 世界单位就报告。阈值分别为 `maxCoverageIncrease` 和 `maxTipStep`。未传索引时 `tipsChecked=false`。
 - C# 可用 `UnityCharacterPlayback.Start` 和 `Sampled` 回调采集同帧截图。已有自定义播放器时可直接调用 `UnityCharacterRegression.Sample`、`Compare`。
 
+### 从校准轮廓提出局部修正
+
+先在目标实例上调用 `{"mode":"vision","action":"capture"}`。选择待修角色根对象，将返回值的 `reference` 放入下列请求。两者须姿势和世界位置一致。也可按视觉参考协议提供校准后的外部正交轮廓。
+
+```json
+{"mode":"character","action":"repair","reference":{},"probe":{"kind":"neckLift","meters":0.02},"maxDisplacement":0.021,"review":true}
+```
+
+- 上例的空对象是待替换的参考数据。也可以把 `probe` 换成 `{"kind":"hairOffset","renderer":"相对路径","chain":"分支名","meters":0.008}`。用 `headBranches:true` 查可用绑定。全身分辨率不足时，在目标发型的独立蒙皮子对象上采集参考，修正请求另传 `focus` 等于该蒙皮相对角色根的路径。此时只允许移动该蒙皮的独立发束。
+- `probe` 的半径为 0.0001–0.03 世界单位。也可改传 `candidates`，给出 1–8 组已有角色编辑，每组 1–4 项，支持颈部、发束、比例、服装和形态通道。两种方式互斥。可带原来的 `motionCheck`。每个备选都要通过位移、绑定及所请求的动作检查。
+- 160×160 多视角轮廓的综合得分增益至少为 `minGain`（默认 0.001），且各视角不得退化。查看 `before`、`after`、`trials`、`edits`。仅 `ready=true` 时可用原角色的 `apply` 票据。提交前后复查，失败自动还原，成功后 Unity Undo 可整组撤销。未隔离的多层 LOD、额外顶点流或不可见表面会阻止不可靠的比较。轮廓不评价皮肤、眼神或发片透明度，仍需材质对照及动作复测。
+
 ### 角色分析与编辑
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。

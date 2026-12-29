@@ -71,6 +71,8 @@ namespace SceneReplay.Unity.Editor
                 var box=new Bounds();
                 GameObject Surfaces(GameObject subject,Pose[] pose)
                 {
+                    if (candidate && UnityReviewRender.UnsupportedComparison(subject) is string reason)
+                        throw Error(reason+" on "+subject.name);
                     var group=New("Surfaces");
                     // Remove placement only. Keep differences in height, scale and joint positions.
                     if (subject!=root)
@@ -101,7 +103,7 @@ namespace SceneReplay.Unity.Editor
                     bool populated=false;
                     foreach (var source in subject.GetComponentsInChildren<Renderer>())
                     {
-                        if (!source.enabled || source.forceRenderingOff) continue;
+                        if (!UnityReviewRender.VisibleSurface(source)) continue;
                         var skin=source as SkinnedMeshRenderer;
                         var mesh=skin ? skin.sharedMesh : source is MeshRenderer ? source.GetComponent<MeshFilter>()?.sharedMesh : null;
                         if (!mesh || mesh.vertexCount==0) continue;

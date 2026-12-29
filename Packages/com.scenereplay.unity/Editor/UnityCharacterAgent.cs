@@ -12,6 +12,15 @@ namespace SceneReplay.Unity.Editor
         private static string ticket,stamp;
         private static GameObject selection;
         private static JObject pending;
+        private static Action<GameObject,JObject> pendingGuard;
+
+        private static void ClearPreview()
+        {
+            ticket=stamp=null;
+            selection=null;
+            pending=null;
+            pendingGuard=null;
+        }
 
         internal static void Fields(JObject request,params string[] names)
         {
@@ -56,7 +65,10 @@ namespace SceneReplay.Unity.Editor
         }
 
         /// <summary>Preview and commit symmetric body ratios, mirrored poses and morph targets together.</summary>
-        public static JObject Run(GameObject source,JObject request)
+        public static JObject Run(GameObject source,JObject request)=>Run(source,request,null);
+
+        // Internal evidence checks execute inside the same Undo group for trial and commit.
+        internal static JObject Run(GameObject source,JObject request,Action<GameObject,JObject> guard)
         {
             if (source==null || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new ArgumentException("shape.character.selection: select a character in Edit Mode.");
@@ -64,10 +76,13 @@ namespace SceneReplay.Unity.Editor
             if (action=="selectRoot")
             {
                 var picked=UnityCharacterRoot.Select(source,request);
-                ticket=stamp=null;
-                pending=null;
-                selection=null;
+                ClearPreview();
                 return picked;
+            }
+            if (action=="repair")
+            {
+                ClearPreview();
+                return UnityCharacterRepair.Run(source,request);
             }
             if (action=="apply")
             {
@@ -75,11 +90,11 @@ namespace SceneReplay.Unity.Editor
                 if (ticket==null || request["ticket"]?.Type!=JTokenType.String ||
                     (string)request["ticket"]!=ticket || source!=selection)
                     throw new InvalidOperationException("shape.character.stale: preview this character again.");
-                ticket=null;
                 request=pending;
-                pending=null;
-                selection=null;
-                if (stamp!=UnityCharacterMotion.Stamp(source,request))
+                guard=pendingGuard;
+                string expected=stamp;
+                ClearPreview();
+                if (expected!=UnityCharacterMotion.Stamp(source,request))
                     throw new InvalidOperationException("shape.character.changed: preview the updated selection.");
             }
             else if (action=="analyze")
@@ -93,10 +108,9 @@ namespace SceneReplay.Unity.Editor
             else if (action=="edit" || action=="preview")
             {
                 Fields(request,"edits","review","maxDisplacement","compact","motionCheck","retargetArms");
-                ticket=null;
-                pending=null;
+                ClearPreview();
             }
-            else throw new ArgumentException("shape.character.action: expected analyze, selectRoot, preview, edit, apply or save on an existing character.");
+            else throw new ArgumentException("shape.character.action: expected analyze, selectRoot, preview, repair, edit, apply or save on an existing character.");
             if (request["compact"]!=null && request["compact"].Type!=JTokenType.Boolean)
                 throw new ArgumentException("shape.character.compact: use a boolean compact.");
             bool compact=(bool?)request["compact"]==true;
@@ -137,6 +151,7 @@ namespace SceneReplay.Unity.Editor
                     analysis["headBranches"]=UnityCharacterEdits.HeadBranches(root);
                 result["analysis"]=analysis;
                 if (!edit && !asset && UnityCharacterRoot.Hint(source) is JObject hint) result["rootHint"]=hint;
+                guard?.Invoke(root,result);
                 if (edit)
                 {
                     if (!(bool)analysis["skin"]["valid"])
@@ -176,6 +191,7 @@ namespace SceneReplay.Unity.Editor
                     if (!(bool)after["skin"]["valid"])
                         throw new InvalidOperationException("shape.character.skin: edit invalidated skinning.");
                     result["after"]=after;
+                    guard?.Invoke(root,result);
                 }
                 if (compact)
                 {
@@ -214,6 +230,7 @@ namespace SceneReplay.Unity.Editor
             {
                 stamp=UnityCharacterMotion.Stamp(source,request);
                 pending=(JObject)request.DeepClone();
+                pendingGuard=guard;
                 selection=source;
                 result["ticket"]=ticket=Guid.NewGuid().ToString("N");
             }

@@ -22,6 +22,34 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void ExcludesShadowProxiesAndRejectsUnresolvedDisplayGeometry()
+        {
+            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");
+            var a=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var b=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var shell=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            shell.transform.SetParent(b.transform,false);
+            shell.transform.localScale=Vector3.one*2;
+            var proxy=shell.GetComponent<MeshRenderer>();
+            var visible=b.GetComponent<MeshRenderer>();
+            try
+            {
+                proxy.shadowCastingMode=ShadowCastingMode.ShadowsOnly;
+                var same=UnityCharacterComparison.Compare(a,b);
+                Assert.IsTrue(same["metrics"].All(m=>(int)m["changedPixels"]==0));
+                var lod=b.AddComponent<LODGroup>();
+                lod.SetLODs(new[]{new LOD(.6f,new Renderer[]{visible}),new LOD(.1f,new Renderer[]{proxy})});
+                StringAssert.Contains("unresolvedLOD",Assert.Throws<InvalidOperationException>(()=>
+                    UnityCharacterComparison.Compare(a,b)).Message);
+                lod.enabled=false;
+                visible.additionalVertexStreams=b.GetComponent<MeshFilter>().sharedMesh;
+                StringAssert.Contains("additionalVertexStreams",Assert.Throws<InvalidOperationException>(()=>
+                    UnityCharacterComparison.Compare(a,b)).Message);
+            }
+            finally { Object.DestroyImmediate(a); Object.DestroyImmediate(b); }
+        }
+
+        [Test]
         public void SharedFrameKeepsPlacementOutAndShowsScaleAndColorChanges()
         {
             if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");

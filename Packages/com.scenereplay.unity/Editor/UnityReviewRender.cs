@@ -23,6 +23,24 @@ namespace SceneReplay.Unity.Editor
         internal Bounds SceneBounds => bounds;
         internal readonly bool[] Clipped = new bool[4];
 
+        internal static bool VisibleSurface(Renderer renderer)=>
+            (renderer is MeshRenderer or SkinnedMeshRenderer) && renderer.gameObject.activeInHierarchy &&
+            renderer.enabled && !renderer.forceRenderingOff &&
+            renderer.shadowCastingMode!=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+
+        // Isolated projections have no camera-driven LOD selection and read only
+        // the base mesh. Reject unsupported representations before comparing them.
+        internal static string UnsupportedComparison(GameObject root)
+        {
+            var visible=root.GetComponentsInChildren<Renderer>().Where(VisibleSurface).ToArray();
+            if (visible.Length==0) return "noVisibleSurfaces";
+            if (visible.OfType<MeshRenderer>().Any(r=>r.additionalVertexStreams)) return "additionalVertexStreams";
+            foreach (var group in root.GetComponentsInChildren<LODGroup>().Concat(root.GetComponentsInParent<LODGroup>()))
+                if (group.enabled && group.lodCount>1 &&
+                    group.GetLODs().Any(level=>level.renderers.Any(r=>r && visible.Contains(r)))) return "unresolvedLOD";
+            return null;
+        }
+
         // External masks and all search trials share the same world-space camera calibration.
         internal bool[][] Calibrated(Vector3 center,float span)
         {
@@ -52,7 +70,7 @@ namespace SceneReplay.Unity.Editor
             var block = new MaterialPropertyBlock();
             foreach (var renderer in root.GetComponentsInChildren<Renderer>())
             {
-                if (!renderer.enabled || (renderer is not MeshRenderer && renderer is not SkinnedMeshRenderer)) continue;
+                if (!VisibleSurface(renderer)) continue;
                 Mesh replacement = null;
                 projected?.TryGetValue(renderer.transform,out replacement);
                 bool moving = moveRoot != null && renderer.transform.IsChildOf(moveRoot);
