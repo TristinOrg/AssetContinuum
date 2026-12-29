@@ -305,7 +305,7 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 4. 检查 `changes`、`after`、`review` 和 `verification`。`movedVertices` 和 `maxDisplacement` 使用当前姿势的烘焙网格，单位为世界空间 Unity 单位。纯骨架无法测量顶点，若指定了位移上限会拒绝。纯调色必须保持所有顶点不动，其他有网格的修改需要实际变形。出现非有限坐标、三角形塌陷或超限时撤销整组操作。预览不保留修改。
 5. 用 `{"mode":"character","action":"apply","ticket":"返回的票据"}` 应用一次。更改骨骼、权重、表情或源资源后要重新预览。也可用 `edit` 直接提交一组编辑。场景对象原地修改，选中 FBX 或 Prefab 资源时创建场景实例，保留源文件。Unity Undo 可以一次撤销整组编辑。
-6. 选中有效蒙皮角色的场景实例，已有 Prefab 实例需选最外层根对象。通过 `{"mode":"character","action":"save"}` 另存为新 Prefab 或变体。返回值中的 `prefab` 提供路径，资产保存在新建的 `Assets/SceneReplayCharacter*` 文件夹。场景 Undo 不会移除已保存的资产。另存会复制工具创建的调色材质及独立臂长 Avatar。其他网格、材质、Avatar 和动画控制器需要预先保存为资产。Prefab 不保留 MaterialPropertyBlock，若角色或隐藏挂件仍有此类覆盖，保存会返回 `shape.character.propertyBlock` 和对象路径，原场景保持不变。先将需要的外观写入独立材质。
+6. 选中有效蒙皮角色的场景实例，已有 Prefab 实例需选最外层根对象。通过 `{"mode":"character","action":"save"}` 另存为新 Prefab 或变体。返回值中的 `prefab` 提供路径，资产保存在新建的 `Assets/SceneReplayCharacter*` 文件夹。场景 Undo 不会移除已保存的资产。另存会复制工具创建的调色材质及独立臂长 Avatar。其他网格、材质、Avatar 和动画控制器需要预先保存为资产。Prefab 不保留 MaterialPropertyBlock，若角色或隐藏挂件仍有此类覆盖，保存会返回 `shape.character.propertyBlock` 和对象路径，原场景保持不变。先将需要的外观写入独立材质。若脚本、关节或约束指向角色根之外的场景对象，`shape.prefab.external` 会指出字段和目标。需保留该连接时选择包含双方的角色根，或在场景内单独维护引用。
 
 **VRM 1.0 启动表情**
 

@@ -29,6 +29,7 @@ namespace SceneReplay.Unity.Editor
                 var info=UnityCharacterAgent.Inspect(selected);
                 if (!(bool)info["skin"]["valid"] || !info["skin"]["skins"].Any())
                     throw new ArgumentException("shape.character.asset: a valid skinned model is required.");
+                UnityPrefabBindings.CheckSceneLinks(selected);
                 void RequireAsset(Component component,Object resource,string field)
                 {
                     if (!resource || EditorUtility.IsPersistent(resource)) return;

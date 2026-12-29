@@ -141,6 +141,29 @@ namespace SceneReplay.Unity.Tests
             finally { if (temporary) Object.DestroyImmediate(temporary); }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RejectsExternalLinksOnInactiveAccessories(bool joint)
+        {
+            using var sample=new SkinnedSample();
+            var badge=new GameObject("Badge");
+            badge.transform.SetParent(sample.Root.transform,false);
+            badge.SetActive(false);
+            var outside=new GameObject("SceneOnly");
+            try
+            {
+                if (joint) badge.AddComponent<FixedJoint>().connectedBody=outside.AddComponent<Rigidbody>();
+                else badge.AddComponent<UnityEngine.Animations.ParentConstraint>().AddSource(
+                    new UnityEngine.Animations.ConstraintSource { sourceTransform=outside.transform,weight=1 });
+                var error=Assert.Throws<ArgumentException>(()=>
+                    UnityModelAgent.Run(sample.Root,"{'mode':'character','action':'save'}"));
+                StringAssert.Contains("shape.prefab.external",error.Message);
+                StringAssert.Contains("Badge",error.Message);
+                StringAssert.Contains("SceneOnly",error.Message);
+            }
+            finally { Object.DestroyImmediate(outside); }
+        }
+
         [Test]
         public void EditAndSaveVariantPreservesSourceAndReloadsMorph()
         {

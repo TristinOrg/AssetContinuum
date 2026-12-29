@@ -9,6 +9,34 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Check that prefab serialization kept the working hierarchy's asset and rig references.</summary>
     internal static class UnityPrefabBindings
     {
+        // Prefabs cannot retain scene objects outside their root. Inspect serialized fields
+        // (including inactive scripts and constraints), without following referenced assets.
+        internal static void CheckSceneLinks(GameObject root)
+        {
+            foreach (var component in root.GetComponentsInChildren<Component>(true))
+            {
+                if (!component) throw new ArgumentException("shape.prefab.script: resolve missing scripts before saving.");
+                if (component is Transform) continue; // The root's scene parent is intentionally detached.
+                using var serialized=new SerializedObject(component);
+                using var property=serialized.GetIterator();
+                var visited=new HashSet<long>();
+                bool enter=true;
+                while (property.Next(enter))
+                {
+                    enter=property.propertyType==SerializedPropertyType.Generic ||
+                        property.propertyType==SerializedPropertyType.ManagedReference && visited.Add(property.managedReferenceId);
+                    if (property.propertyType!=SerializedPropertyType.ObjectReference) continue;
+                    var value=property.objectReferenceValue;
+                    if (!value || EditorUtility.IsPersistent(value)) continue;
+                    var target=value switch { GameObject go=>go.transform, Component c=>c.transform, _=>null };
+                    if (!target || target.IsChildOf(root.transform)) continue;
+                    var path=AnimationUtility.CalculateTransformPath(component.transform,root.transform);
+                    throw new ArgumentException($"shape.prefab.external: {(path.Length==0 ? "." : path)} " +
+                        $"{component.GetType().Name}.{property.propertyPath} references scene object {target.name} outside the selected root.");
+                }
+            }
+        }
+
         internal static void Verify(GameObject original,GameObject saved)=>Compare(original,saved,null);
 
         internal static void Compare(GameObject original,GameObject saved,SkinnedMeshRenderer reduced)
