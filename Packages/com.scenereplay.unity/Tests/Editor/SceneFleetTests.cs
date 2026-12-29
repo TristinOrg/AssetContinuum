@@ -31,6 +31,43 @@ namespace SceneReplay.Unity.Tests
         }
         [TearDown] public void End()=>Object.DestroyImmediate(root);
 
+        [Test]
+        public void SharedAssemblyLayoutThenGuardedEditCanUndoIndependently()
+        {
+            root.transform.rotation=Quaternion.Euler(0,29,0);
+            root.transform.localScale=new Vector3(2,1,.5f);
+            a.name=b.name=c.name="Case";
+            b.localRotation=Quaternion.Euler(0,15,0);
+            c.localRotation=Quaternion.Euler(0,30,0);
+            b.position=new Vector3(8,0,1);
+            c.position=new Vector3(16,0,2);
+            var original=b.position;
+            Mesh MeshOf(Transform node)=>node.GetComponent<MeshFilter>().sharedMesh;
+            Bounds Box(Transform node)=>node.GetComponent<Renderer>().bounds;
+            var shared=MeshOf(b);
+            var id=(string)UnityModelPlanner.InspectGuarded(b.gameObject)["regions"][0]["guardedId"];
+            var query=JObject.Parse("{'action':'inventory','kind':'assembly','exactName':'Case'}");
+            query["underId"]=UnitySessionId.Selector(root.transform);
+            query["revision"]=UnitySceneFleet.Run(root,query)["revision"];
+            query.Remove("action");
+            var plan=UnitySceneFleet.Run(root,new JObject {
+                ["action"]="layout",["query"]=query,["axis"]="x",["gap"]=.35 });
+            Assert.AreEqual(2,UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(.35f,Box(b).min.x-Box(a).max.x,.00001);
+            Assert.AreEqual(.35f,Box(c).min.x-Box(b).max.x,.00001);
+            var placed=b.position;
+            var preview=UnityModelPlanner.Plan(b.gameObject,"move "+id+" up 5cm");
+            UnityEditPreview.Apply(b.gameObject,(string)preview["ticket"]);
+            Assert.AreNotSame(shared,MeshOf(b));
+            Assert.AreSame(shared,MeshOf(a));
+            Assert.AreSame(shared,MeshOf(c));
+            Undo.PerformUndo();
+            Assert.AreSame(shared,MeshOf(b));
+            Assert.AreEqual(placed,b.position);
+            Undo.PerformUndo();
+            Assert.AreEqual(original,b.position);
+        }
+
         private static JObject Sight()=>JObject.Parse(
             "{'action':'inventory','kind':'static','name':'Case','visibleFrom':[0,0,-10]}");
 
