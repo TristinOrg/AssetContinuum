@@ -39,6 +39,22 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void ExactNameDoesNotMoveSubstringOrDifferentCase()
+        {
+            var neighbor = new GameObject("Tile (1)").transform;
+            neighbor.SetParent(root.transform);
+            var lower = new GameObject("tile").transform;
+            lower.SetParent(root.transform);
+            var query = UnityPartSelection.Select(root, "{'where':{'name':'tile'}}");
+            Assert.AreEqual(5, JsonUtility.FromJson<Result>(query).total);
+            var preview = UnityPartSelection.Select(root, "{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]}}");
+            Assert.AreEqual(3, UnityEditPreview.Apply(root, JsonUtility.FromJson<Result>(preview).ticket));
+            Assert.AreEqual(Vector3.zero, neighbor.localPosition);
+            Assert.AreEqual(Vector3.zero, lower.localPosition);
+            UnityEditor.Undo.PerformUndo();
+        }
+
+        [Test]
         public void CombinesExactRoleWithPrefixAndName()
         {
             var result = UnityPartSelection.Select(root, "{'where':{'rigRole':'top','colorRole':'roof','idPrefix':'tile','name':'TILE'}}");

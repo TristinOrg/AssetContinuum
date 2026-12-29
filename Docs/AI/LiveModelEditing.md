@@ -105,6 +105,8 @@ Run `python tools/scenereplay.py scene-relate arm torso --tolerance 0.001` with 
 
 Run `python tools/scenereplay.py scene-select selector.json`. For example, use the following to preview raising all roof-colored tiles by 0.2 local units and scaling their local Y by 15 percent.
 
+For a literal object name, use `where.exactName` (case-sensitive). `where.name` searches case-insensitive substrings and can include numbered copies. Inspect the complete match set before editing.
+
 ```json
 {"where":{"colorRole":"roof","name":"tile"},"edit":{"translate":[0,0.2,0],"scaleBy":[1,1.15,1]}}
 ```
