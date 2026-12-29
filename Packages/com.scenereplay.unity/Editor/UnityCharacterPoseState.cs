@@ -3,6 +3,11 @@ using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using Object=UnityEngine.Object;
+#if UNITY_6000_0_OR_NEWER
+using ContactMaterial=UnityEngine.PhysicsMaterial;
+#else
+using ContactMaterial=UnityEngine.PhysicMaterial;
+#endif
 
 namespace SceneReplay.Unity.Editor
 {
@@ -11,6 +16,10 @@ namespace SceneReplay.Unity.Editor
     internal sealed class UnityCharacterPoseState
     {
         private readonly List<(GameObject owner,PropertyModification[] overrides)> instances=new();
+        private readonly List<(Component component,string json)> components=new();
+        private readonly List<(MeshFilter filter,Mesh mesh)> filters=new();
+        private readonly List<(MeshRenderer renderer,Material[] slots)> renderers=new();
+        private readonly List<(Collider collider,ContactMaterial material,Mesh mesh)> colliders=new();
         private readonly List<(GameObject node,string name)> names=new();
         private readonly List<(Animator animator,Avatar avatar,RuntimeAnimatorController controller)> animators=new();
         private readonly List<(Transform bone,Vector3 position,Quaternion rotation,Vector3 scale)> bones=new();
@@ -29,7 +38,21 @@ namespace SceneReplay.Unity.Editor
             foreach (var a in root.GetComponentsInChildren<Animator>(true)) animators.Add((a,a.avatar,a.runtimeAnimatorController));
             foreach (var t in transforms)
             {
-                if (preview) names.Add((t.gameObject,t.name));
+                if (preview)
+                {
+                    names.Add((t.gameObject,t.name));
+                    if (PrefabUtility.IsPartOfPrefabInstance(t))
+                        foreach (var component in t.GetComponents<Component>())
+                        {
+                            if (component is MeshFilter filter) filters.Add((filter,filter.sharedMesh));
+                            else if (component is MeshRenderer renderer) renderers.Add((renderer,renderer.sharedMaterials));
+                            else if (component is Collider collider)
+                                colliders.Add((collider,collider.sharedMaterial,(collider as MeshCollider)?.sharedMesh));
+                            else continue;
+                            if (component is not MeshFilter)
+                                components.Add((component,EditorJsonUtility.ToJson(component)));
+                        }
+                }
                 bones.Add((t,t.localPosition,t.localRotation,t.localScale));
             }
             foreach (var s in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -58,6 +81,21 @@ namespace SceneReplay.Unity.Editor
                 var current=Overrides(owner);
                 if (current.Length!=overrides.Length || !current.Zip(overrides,Same).All(equal=>equal))
                     PrefabUtility.SetPropertyModifications(owner,overrides);
+            }
+            // Reapplying original overrides also refreshes untouched prefab components.
+            // Replay only changed in-memory values, without creating persistent overrides.
+            foreach (var (component,json) in components)
+                if (component && EditorJsonUtility.ToJson(component)!=json)
+                    EditorJsonUtility.FromJsonOverwrite(json,component);
+            // Editor JSON cannot round-trip transient asset references.
+            foreach (var (filter,mesh) in filters)
+                if (filter.sharedMesh!=mesh) filter.sharedMesh=mesh;
+            foreach (var (renderer,slots) in renderers)
+                if (!renderer.sharedMaterials.SequenceEqual(slots)) renderer.sharedMaterials=slots;
+            foreach (var (collider,material,mesh) in colliders)
+            {
+                if (collider.sharedMaterial!=material) collider.sharedMaterial=material;
+                if (collider is MeshCollider mc && mc.sharedMesh!=mesh) mc.sharedMesh=mesh;
             }
             foreach (var (node,name) in names)
                 if (node.name!=name) node.name=name;

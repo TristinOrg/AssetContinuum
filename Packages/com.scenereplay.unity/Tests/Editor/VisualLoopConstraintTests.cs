@@ -198,19 +198,40 @@ namespace SceneReplay.Unity.Tests
                 root=(GameObject)PrefabUtility.InstantiatePrefab(source);
                 left=root.transform.GetChild(0);
                 left.name="Live alias";
-                left.localScale=new Vector3(.8f,1,1);
-                var before=UnitySelectionStamp.Capture(root);
-                var overrides=PrefabUtility.GetPropertyModifications(root)?.Length??0;
-                var plan=Preview();
-                Assert.IsTrue((bool)plan["ready"],(string)plan["reason"]);
-                Assert.AreEqual(before,UnitySelectionStamp.Capture(root));
-                Assert.AreEqual(overrides,PrefabUtility.GetPropertyModifications(root)?.Length??0);
-                UnityEditPreview.Apply(root,(string)plan["ticket"]);
-                Assert.AreEqual("Live alias",left.name);
-                Undo.PerformUndo();
-                Assert.AreEqual("Live alias",left.name);
-                Assert.AreEqual(.8f,left.localScale.x,.0001f);
-                Assert.AreEqual(before,UnitySelectionStamp.Capture(root));
+                var renderer=left.GetComponent<Renderer>();
+                var collider=left.GetComponent<Collider>();
+                var filter=left.GetComponent<MeshFilter>();
+                var temporaryMesh=Object.Instantiate(filter.sharedMesh);
+                var temporaryMaterial=new Material(renderer.sharedMaterial);
+                try
+                {
+                    filter.sharedMesh=temporaryMesh;
+                    renderer.sharedMaterial=temporaryMaterial;
+                    renderer.receiveShadows=false;
+                    collider.enabled=false;
+                    left.localScale=new Vector3(.8f,1,1);
+                    var before=UnitySelectionStamp.Capture(root);
+                    var overrides=PrefabUtility.GetPropertyModifications(root)?.Length??0;
+                    var plan=Preview();
+                    Assert.IsTrue((bool)plan["ready"],(string)plan["reason"]);
+                    Assert.AreEqual(before,UnitySelectionStamp.Capture(root));
+                    Assert.AreEqual(overrides,PrefabUtility.GetPropertyModifications(root)?.Length??0);
+                    Assert.AreSame(temporaryMesh,filter.sharedMesh);
+                    Assert.AreSame(temporaryMaterial,renderer.sharedMaterial);
+                    Assert.IsFalse(renderer.receiveShadows);
+                    Assert.IsFalse(collider.enabled);
+                    UnityEditPreview.Apply(root,(string)plan["ticket"]);
+                    Assert.AreEqual("Live alias",left.name);
+                    Undo.PerformUndo();
+                    Assert.AreEqual("Live alias",left.name);
+                    Assert.AreEqual(.8f,left.localScale.x,.0001f);
+                    Assert.AreEqual(before,UnitySelectionStamp.Capture(root));
+                }
+                finally
+                {
+                    Object.DestroyImmediate(temporaryMesh);
+                    Object.DestroyImmediate(temporaryMaterial);
+                }
             }
             finally
             {
