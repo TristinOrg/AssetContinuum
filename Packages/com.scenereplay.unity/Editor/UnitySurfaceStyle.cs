@@ -14,6 +14,48 @@ namespace SceneReplay.Unity.Editor
     {
         internal const string StyleTag="SceneReplayStyled";
 
+        /// <summary>Caller-owned sRGB copy. Bottom-up UV rectangles, painted highlights.</summary>
+        public static Texture2D IrisCopy(Texture2D source,Rect[] regions,Color tone,Vector2 glint,float strength)
+        {
+            if (!source || !source.isReadable || (long)source.width*source.height>16777216 ||
+                regions==null || regions.Length is <1 or >2 || !float.IsFinite(glint.sqrMagnitude) ||
+                glint.magnitude>.8f || !float.IsFinite(strength) || strength<=0 || strength>1 ||
+                !float.IsFinite(tone.r+tone.g+tone.b) || tone.maxColorComponent>1 ||
+                Mathf.Min(tone.r,tone.g,tone.b)<0)
+                throw new ArgumentException("shape.iris: invalid texture, color or controls.");
+            int w=source.width,h=source.height;
+            foreach (var r in regions)
+                if (!float.IsFinite(r.xMax+r.yMax) || r.xMin<0 || r.yMin<0 || r.xMax>1 || r.yMax>1 ||
+                    r.width*w<8 || r.height*h<8)
+                    throw new ArgumentException("shape.iris: supply normalized UV rectangles.");
+            if (regions.Length==2 && regions[0].Overlaps(regions[1]))
+                throw new ArgumentException("shape.iris: overlapping regions.");
+            var pixels=source.GetPixels32();
+            float Ramp(float a,float b,float x)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
+            foreach (var r in regions)
+            for (int y=Mathf.FloorToInt(r.yMin*h);y<Mathf.CeilToInt(r.yMax*h);y++)
+            for (int x=Mathf.FloorToInt(r.xMin*w);x<Mathf.CeilToInt(r.xMax*w);x++)
+            {
+                var p=2*(Rect.PointToNormalized(r,new Vector2((x+.5f)/w,(y+.5f)/h))-Vector2.one*.5f);
+                float d=p.magnitude;
+                int index=y*w+x;
+                Color old=pixels[index];
+                if (d>=1 || old.a==0) continue;
+                var color=tone*(.34f+.86f*Ramp(.5f,-.8f,p.y))*Ramp(1,.78f,d);
+                color=Color.Lerp(tone*.16f,color,Ramp(.29f,.4f,d));
+                color=Color.Lerp(color,Color.white,Ramp(.16f,.08f,(p-glint).magnitude));
+                var result=Color.Lerp(old,color,strength*Ramp(1,.84f,d));
+                result.a=old.a;
+                pixels[index]=result;
+            }
+            var copy=new Texture2D(w,h,TextureFormat.RGBA32,source.mipmapCount>1,false);
+            copy.wrapMode=source.wrapMode;
+            copy.filterMode=source.filterMode;
+            copy.SetPixels32(pixels);
+            copy.Apply();
+            return copy;
+        }
+
         private static int Index(JToken token,int max)
         {
             if (token?.Type!=JTokenType.Integer || (double)token<0 || (double)token>max)

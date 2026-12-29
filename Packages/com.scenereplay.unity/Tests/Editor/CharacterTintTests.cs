@@ -93,6 +93,26 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(Original,cloth.color);
         }
 
+        [Test]
+        public void IrisCopyPreservesAlphaSourceAndUnselectedAtlasRegions()
+        {
+            var src=new Texture2D(32,16,TextureFormat.RGBA32,false);
+            var rect=new Rect(0,0,.5f,1);
+            var bg=new Color32(150,100,50,127);
+            src.SetPixels32(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Repeat(bg,512)));
+            src.Apply();
+            var copy=UnitySurfaceStyle.IrisCopy(src,new[]{rect},Color.blue,Vector2.up*.3f,1);
+            try
+            {
+                Assert.AreEqual(bg,src.GetPixels32()[264]);
+                Assert.AreEqual(bg,copy.GetPixels32()[280]);
+                Assert.AreNotEqual(bg,copy.GetPixels32()[264]);
+                Assert.AreEqual(127,copy.GetPixels32()[264].a);
+                Assert.Throws<ArgumentException>(()=>UnitySurfaceStyle.IrisCopy(src,new[]{rect,rect},Color.blue,Vector2.zero,1));
+            }
+            finally { Object.DestroyImmediate(src); Object.DestroyImmediate(copy); }
+        }
+
         private static JObject Tint(int slot,string color) => new()
         {
             ["kind"]="tint", ["renderer"]=".", ["slot"]=slot, ["material"]="Cloth", ["color"]=color
