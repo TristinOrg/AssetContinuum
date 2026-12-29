@@ -101,6 +101,8 @@ namespace SceneReplay.Unity.Tests
                 mesh.bindposes=bones.Select(b=>b.worldToLocalMatrix).ToArray();
                 q.RemoveAll();
                 var auto=Compare()["layers"];
+                Assert.AreEqual("headEnvelope",(string)auto["hair"]["signal"]);
+                Assert.AreEqual(4,auto["hair"]["views"].Count());
                 Assert.AreEqual("eyeSkin",(string)auto["eyeCalibration"][0]);
                 sample.Skin.SetBlendShapeWeight(mesh.GetBlendShapeIndex("first"),0);
                 var neutral=Compare()["layers"];
@@ -167,6 +169,8 @@ namespace SceneReplay.Unity.Tests
                 sample.Skin.sharedMaterials=new[]{mat,mat};
                 var r=UnityCharacterComparison.Appearance(sample.Root,sample.Root,Pair(Pick(".",1)),true);
                 Assert.IsNotEmpty((string)r["layers"]["revealedImageBase64"]);
+                Assert.AreEqual("selectedHairRgbDifference",(string)r["layers"]["hair"]["signal"]);
+                Assert.IsFalse((bool)r["layers"]["hair"]["available"]);
                 Assert.Greater((int)r["layers"]["affectedPixels"][0][0],100);
                 CollectionAssert.AreEqual(new[]{3,4,5},sample.Mesh.GetTriangles(1));
                 Assert.AreSame(sample.Mesh,sample.Skin.sharedMesh);

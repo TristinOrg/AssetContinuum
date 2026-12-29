@@ -304,6 +304,7 @@ namespace SceneReplay.Unity.Editor
             var result=new JObject { ["baseline"]=selectors[0],["candidate"]=selectors[1],
                 ["eyeCalibration"]=new JArray(eyeSource),["materialPass"]=clear!=null };
             result["face"]=UnityCharacterAppearance.Measure(full,size,views,left,right,clear);
+            result["hair"]=UnityCharacterHairAppearance.Measure(full,size,views,left,right,clear);
             if (clear!=null)
             {
                 int stride=size*sheet.width;

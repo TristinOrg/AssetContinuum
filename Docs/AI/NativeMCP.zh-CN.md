@@ -333,6 +333,12 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 
 `changedFraction` 是通道差至少 12/255 的采样比例。提供两边的发片选择时，局部差异来自隐藏所选发片后的画面，`hairSignalFraction` 单列发片造成的颜色变化。未指定时只比较合成图。`markHeight` 是暗色笔画高度趋势，笔画被裁切、对比度不足时返回 `unresolved`。眼眉与嘴窗基于眼距估计，光照也会影响结果，不直接判断神态好坏。
 
+### 发型自然度复核（P327）
+
+`character/appearance` 的 `layers.hair.views` 提供正面、45° 和两侧的发顶高度、宽度和分层宽度，单位为各角色正面眼距。指定成对发槽时信号来自原材质与剔除所选面的色差。未传发槽时 `headEnvelope` 仅代表头部外轮廓。高度和宽度截去两端各 1% 的信号，另列多段行比例 `splitRowFraction`、短段比例 `shortRunFraction` 和细小孤岛数 `tinyIslands`。
+
+先核对 `available`、`signal`、`crossesLowerEdge`，再看各方向的 `heightTrend`、`widthTrend` 和 `delta`。排查过厚刘海时结合眼区信号和同机位原图。低于眼线 0.35 个眼距的长发、贴图纹理与审美偏好不能由这些数值推断。
+
 ### 角色分析与编辑
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。
