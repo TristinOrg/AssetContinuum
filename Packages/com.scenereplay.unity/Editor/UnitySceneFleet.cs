@@ -272,8 +272,11 @@ namespace SceneReplay.Unity.Editor
                 anchor=UnitySessionId.Resolve((string)spatial["referenceId"]);
                 if (!anchor || Id(anchor)!=(string)spatial["referenceId"] || !anchor.IsChildOf(root.transform))
                     throw new ArgumentException("shape.scene.spatial: invalid reference.");
-                if (assemblies!=null && AssemblyInfo.Read(anchor) is AssemblyInfo reference)
+                if (assemblies!=null)
                 {
+                    var reference=AssemblyInfo.Read(anchor);
+                    if (reference==null)
+                        throw new ArgumentException("shape.scene.spatial: select a complete static reference assembly.");
                     origin=reference.box;
                     revision.Append(ref reference.stamp);
                 }
@@ -332,6 +335,8 @@ namespace SceneReplay.Unity.Editor
                 visited++;
                 if (under!=null && node==scope) continue;
                 if (assemblies!=null && node.parent!=scope) continue;
+                // Exclude the whole hierarchy that contains or contributes to the anchor bounds.
+                if (assemblies!=null && anchor && (anchor.IsChildOf(node) || node.IsChildOf(anchor))) continue;
                 if (exact!=null && !string.Equals(node.name,exact,StringComparison.Ordinal)) continue;
                 if (active.HasValue && node.gameObject.activeInHierarchy!=active.Value) continue;
                 if (name!=null && node.name.IndexOf(name,StringComparison.OrdinalIgnoreCase)<0) continue;

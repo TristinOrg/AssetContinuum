@@ -340,6 +340,28 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
         }
 
+        [Test]
+        public void SpatialAssemblyNeverCarriesItsNestedReferenceAlong()
+        {
+            Bundle(a,0);
+            var reference=Bundle(b,5);
+            var last=Bundle(c,10);
+            var query=JObject.Parse("{'action':'inventory','kind':'assembly','spatial':{'maxDistance':20}}");
+            query["spatial"]["referenceId"]=UnitySessionId.Selector(b);
+            var page=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(2,(int)page["matched"]);
+            query.Remove("action");
+            query["revision"]=page["revision"];
+            var request=new JObject { ["action"]="layout",["query"]=query,["axis"]="x",["gap"]=1 };
+            var plan=UnitySceneFleet.Run(root,request);
+            Assert.AreEqual(1,UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(5,reference.position.x);
+            Assert.AreEqual(5,b.position.x);
+            Assert.AreEqual(2,last.position.x);
+            Undo.PerformUndo();
+            Assert.AreEqual(10,last.position.x);
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");

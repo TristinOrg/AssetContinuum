@@ -161,6 +161,8 @@ async def preview_assembly(sdk, reference):
 
 - 静态网格可能属于物理或动画层级。`drivenBy` 标出本节点或最近父级上的 Rigidbody、ArticulationBody、Animator 或 Animation。布局在预览与应用时还会检查目标后代和选区外祖先，禁止连带搬动这些对象。
 
+- 对整组对象使用 `spatial` 时，参照物必须是可测静态层级，包含参照物或属于参照层级的组会被排除。若还要求保留净距，将该物件列入 `avoidIds`。
+
 - 可用 `avoidIds` 同时指定同一根下 1–128 个独立的只读静态障碍物。不能与目标重复或有父子关系。`clearance` 默认 0，允许贴边，拒绝穿透。预览和应用会检查每件与障碍物最终世界包围盒间的最短距离，包括首件。只覆盖点名的邻居和最终位置，未检查移动路径或逐三角形碰撞。
 - 装配按先后顺序执行最多 64 个连接，`plug` 属于 `moving`，间距沿插座前向，扭角以度计。移动受 `maxDistance` 限制，仍需单独检查碰撞。
 - 预算的 `draws` 是剔除、LOD、批处理和着色器多遍处理前的估算值。`uniqueBytes` 只统计范围内的独立顶点和索引缓冲。查看 `passed`、`failures` 和 `potentialBytes`。只有来源兼容、材质一致且缓冲逐字节相同的合格网格才会共享，应用后再审计一次。
