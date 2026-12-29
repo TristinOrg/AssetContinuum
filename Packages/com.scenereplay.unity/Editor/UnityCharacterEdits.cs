@@ -38,7 +38,7 @@ namespace SceneReplay.Unity.Editor
                 string kind = Text(edit,"kind");
                 if (kind == "tint")
                 {
-                    Fields(edit,"renderer","material","slot","color");
+                    Fields(edit,"renderer","material","slot","color","shadeColor");
                     string path=Text(edit,"renderer"),expected=Text(edit,"material");
                     Text(edit,"color");
                     var matches=root.GetComponentsInChildren<SkinnedMeshRenderer>(true)

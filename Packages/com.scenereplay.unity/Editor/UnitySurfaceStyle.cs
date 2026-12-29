@@ -145,6 +145,22 @@ namespace SceneReplay.Unity.Editor
                 report["previousColor"]="#"+ColorUtility.ToHtmlStringRGB(prior);
                 report["color"]="#"+ColorUtility.ToHtmlStringRGB(color);
             }
+            bool shade=request["shadeColor"]!=null;
+            Color shadow=default;
+            if (shade)
+            {
+                if (!view.HasColor("_ShadeColor"))
+                    throw new ArgumentException("shape.style.shader: no _ShadeColor property.");
+                if (request["shadeColor"].Type!=JTokenType.String ||
+                    (string)request["shadeColor"] is not {Length:7} hex || hex[0]!='#' ||
+                    !ColorUtility.TryParseHtmlString(hex,out shadow))
+                    throw new ArgumentException("shape.style.shadeColor: use #RRGGBB.");
+                var prior=view.GetColor("_ShadeColor");
+                shadow.a=prior.a;
+                changed|=shadow!=prior;
+                report["previousShadeColor"]="#"+ColorUtility.ToHtmlStringRGB(prior);
+                report["shadeColor"]=hex;
+            }
             Texture texture=null;
             Vector2 tiling=default,offset=default;
             if (request["texture"]!=null)
@@ -180,6 +196,7 @@ namespace SceneReplay.Unity.Editor
                 var copy=new Material(source) { name=keepName ? source.name : source.name+" Styled",hideFlags=HideFlags.None };
                 Undo.RegisterCreatedObjectUndo(copy,"Create styled material");
                 copy.SetOverrideTag(StyleTag,"1");
+                if (shade) copy.SetColor("_ShadeColor",shadow);
                 if (tint!=null) copy.SetColor(tint,color);
                 if (map!=null)
                 {
@@ -191,7 +208,7 @@ namespace SceneReplay.Unity.Editor
                 Undo.RegisterCompleteObjectUndo(renderer,"Assign styled material");
                 renderer.sharedMaterials=current;
                 PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
-                if (renderer.sharedMaterials[slot]!=copy || tint!=null && copy.GetColor(tint)!=color)
+                if (renderer.sharedMaterials[slot]!=copy || shade && copy.GetColor("_ShadeColor")!=shadow || tint!=null && copy.GetColor(tint)!=color)
                     throw new InvalidOperationException("shape.style.changed: material verification failed.");
             };
         }

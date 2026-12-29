@@ -70,6 +70,17 @@ namespace SceneReplay.Unity.Tests
             variantFolder=sourceFolder=null;
         }
 
+        [Test]
+        public void MissingShadePropertyDoesNotApplyBaseColor()
+        {
+            var edit=Tint(0,"#303454");
+            edit["shadeColor"]="#4859A0";
+            StringAssert.Contains("_ShadeColor",Assert.Throws<ArgumentException>(()=>
+                Run(sample.Root,"edit",edit)).Message);
+            Assert.AreSame(cloth,sample.Skin.sharedMaterials[0]);
+            Assert.AreEqual(Original,cloth.color);
+        }
+
         private static JObject Tint(int slot,string color) => new()
         {
             ["kind"]="tint", ["renderer"]=".", ["slot"]=slot, ["material"]="Cloth", ["color"]=color
