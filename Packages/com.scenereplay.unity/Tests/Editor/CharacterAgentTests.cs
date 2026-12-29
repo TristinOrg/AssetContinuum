@@ -85,6 +85,30 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<ArgumentException>(()=>Fit("[[0,100,700]]"));
         }
 
+        [Test]
+        public void BindFieldLeavesSourceAndOtherRegionsAlone()
+        {
+            using var sample=new SkinnedSample();
+            var src=sample.Mesh;
+            Assert.Throws<ArgumentException>(()=>UnityCharacterSkin.OffsetCopy(sample.Skin,sample.Head,p=>Vector3.up,2));
+            src.ClearBlendShapes();
+            var original=src.vertices;
+            Mesh Copy(float limit)=>UnityCharacterSkin.OffsetCopy(sample.Skin,sample.Head,
+                p=>p.y<-.5f ? Vector3.zero : Vector3.right*.02f,limit);
+            Assert.Throws<ArgumentException>(()=>Copy(.01f));
+            var copy=Copy(.03f);
+            try
+            {
+                CollectionAssert.AreEqual(original,src.vertices);
+                CollectionAssert.AreEqual(src.boneWeights,copy.boneWeights);
+                CollectionAssert.AreEqual(src.bindposes,copy.bindposes);
+                CollectionAssert.AreEqual(src.triangles,copy.triangles);
+                Assert.AreEqual(original[0],copy.vertices[0]);
+                Assert.AreEqual(original[3].x+.02f,copy.vertices[3].x,.00001f);
+            }
+            finally { Object.DestroyImmediate(copy); }
+        }
+
         private const string Preview="{'mode':'character','action':'preview','edits':[{'kind':'blendShape','name':'Smile','weight':60}]}";
         private JObject Apply(JToken ticket)=>UnityModelAgent.Run(root,
             new JObject { ["mode"]="character",["action"]="apply",["ticket"]=ticket }.ToString());

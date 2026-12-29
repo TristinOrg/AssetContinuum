@@ -9,6 +9,52 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Inspect live blend weights and immutable mesh skinning data without baking a pose.</summary>
     public static class UnityCharacterSkin
     {
+        /// <summary>Return a caller-owned copy. The offset field receives bind-space positions
+        /// relative to the selected joint, in joint coordinates. Authored shading is preserved.</summary>
+        public static Mesh OffsetCopy(SkinnedMeshRenderer skin,Transform anchor,
+            Func<Vector3,Vector3> offset,float maxDistance)
+        {
+            if (!skin || !anchor || !skin.sharedMesh || offset==null || !float.IsFinite(maxDistance) || maxDistance<=0)
+                throw new ArgumentException("shape.skin.offset: specify mesh, joint, field and displacement budget.");
+            var source=skin.sharedMesh;
+            if (!source.isReadable || source.blendShapeCount!=0 || source.vertexCount>1000000)
+                throw new ArgumentException("shape.skin.offset: require readable unshaped mesh up to 1M vertices.");
+            var bones=skin.bones;
+            int index=Array.IndexOf(bones,anchor);
+            if (index<0 || Array.LastIndexOf(bones,anchor)!=index || source.bindposes.Length!=bones.Length)
+                throw new ArgumentException("shape.skin.offset: expected a unique bound anchor.");
+            var bind=source.bindposes[index];
+            if (!float.IsFinite(bind.determinant) || bind.determinant==0)
+                throw new ArgumentException("shape.skin.offset: invalid bind matrix.");
+            var inverse=bind.inverse;
+            var points=source.vertices;
+            bool moved=false;
+            for (int i=0;i<points.Length;i++)
+            {
+                var delta=offset(bind.MultiplyPoint3x4(points[i]));
+                if (!float.IsFinite(delta.sqrMagnitude) || delta.magnitude>maxDistance)
+                    throw new ArgumentException("shape.skin.offset: displacement outside budget.");
+                var next=points[i]+inverse.MultiplyVector(delta);
+                if (!float.IsFinite(next.sqrMagnitude))
+                    throw new ArgumentException("shape.skin.offset: invalid vertex.");
+                moved|=next!=points[i];
+                points[i]=next;
+            }
+            if (!moved) throw new ArgumentException("shape.skin.offset: no affected vertices.");
+            var copy=UnityEngine.Object.Instantiate(source);
+            try
+            {
+                copy.vertices=points;
+                copy.RecalculateBounds();
+                return copy;
+            }
+            catch
+            {
+                UnityEngine.Object.DestroyImmediate(copy);
+                throw;
+            }
+        }
+
         private sealed class Budget
         {
             internal int Bones=32768, Shapes=8192, Frames=65536, Vertices=4000000, Influences=16000000;
