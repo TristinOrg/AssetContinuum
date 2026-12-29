@@ -74,6 +74,8 @@ def exercise_agent(project: Path, run: Path, editor: Path, timeout: int) -> None
             str(editor.resolve()), "-batchmode", "-nographics", "-projectPath", str(project),
             "-executeMethod", f"SceneReplayAgentSmoke.{phase}", "-quit", "-logFile", str(log),
         ], timeout=timeout, check=True)
+        if f"SPAN_PASS {phase}" not in log.read_text(encoding="utf-8", errors="replace"):
+            raise SystemExit(f"Span continuation failed. See {log}")
         if f"AGENT_PASS {phase}" not in log.read_text(encoding="utf-8", errors="replace"):
             raise SystemExit(f"Smoke step did not complete. See {log}")
     if "MERGED_PASS Restore" not in log.read_text(encoding="utf-8", errors="replace"):

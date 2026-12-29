@@ -12,6 +12,66 @@ public static class SceneReplayAgentSmoke
 {
     private const string Target = "town.building.ramen.roof.front";
 
+    // Resolve live transforms again after restart. Session IDs and preview tickets are ephemeral.
+    static void ContinueSpan(bool create)
+    {
+        const string path="Assets/SpanAssembly.unity";
+        if (create)
+        {
+            var empty=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            var seed=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            UnityEngine.Object.DestroyImmediate(seed.GetComponent<BoxCollider>());
+            seed.AddComponent<MeshCollider>().sharedMesh=seed.GetComponent<MeshFilter>().sharedMesh;
+            new GameObject("Sensor",typeof(Light)).transform.SetParent(seed.transform,false);
+            var body=PrefabUtility.SaveAsPrefabAsset(seed,"Assets/SpanBeam.prefab");
+            UnityEngine.Object.DestroyImmediate(seed);
+            var beam=(GameObject)PrefabUtility.InstantiatePrefab(body);
+            var cap=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cap.transform.position=Vector3.right;
+            var end=PrefabUtility.SaveAsPrefabAsset(cap,"Assets/SpanCap.prefab");
+            UnityEngine.Object.DestroyImmediate(cap);
+            ((GameObject)PrefabUtility.InstantiatePrefab(end)).transform.SetParent(beam.transform,false);
+            if (!EditorSceneManager.SaveScene(empty,path)) throw new IOException(path);
+        }
+        var scene=EditorSceneManager.OpenScene(path);
+        var root=scene.GetRootGameObjects().Single();
+        var tip=root.transform.Find("SpanCap");
+        var lamp=root.transform.Find("Sensor").GetComponent<Light>();
+        if (create) lamp.enabled=false;
+        var filter=root.GetComponent<MeshFilter>();
+        var original=filter.sharedMesh;
+        void Check(float length)
+        {
+            var mesh=filter.sharedMesh;
+            if (!mesh || lamp.enabled || !PrefabUtility.IsPartOfPrefabInstance(tip) ||
+                root.GetComponent<MeshCollider>().sharedMesh!=mesh ||
+                Mathf.Abs(mesh.bounds.min.x+.5f)>1e-5f ||
+                Mathf.Abs(mesh.bounds.size.x-length)>1e-5f ||
+                Vector3.Distance(tip.position,Vector3.right*length)>1e-5f)
+                throw new Exception("Span geometry, prefab link or lamp drifted at length "+length);
+        }
+        float start=create?1f:1.2f;
+        Check(start);
+        var request=new JObject { ["mode"]="span",["axis"]="x",["full"]=true,
+            ["factor"]=1.2,["anchor"]="low",["focus"]=UnitySessionId.Selector(root.transform),
+            ["follow"]=UnitySessionId.Selector(tip) };
+        var plan=UnityModelAgent.Run(root,request.ToString());
+        Check(start);
+        UnityEditPreview.Apply(root,(string)plan["ticket"]);
+        Check(start*1.2f);
+        Undo.PerformUndo();
+        Check(start);
+        if (filter.sharedMesh!=original) throw new Exception("Undo lost the original span mesh.");
+        Undo.PerformRedo();
+        Check(start*1.2f);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(lamp);
+        if (!EditorSceneManager.SaveScene(scene,path)) throw new IOException(path);
+        // Release scene objects while the Editor selection callbacks are still live.
+        Selection.activeObject=null;
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+        Debug.Log("SPAN_PASS "+(create?"Save":"Restore"));
+    }
+
     private static JObject Run(string command, string argument = null, string source = null)
     {
         const string dir = "Library/SceneReplayAutomation/";
@@ -340,6 +400,7 @@ public static class SceneReplayAgentSmoke
         }
         SaveBookmark();
         ResumeTrial.Save();
+        ContinueSpan(true);
         Debug.Log("AGENT_PASS Save");
     }
 
@@ -445,6 +506,7 @@ public static class SceneReplayAgentSmoke
         ResumeScript();
         ResumeTrial.Restore();
         ContinueMergedChair();
+        ContinueSpan(false);
         Debug.Log("AGENT_PASS Restore");
     }
 }
