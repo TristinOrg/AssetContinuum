@@ -22,7 +22,7 @@ namespace SceneReplay.Unity.Editor
                 request.Properties().Any(p => p.Name != "where" && p.Name != "edit" && p.Name != "expectedCount" &&
                     p.Name != "captureSet" && p.Name != "expectedSet"))
                 throw new ArgumentException("shape.selection.required: provide a non-empty where object.");
-            var allowed = new[] { "role", "shapeType", "colorRole", "rigRole", "material", "tag", "name", "exactName", "idPrefix" };
+            var allowed = new[] { "role", "shapeType", "colorRole", "rigRole", "material", "tag", "name", "exactName", "exactId", "idPrefix" };
             foreach (var field in where.Properties())
                 if (!allowed.Contains(field.Name) || field.Value.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)field.Value))
                     throw new ArgumentException($"shape.selection.invalid: invalid predicate '{field.Name}'.");
@@ -60,7 +60,10 @@ namespace SceneReplay.Unity.Editor
             foreach (var (part, id) in Find(root, where))
             {
                 hits++;
-                if (parts.Count < 100) parts.Add(new JObject { ["id"] = id, ["name"] = part.name });
+                if (edit == null && parts.Count < 100)
+                    parts.Add(new JObject { ["id"] = id, ["name"] = part.name,
+                        ["path"] = AnimationUtility.CalculateTransformPath(part, root.transform),
+                        ["directChild"] = part.parent == root.transform });
                 if (edit == null)
                 {
                     if (guarded && hits <= 64) selected.Add(part);
@@ -153,6 +156,7 @@ namespace SceneReplay.Unity.Editor
                 "tag" => part.tag == value,
                 "exactName" => string.Equals(part.name, value, StringComparison.Ordinal),
                 "name" => part.name.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0,
+                "exactId" => string.Equals(id, value, StringComparison.Ordinal),
                 "idPrefix" => id.StartsWith(value, StringComparison.Ordinal),
                 "material" => part.TryGetComponent<Renderer>(out var renderer) &&
                     renderer.sharedMaterials.Any(m => m != null && m.name == value),

@@ -56,6 +56,28 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void SameNameParentAndChildCanBeDisambiguatedWithoutRenaming()
+        {
+            var parent = root.transform.GetChild(0);
+            var child = new GameObject("Tile").transform;
+            child.SetParent(parent);
+            var report = JObject.Parse(UnityPartSelection.Select(root, "{'where':{'exactName':'Tile'}}"));
+            var first = report["parts"][0];
+            Assert.IsTrue((bool)first["directChild"]);
+            Assert.AreEqual("Tile/Tile", (string)report["parts"][1]["path"]);
+            Assert.IsFalse((bool)report["parts"][1]["directChild"]);
+            var request = JObject.Parse("{'where':{'exactName':'Tile'},'edit':{'translate':[0,1,0]}}");
+            Assert.Throws<System.ArgumentException>(() => UnityPartSelection.Select(root, request.ToString()));
+            request["where"]["exactId"] = first["id"];
+            var preview = JObject.Parse(UnityPartSelection.Select(root, request.ToString()));
+            Assert.AreEqual(2, (int)preview["affectedTransforms"]);
+            Assert.AreEqual(1, UnityEditPreview.Apply(root, (string)preview["ticket"]));
+            Assert.AreEqual(Vector3.up, parent.localPosition);
+            Assert.AreEqual(Vector3.zero, child.localPosition);
+            UnityEditor.Undo.PerformUndo();
+        }
+
+        [Test]
         public void CombinesExactRoleWithPrefixAndName()
         {
             var result = UnityPartSelection.Select(root, "{'where':{'rigRole':'top','colorRole':'roof','idPrefix':'tile','name':'TILE'}}");

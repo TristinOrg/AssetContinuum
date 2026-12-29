@@ -16,7 +16,7 @@
 {"mode":"parts","where":{"exactName":"Coffee"},"expectedCount":3,"edit":{"translate":[0,0.2,0]}}
 ```
 
-`exactName` 区分大小写，`name` 做忽略大小写的子串搜索。核对 `changes`、`affectedTransforms` 和局部坐标，确认后调用 `scenereplay_apply`。如果预览后匹配集合或受影响层级变化，重新查询并核对。单次编辑最多 64 项。
+`exactName` 区分大小写，`name` 做忽略大小写的子串搜索。遇到父子同名，先看查询结果的 `path` 和 `directChild`，再用 `where.exactId` 指定当前对象，重载后重新查询临时 ID。核对 `changes`、`affectedTransforms` 和局部坐标，确认后调用 `scenereplay_apply`。如果预览后匹配集合或受影响层级变化，重新查询并核对。单次编辑最多 64 项。
 
 Python SDK 可用 `snapshot = await sdk.part_snapshot({"exactName": "Coffee"})` 查询，检查 `snapshot["parts"]` 后调用 `preview = await sdk.preview_parts(snapshot, translate=[0, 0.2, 0])`。局部位移用 `translate`，统一世界位移则改用 `translate_world`（MCP JSON 为 `edit.translateWorld`），两者互斥。默认使用 live 集合，跨重启使用 `persistent=True`。核对影响范围后再调用 `await sdk.apply(preview)`。
 
