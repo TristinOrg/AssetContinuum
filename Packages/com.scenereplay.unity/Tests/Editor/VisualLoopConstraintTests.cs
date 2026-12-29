@@ -118,6 +118,7 @@ namespace SceneReplay.Unity.Tests
             try
             {
                 left.localScale=Vector3.one;
+                left.gameObject.AddComponent<Animator>();
                 var source=PrefabUtility.SaveAsPrefabAsset(left.gameObject,folder+"/Part.prefab");
                 Object.DestroyImmediate(root);
                 root=new GameObject("Pair");
@@ -140,6 +141,9 @@ namespace SceneReplay.Unity.Tests
                     PrefabUtility.RecordPrefabInstancePropertyModifications(right);
                 }
                 CheckUniformErrors();
+                var animator=left.GetComponent<Animator>();
+                var controller=UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(folder+"/Live.controller");
+                animator.runtimeAnimatorController=controller;
                 var renderer=left.GetComponent<Renderer>();
                 var collider=left.GetComponent<Collider>();
                 var filter=left.GetComponent<MeshFilter>();
@@ -167,7 +171,9 @@ namespace SceneReplay.Unity.Tests
                 Assert.IsFalse(renderer.enabled);
                 Assert.IsFalse(collider.enabled);
                 Assert.IsNull(filter.sharedMesh);
+                Assert.AreSame(controller,animator.runtimeAnimatorController);
                 Undo.PerformRedo();
+                Assert.AreSame(controller,animator.runtimeAnimatorController);
                 Assert.IsFalse(renderer.enabled);
                 Assert.IsFalse(collider.enabled);
                 Assert.IsNull(filter.sharedMesh);
