@@ -62,6 +62,12 @@ namespace SceneReplay.Unity.Tests
                 Assert.IsTrue((bool)plan["ready"],(string)plan["reason"]);
                 Assert.AreEqual(before,UnitySelectionStamp.Capture(root));
                 Assert.AreEqual(overrides,PrefabUtility.GetPropertyModifications(root)?.Length??0);
+                UnityEditPreview.Apply(root,(string)plan["ticket"]);
+                Assert.AreEqual("Live alias",left.name);
+                Undo.PerformUndo();
+                Assert.AreEqual("Live alias",left.name);
+                Assert.AreEqual(.8f,left.localScale.x,.0001f);
+                Assert.AreEqual(before,UnitySelectionStamp.Capture(root));
             }
             finally
             {
