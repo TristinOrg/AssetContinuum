@@ -13,6 +13,11 @@ namespace SceneReplay.Unity.Tests
         [TestCase("rootMotion")]
         [TestCase("culling")]
         [TestCase("updateMode")]
+        [TestCase("hidden")]
+        [TestCase("inactive")]
+        [TestCase("shadows")]
+        [TestCase("receive")]
+        [TestCase("layer")]
         [TestCase("preserved")]
         [TestCase("expression")]
         [TestCase("controller")]
@@ -53,6 +58,11 @@ namespace SceneReplay.Unity.Tests
                 if (fault=="rootMotion") animator.applyRootMotion=!animator.applyRootMotion;
                 if (fault=="culling") animator.cullingMode=AnimatorCullingMode.CullCompletely;
                 if (fault=="updateMode") animator.updateMode=AnimatorUpdateMode.UnscaledTime;
+                if (fault=="hidden") sibling.enabled=false;
+                if (fault=="inactive") sibling.gameObject.SetActive(false);
+                if (fault=="shadows") sibling.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+                if (fault=="receive") sibling.receiveShadows=!sibling.receiveShadows;
+                if (fault=="layer") sibling.gameObject.layer=2;
                 if (fault=="expression") sibling.SetBlendShapeWeight(0,0);
                 if (fault=="controller") animator.runtimeAnimatorController=null;
                 foreach (var item in new Object[]{target,sibling,sibling.gameObject,animator})

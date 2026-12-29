@@ -34,6 +34,8 @@ namespace SceneReplay.Unity.Editor
                     (before[i].localScale-after[i].localScale).sqrMagnitude>1e-10f ||
                     Mathf.Abs(Quaternion.Dot(before[i].localRotation,after[i].localRotation))<.9999999f))
                     throw Changed("rest transform",before[i]);
+                if (reduced && before[i].gameObject.activeSelf!=after[i].gameObject.activeSelf)
+                    throw Changed("active state",before[i]);
                 nodes.Add(before[i],after[i]);
             }
 
@@ -62,6 +64,13 @@ namespace SceneReplay.Unity.Editor
             foreach (var (a,b) in Pairs<Renderer>())
             {
                 renderers.Add(a,b);
+                if (reduced)
+                {
+                    if (a.enabled!=b.enabled || a.gameObject.layer!=b.gameObject.layer ||
+                        a.renderingLayerMask!=b.renderingLayerMask) throw Changed("renderer visibility",a);
+                    if (a.shadowCastingMode!=b.shadowCastingMode || a.receiveShadows!=b.receiveShadows)
+                        throw Changed("renderer shadows",a);
+                }
                 if (!a.sharedMaterials.SequenceEqual(b.sharedMaterials)) throw Changed("material slots",a);
                 if (!Matches(a.probeAnchor,b.probeAnchor)) throw Changed("probe anchor",a);
                 if (a is not SkinnedMeshRenderer skin) continue;
