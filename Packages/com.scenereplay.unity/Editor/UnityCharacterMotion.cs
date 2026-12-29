@@ -53,7 +53,7 @@ namespace SceneReplay.Unity.Editor
 
         private static (Animator animator,AnimationClip clip) Resolve(GameObject root,JToken options)
         {
-            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "controller" or "seconds" or "requireRetained" or "requireSingleLayer" or "maxOtherDisplacement" or "review" or "contacts" or "requireClear" or "requireNoNewContact")) ||
+            if (options is not JObject obj || obj.Properties().Any(p=>p.Name is not ("clip" or "controller" or "seconds" or "requireRetained" or "requireSingleLayer" or "maxOtherDisplacement" or "review" or "contacts" or "requireClear" or "requireNoNewContact" or "maxContactGrowth")) ||
                 obj["requireNoNewContact"]!=null && (obj["requireNoNewContact"].Type!=JTokenType.Boolean || obj["contacts"]==null) ||
                 obj["requireClear"]!=null && (obj["requireClear"].Type!=JTokenType.Boolean || obj["contacts"]==null) ||
                 obj["controller"]!=null && obj["controller"].Type!=JTokenType.Boolean ||
@@ -63,6 +63,9 @@ namespace SceneReplay.Unity.Editor
                 obj["seconds"]?.Type is not (JTokenType.Float or JTokenType.Integer) ||
                 obj["requireRetained"]!=null && obj["requireRetained"].Type!=JTokenType.Boolean)
                 throw Invalid("supply clip and seconds, with optional booleans controller, requireRetained, requireSingleLayer and review.");
+            if (obj["maxContactGrowth"] is JToken growth && (obj["contacts"]==null ||
+                growth.Type is not (JTokenType.Float or JTokenType.Integer) || !float.IsFinite((float)growth) || (double)growth<0))
+                throw Invalid("maxContactGrowth requires contacts and a finite non-negative distance.");
             var controllers=root.GetComponentsInChildren<Animator>(true).Where(a=>a.runtimeAnimatorController).ToArray();
             if (controllers.Length!=1 || !controllers[0].enabled)
                 throw Invalid("select a character with one enabled controller.");
@@ -268,6 +271,7 @@ namespace SceneReplay.Unity.Editor
                     bool ok=(!require || (bool)row["retained"]) && (bool?)row["withinLimit"]!=false;
                     if ((bool?)samples[i]["requireClear"]==true && (bool)row["contacts"]["intersects"]) ok=false;
                     if ((bool?)samples[i]["requireNoNewContact"]==true && (bool)row["contacts"]["introduced"]) ok=false;
+                    if ((bool?)row["contacts"]?["withinGrowthLimit"]==false) ok=false;
                     row["passed"]=ok;
                     passed&=ok;
                 }
@@ -289,6 +293,13 @@ namespace SceneReplay.Unity.Editor
                         var added=hits.Where(row=>(bool)row["contacts"]["introduced"]).ToArray();
                         summary["newContactSamples"]=added.Length;
                         if (added.Length>0) summary["firstNewContactSeconds"]=added[0]["seconds"];
+                        if (scan["maxContactGrowth"]!=null)
+                        {
+                            var excess=outcomes.Where(row=>!(bool)row["contacts"]["withinGrowthLimit"]).ToArray();
+                            summary["peakContactGrowth"]=outcomes.Max(row=>(float)row["contacts"]["separationGrowth"]);
+                            summary["excessGrowthSamples"]=excess.Length;
+                            if (excess.Length>0) summary["firstExcessGrowthSeconds"]=excess[0]["seconds"];
+                        }
                     }
                     if (hits.Length>0) summary["firstContactSeconds"]=hits[0]["seconds"];
                     if (retarget) summary["maxOtherDisplacement"]=outcomes.Max(row=>(float)row["maxOtherDisplacement"]);
@@ -375,11 +386,18 @@ namespace SceneReplay.Unity.Editor
                 }
                 if (options["contacts"] is JToken contacts)
                 {
-                    // Persistent contact does not establish whether its area or depth changed.
-                    var originalHit=(bool)UnityCharacterContacts.Check(root,contacts,joints,baseline)["intersects"];
-                    var hit=UnityCharacterContacts.Check(root,contacts,joints,sampled);
-                    hit["before"]=originalHit;
-                    hit["introduced"]=!originalHit && (bool)hit["intersects"];
+                    bool measure=options["maxContactGrowth"]!=null;
+                    var before=UnityCharacterContacts.Check(root,contacts,joints,baseline,measure);
+                    var hit=UnityCharacterContacts.Check(root,contacts,joints,sampled,measure);
+                    hit["before"]=before["intersects"];
+                    hit["introduced"]=!(bool)before["intersects"] && (bool)hit["intersects"];
+                    if (measure)
+                    {
+                        float growth=Mathf.Max(0,(float)hit["peakSeparation"]-(float)before["peakSeparation"]);
+                        hit["originalPeakSeparation"]=before["peakSeparation"];
+                        hit["separationGrowth"]=growth;
+                        hit["withinGrowthLimit"]=growth<=(float)options["maxContactGrowth"];
+                    }
                     result["contacts"]=hit;
                 }
                 if ((bool?)options["review"]==true)

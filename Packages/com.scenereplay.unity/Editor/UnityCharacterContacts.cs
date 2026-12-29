@@ -22,7 +22,7 @@ namespace SceneReplay.Unity.Editor
             internal HashSet<Transform> bones;
         }
 
-        internal static JObject Check(GameObject root,JToken contacts,Transform[] joints,Pose[] samples)
+        internal static JObject Check(GameObject root,JToken contacts,Transform[] joints,Pose[] samples,bool measureGrowth)
         {
             if (contacts is not JArray pair || pair.Count!=2)
                 throw Invalid("supply two skinned surfaces.");
@@ -89,18 +89,21 @@ namespace SceneReplay.Unity.Editor
                 var a=Select(first,left);
                 var b=Select(second,right);
                 var tree=new Node(b,0,b.Length);
-                int budget=2000000,tests=0;
-                var report=new JObject { ["paths"]=pair.DeepClone(),["triangles"]=new JArray(a.Length,b.Length),["intersects"]=false };
+                var search=new Search { measure=measureGrowth };
                 foreach (var face in a)
+                    if (tree.Find(face,b,search)) break;
+                var report=new JObject { ["paths"]=pair.DeepClone(),["triangles"]=new JArray(a.Length,b.Length),
+                    ["intersects"]=search.first>=0,["pairsTested"]=search.tests };
+                if (search.first>=0)
                 {
-                    int hit=tree.Find(face,b,ref budget,ref tests);
-                    if (hit<0) continue;
-                    report["intersects"]=true;
-                    report["firstTriangle"]=face.index;
-                    report["secondTriangle"]=hit;
-                    break;
+                    report["firstTriangle"]=search.first;
+                    report["secondTriangle"]=search.second;
                 }
-                report["pairsTested"]=tests;
+                if (measureGrowth)
+                {
+                    report["peakSeparation"]=search.peak;
+                    if (search.peak>0) report["peakTriangles"]=new JArray(search.peakFirst,search.peakSecond);
+                }
                 return report;
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
@@ -188,6 +191,13 @@ namespace SceneReplay.Unity.Editor
             finally { Object.DestroyImmediate(baked); }
         }
 
+        private sealed class Search
+        {
+            internal int budget=2000000,tests,first=-1,second,peakFirst,peakSecond;
+            internal bool measure;
+            internal float peak;
+        }
+
         // Split the second surface by the widest axis. A budget failure never reports a clear sample.
         private sealed class Node
         {
@@ -213,22 +223,30 @@ namespace SceneReplay.Unity.Editor
                 right=new Node(faces,middle,end);
             }
 
-            internal int Find(in Face face,Face[] faces,ref int budget,ref int tests)
+            // Return true only when a first-hit query can stop. Measuring the peak needs both branches.
+            internal bool Find(in Face face,Face[] faces,Search search)
             {
-                if (--budget<0) throw Invalid("surface pair search exceeded its budget.");
-                if (!box.Intersects(face.box)) return -1;
-                if (left!=null)
-                {
-                    int hit=left.Find(face,faces,ref budget,ref tests);
-                    return hit>=0 ? hit : right.Find(face,faces,ref budget,ref tests);
-                }
+                if (--search.budget<0) throw Invalid("surface pair search exceeded its budget.");
+                if (!box.Intersects(face.box)) return false;
+                if (left!=null) return left.Find(face,faces,search) || right.Find(face,faces,search);
                 for(int i=start;i<end;i++)
                 {
                     if (!faces[i].box.Intersects(face.box)) continue;
-                    if (++tests>200000) throw Invalid("too many overlapping triangle pairs.");
-                    if (face.Intersects(faces[i])) return faces[i].index;
+                    if (++search.tests>200000) throw Invalid("too many overlapping triangle pairs.");
+                    if (!face.Intersects(faces[i],out float distance)) continue;
+                    if (search.first<0)
+                    {
+                        search.first=face.index;
+                        search.second=faces[i].index;
+                    }
+                    if (!search.measure) return true;
+                    if (!float.IsFinite(distance)) throw Invalid("invalid triangle separation.");
+                    if (distance<=search.peak) continue;
+                    search.peak=distance;
+                    search.peakFirst=face.index;
+                    search.peakSecond=faces[i].index;
                 }
-                return -1;
+                return false;
             }
         }
 
@@ -255,28 +273,38 @@ namespace SceneReplay.Unity.Editor
 
             private Vector3 Edge(int i)=>i==0 ? b-a : i==1 ? c-b : a-c;
 
-            private bool Separated(Vector3 axis,in Face other)
+            private bool Separated(Vector3 axis,in Face other,ref float distance)
             {
                 float length=axis.magnitude;
                 if (length==0) return false;
                 axis/=length;
                 float y=Vector3.Dot(axis,b-a),z=Vector3.Dot(axis,c-a);
                 float u=Vector3.Dot(axis,other.a-a),v=Vector3.Dot(axis,other.b-a),w=Vector3.Dot(axis,other.c-a);
-                return Mathf.Max(0,Mathf.Max(y,z))+.000001f<Mathf.Min(u,Mathf.Min(v,w)) ||
-                    Mathf.Max(u,Mathf.Max(v,w))+.000001f<Mathf.Min(0,Mathf.Min(y,z));
+                // Translation along this unit axis to separate the two triangles. An interval
+                // contained by another must travel to an endpoint, not just its own width.
+                const float tolerance=.000001f;
+                float maxA=Mathf.Max(0,Mathf.Max(y,z)),minA=Mathf.Min(0,Mathf.Min(y,z));
+                float maxB=Mathf.Max(u,Mathf.Max(v,w)),minB=Mathf.Min(u,Mathf.Min(v,w));
+                if (maxA+tolerance<minB || maxB+tolerance<minA) return true;
+                float gap=Mathf.Min(maxA-minB,maxB-minA);
+                if (!float.IsFinite(gap)) throw Invalid("invalid triangle projection.");
+                distance=Mathf.Min(distance,gap<=tolerance ? 0 : gap);
+                return false;
             }
 
-            internal bool Intersects(in Face other)
+            // A local pair measurement only. Coplanar/touching faces require zero separation.
+            internal bool Intersects(in Face other,out float distance)
             {
-                if (Separated(normal,other) || Separated(other.normal,other)) return false;
+                distance=float.PositiveInfinity;
+                if (Separated(normal,other,ref distance) || Separated(other.normal,other,ref distance)) return false;
                 for(int i=0;i<3;i++)
                 {
                     // In-plane edge normals are essential when both faces share a plane.
                     var edge=Edge(i);
-                    if (Separated(Vector3.Cross(normal,edge),other) ||
-                        Separated(Vector3.Cross(other.normal,other.Edge(i)),other)) return false;
+                    if (Separated(Vector3.Cross(normal,edge),other,ref distance) ||
+                        Separated(Vector3.Cross(other.normal,other.Edge(i)),other,ref distance)) return false;
                     for(int j=0;j<3;j++)
-                        if (Separated(Vector3.Cross(edge,other.Edge(j)),other)) return false;
+                        if (Separated(Vector3.Cross(edge,other.Edge(j)),other,ref distance)) return false;
                 }
                 return true;
             }

@@ -14,6 +14,82 @@ namespace SceneReplay.Unity.Tests
     {
         [TestCase(true)]
         [TestCase(false)]
+        public void GuardsGrowthBehindAnExistingCoplanarContact(bool swap)
+        {
+            using var sample=new SkinnedSample();
+            var previous=Selection.objects;
+            int scenes=EditorSceneManager.previewSceneCount;
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","ContactGrowth"));
+            Assert.IsNotEmpty(folder);
+            try
+            {
+                // A permanent coplanar contact hides the later pair from first-hit checks.
+                var mesh=sample.Mesh;
+                var weights=mesh.boneWeights;
+                mesh.ClearBlendShapes();
+                mesh.vertices=new[]{new Vector3(-2,0,0),new Vector3(2,0,0),Vector3.up*1.5f,
+                    new Vector3(-.1f,1.5f,0),new Vector3(.1f,1.5f,0),new Vector3(0,1.75f,0),
+                    new Vector3(.2f,.2f,0),new Vector3(.3f,.2f,0),new Vector3(.25f,.3f,0)};
+                mesh.boneWeights=new[]{weights[0],weights[1],weights[2],weights[3],weights[4],weights[5],
+                    weights[0],weights[1],weights[2]};
+                mesh.subMeshCount=2;
+                mesh.SetTriangles(new[]{0,1,2},0);
+                mesh.SetTriangles(new[]{6,7,8,3,4,5},1);
+                var clip=new AnimationClip { name="Bend" };
+                AssetDatabase.CreateAsset(clip,folder+"/Bend.anim");
+                AnimationUtility.SetEditorCurve(clip,EditorCurveBinding.FloatCurve("Hips/Head",typeof(Transform),
+                    "m_LocalPosition.y"),AnimationCurve.Linear(0,.625f,1,-.625f));
+                sample.Root.AddComponent<Animator>().runtimeAnimatorController=
+                    AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Bend.controller",clip);
+                sample.Root.transform.localScale=Vector3.one*4;
+                var request=JObject.Parse("{'mode':'character','action':'preview',"+
+                    "'edits':[{'kind':'pose','bone':'Head','euler':[12,0,0]}],"+
+                    "'motionCheck':{'clip':'Bend','seconds':1,'requireNoNewContact':true}}");
+                JObject Call()=>UnityModelAgent.Run(sample.Root,request.ToString());
+                var options=(JObject)request["motionCheck"];
+                options["contacts"]=new JArray(new JObject { ["path"]=".",["submesh"]=swap?1:0 },
+                    new JObject { ["path"]=".",["submesh"]=swap?0:1 });
+                Assert.IsNotNull(Call()["ticket"]);
+                options["maxContactGrowth"]=.02;
+                var blocked=Call();
+                Assert.IsNull(blocked["ticket"]);
+                var result=blocked["motionCheck"]["contacts"];
+                Assert.IsFalse((bool)result["introduced"]);
+                Assert.IsFalse((bool)result["withinGrowthLimit"]);
+                CollectionAssert.AreEqual(swap ? new[]{2,0} : new[]{0,2},result["peakTriangles"].ToObject<int[]>());
+                Assert.AreEqual(0,(float)result["originalPeakSeparation"],1e-6f);
+                float expected=.125f*Mathf.Sin(12*Mathf.Deg2Rad);
+                Assert.AreEqual(expected,(float)result["peakSeparation"],1e-5f);
+                Assert.AreEqual(expected,(float)result["separationGrowth"],1e-5f);
+                options.Remove("seconds");
+                options["fps"]=1;
+                var scan=Call();
+                Assert.IsNull(scan["ticket"]);
+                Assert.AreEqual(1,(int)scan["motionCheck"]["excessGrowthSamples"]);
+                Assert.AreEqual(1,(float)scan["motionCheck"]["firstExcessGrowthSeconds"]);
+                Assert.AreEqual(expected,(float)scan["motionCheck"]["peakContactGrowth"],1e-5f);
+                options["maxContactGrowth"]=.03;
+                Assert.IsNotNull(Call()["ticket"]);
+                options["maxContactGrowth"]=-1;
+                Assert.Throws<ArgumentException>(()=>Call());
+                options["maxContactGrowth"]="0.1";
+                Assert.Throws<ArgumentException>(()=>Call());
+                options["maxContactGrowth"]=0;
+                options.Remove("requireNoNewContact");
+                options.Remove("contacts");
+                Assert.Throws<ArgumentException>(()=>Call());
+                Assert.AreEqual(Quaternion.identity,sample.Head.localRotation);
+                Assert.AreEqual(scenes,EditorSceneManager.previewSceneCount);
+            }
+            finally
+            {
+                Selection.objects=previous;
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
         public void SameSkinRegionsUseSampledPoseAndOriginalTriangleIndices(bool byBone)
         {
             using var sample=new SkinnedSample();
