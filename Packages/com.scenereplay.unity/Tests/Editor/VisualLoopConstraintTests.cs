@@ -140,6 +140,12 @@ namespace SceneReplay.Unity.Tests
                     PrefabUtility.RecordPrefabInstancePropertyModifications(right);
                 }
                 CheckUniformErrors();
+                var renderer=left.GetComponent<Renderer>();
+                var collider=left.GetComponent<Collider>();
+                var filter=left.GetComponent<MeshFilter>();
+                renderer.enabled=false;
+                collider.enabled=false;
+                filter.sharedMesh=null;
                 var stamp=UnitySelectionStamp.Capture(root);
                 JObject Vec(Vector3 v)=>new JObject { ["x"]=v.x,["y"]=v.y,["z"]=v.z };
                 JObject Restore(Transform part)
@@ -156,6 +162,16 @@ namespace SceneReplay.Unity.Tests
                 UnityEditPreview.Apply(root,(string)ticket["ticket"]);
                 Assert.AreEqual(Vector3.one,left.localScale);
                 Assert.AreEqual(Vector3.one,right.localScale);
+                Undo.PerformUndo();
+                Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
+                Assert.IsFalse(renderer.enabled);
+                Assert.IsFalse(collider.enabled);
+                Assert.IsNull(filter.sharedMesh);
+                Undo.PerformRedo();
+                Assert.IsFalse(renderer.enabled);
+                Assert.IsFalse(collider.enabled);
+                Assert.IsNull(filter.sharedMesh);
+                Assert.AreEqual(Vector3.one,left.localScale);
                 Undo.PerformUndo();
                 Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
                 Assert.AreSame(source,PrefabUtility.GetCorrespondingObjectFromSource(left.gameObject));

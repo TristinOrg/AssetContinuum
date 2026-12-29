@@ -98,7 +98,9 @@ namespace SceneReplay.Unity.Editor
         {
             var prefabNodes=root.GetComponentsInChildren<Transform>(true)
                 .Where(t=>PrefabUtility.IsPartOfPrefabInstance(t))
-                .SelectMany(t=>new UnityEngine.Object[]{t.gameObject,t}).ToArray();
+                .SelectMany(t=>t.GetComponents<Component>()
+                    .Where(c=>c is Transform or Renderer or MeshFilter or Collider)
+                    .Cast<UnityEngine.Object>().Prepend(t.gameObject)).ToArray();
             if (prefabNodes.Length>0)
                 Undo.RegisterCompleteObjectUndo(prefabNodes,"Preserve live Prefab state");
         }
