@@ -311,6 +311,10 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 - `probe` 的半径为 0.0001–0.03 世界单位。也可改传 `candidates`，给出 1–8 组已有角色编辑，每组 1–4 项，支持颈部、发束、比例、服装和形态通道。两种方式互斥。可带原来的 `motionCheck`。每个备选都要通过位移、绑定及所请求的动作检查。
 - 160×160 多视角轮廓的综合得分增益至少为 `minGain`（默认 0.001），且各视角不得退化。查看 `before`、`after`、`trials`、`edits`。仅 `ready=true` 时可用原角色的 `apply` 票据。提交前后复查，失败自动还原，成功后 Unity Undo 可整组撤销。未隔离的多层 LOD、额外顶点流或不可见表面会阻止不可靠的比较。轮廓不评价皮肤、眼神或发片透明度，仍需材质对照及动作复测。
 
+### 跨来源子网格发现
+
+用 `{"mode":"character","action":"surfaces"}` 枚举完整相对路径、子网格索引、材质和透明模式线索、骨骼权重区域、候选及其证据。`visible` 指启用状态，`selectable` 标识可用于蒙皮检查的唯一绑定，`selector` 可直接传给局部选择器。`contactRegions` 只覆盖有明确主导骨骼的同区三角形。候选有歧义时核对 `issues`，不能仅凭材质名称或带 Alpha 通道判断实际遮挡。
+
 ### 角色分析与编辑
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。

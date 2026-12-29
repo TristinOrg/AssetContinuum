@@ -155,6 +155,15 @@ namespace SceneReplay.Unity.Editor
                     request.Remove("mode");
                     return UnityMeshEdit.Run(selection,request);
             }
+            if ((string)request["mode"]=="character" && (string)request["action"]=="surfaces")
+            {
+                UnityCharacterAgent.Fields(request);
+                var surfaces=UnityCharacterSurfaces.Inspect(selection);
+                surfaces["mode"]="character";
+                surfaces["action"]="surfaces";
+                surfaces["applied"]=false;
+                return surfaces;
+            }
             if ((string)request["mode"]=="character" && (string)request["action"]=="regression")
                 return UnityCharacterPlaybackRequest.Run(request);
             if ((string)request["mode"]=="character" && (string)request["action"] is "compare" or "fidelity")
