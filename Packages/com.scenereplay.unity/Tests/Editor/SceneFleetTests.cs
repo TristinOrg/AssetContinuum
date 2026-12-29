@@ -31,6 +31,82 @@ namespace SceneReplay.Unity.Tests
         }
         [TearDown] public void End()=>Object.DestroyImmediate(root);
 
+        private static JObject Sight()=>JObject.Parse(
+            "{'action':'inventory','kind':'static','name':'Case','visibleFrom':[0,0,-10]}");
+
+        [Test]
+        public void SightUsesFilteredOutMeshesWithoutCollidersAndIgnoresDisabledRenderers()
+        {
+            b.position=Vector3.right*4;
+            c.position=Vector3.back*5;
+            Object.DestroyImmediate(c.GetComponent<Collider>());
+            var page=UnitySceneFleet.Run(root,Sight());
+            Assert.AreEqual(1,(int)page["matched"]);
+            var row=page["rows"][0];
+            Assert.AreEqual("Case2",(string)row["name"]);
+            Assert.AreEqual(3,row["sightPoint"].Count());
+            Assert.That((int)row["sightTests"],Is.InRange(1,5));
+            c.GetComponent<Renderer>().enabled=false;
+            Assert.AreEqual(2,(int)UnitySceneFleet.Run(root,Sight())["matched"]);
+        }
+
+        [Test]
+        public void SightChecksTriangleHolesAndSameBoundsGeometryChanges()
+        {
+            b.position=Vector3.right*8;
+            c.position=Vector3.back*5;
+            var mesh=new Mesh();
+            try
+            {
+                mesh.vertices=new[]{new Vector3(-2,-2,0),new Vector3(2,-2,0),new Vector3(2,2,0),
+                    new Vector3(-2,2,0),new Vector3(-2,-1,0),new Vector3(2,1,0)};
+                mesh.triangles=new[]{0,1,4,2,3,5}; // An open line through the center despite the box.
+                c.GetComponent<MeshFilter>().sharedMesh=mesh;
+                var request=Sight();
+                request["limit"]=1;
+                var page=UnitySceneFleet.Run(root,request);
+                Assert.AreEqual(2,(int)page["matched"]);
+                request["offset"]=1;
+                Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,request));
+                request["revision"]=page["revision"];
+                Assert.AreEqual("Case2",(string)UnitySceneFleet.Run(root,request)["rows"][0]["name"]);
+                mesh.triangles=new[]{0,1,2,0,2,3};
+                Assert.Throws<InvalidOperationException>(()=>UnitySceneFleet.Run(root,request));
+                Assert.AreEqual(1,(int)UnitySceneFleet.Run(root,Sight())["matched"]);
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        [Test]
+        public void SightPinsTheObserverAndUnselectedBlockersBeforeApply()
+        {
+            a.position=Vector3.left*3;
+            b.position=Vector3.right*3;
+            c.position=Vector3.back*5;
+            var filters=Sight();
+            filters["revision"]=UnitySceneFleet.Run(root,filters)["revision"];
+            filters["visibleFrom"][0]=0.1f;
+            Assert.Throws<InvalidOperationException>(()=>UnitySceneFleet.Run(root,filters));
+            filters["visibleFrom"][0]=0;
+            filters.Remove("action");
+            var layout=new JObject { ["action"]="layout",["axis"]="x",["query"]=filters,["gap"]=0.5 };
+            var plan=UnitySceneFleet.Run(root,layout);
+            c.position+=Vector3.right*1.5f;
+            Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(Vector3.right*3,b.position);
+        }
+
+        [Test]
+        public void SightRejectsMalformedAndIncompatibleSelections()
+        {
+            var query=Sight();
+            query["active"]=false;
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,query));
+            query.Remove("active");
+            query["visibleFrom"]=new JArray(0,0);
+            Assert.Throws<ArgumentException>(()=>UnitySceneFleet.Run(root,query));
+        }
+
         [Test]
         public void AgentArrangesFullSpatialResultAcrossPagesAndUndoesAsOneEdit()
         {

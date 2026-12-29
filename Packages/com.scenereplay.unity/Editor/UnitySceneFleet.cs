@@ -126,7 +126,7 @@ namespace SceneReplay.Unity.Editor
         }
 
         // Inventory compares individual visible static surfaces. Layout measures subtrees.
-        private static bool Surface(Transform node,out Bounds box)
+        internal static bool Surface(Transform node,out Bounds box)
         {
             box=default;
             if (!node.gameObject.activeInHierarchy || !node.TryGetComponent<MeshRenderer>(out var renderer) ||
@@ -147,9 +147,24 @@ namespace SceneReplay.Unity.Editor
             _=>true
         };
 
+        internal static IEnumerable<Transform> Traverse(GameObject root)
+        {
+            var stack=new Stack<Transform>();
+            stack.Push(root.transform);
+            int visited=0;
+            while (stack.Count>0)
+            {
+                var node=stack.Pop();
+                if (++visited+node.childCount+stack.Count>50000)
+                    throw new ArgumentException("shape.scene.limit: select up to 50000 transforms.");
+                for (int i=node.childCount-1;i>=0;i--) stack.Push(node.GetChild(i));
+                yield return node;
+            }
+        }
+
         private static JObject Inventory(GameObject root,JObject request)
         {
-            UnityMeshEdit.Fields(request,"action","name","role","kind","offset","limit","revision","active","evidence","spatial");
+            UnityMeshEdit.Fields(request,"action","name","role","kind","offset","limit","revision","active","evidence","visibleFrom","spatial");
             int offset=Integer(request,"offset",0,0,50000), limit=Integer(request,"limit",50,1,200);
             foreach (var field in new[]{"name","role","kind","revision","evidence"})
                 if (request[field]!=null && (request[field].Type!=JTokenType.String || ((string)request[field]).Length>128))
@@ -199,6 +214,13 @@ namespace SceneReplay.Unity.Editor
                 revision.Append(farthest?1:0);
                 hits=new();
             }
+            UnitySceneSight sight=null;
+            if (request["visibleFrom"] is JToken observer)
+            {
+                if (kind is not (null or "static") || active==false || (offset>0 && request["revision"]==null))
+                    throw new ArgumentException("shape.scene.sight: use active static meshes and a revision for later pages.");
+                sight=new UnitySceneSight(root,UnityMeshEdit.Vector(observer),ref revision);
+            }
             JObject Row(Transform node,string type,UnityPartRecognition.Match match,long faces)
             {
                 var row=new JObject { ["id"]=Id(node),["parent"]=node==root.transform?null:Id(node.parent),
@@ -214,20 +236,16 @@ namespace SceneReplay.Unity.Editor
                         row["boundsMax"]=UnityMeshRegions.Vec(bounds.max);
                     }
                 }
+                sight?.Describe(node,row);
                 return row;
             }
-            var stack=new Stack<Transform>();
-            stack.Push(root.transform);
             int matched=0,visited=0;
             long triangles=0;
             var totals=new Dictionary<string,int>();
             var meta=root.GetComponent<UnityShapeModel>()?.EnumerateSemantics().ToDictionary(x=>x.Key,x=>x.Value);
-            while (stack.Count>0)
+            foreach (var node in Traverse(root))
             {
-                var node=stack.Pop();
-                if (++visited+node.childCount+stack.Count>50000)
-                    throw new ArgumentException("shape.scene.limit: select up to 50000 transforms.");
-                for (int i=node.childCount-1;i>=0;i--) stack.Push(node.GetChild(i));
+                visited++;
                 if (active.HasValue && node.gameObject.activeInHierarchy!=active.Value) continue;
                 if (name!=null && node.name.IndexOf(name,StringComparison.OrdinalIgnoreCase)<0) continue;
                 var skin=node.GetComponent<SkinnedMeshRenderer>();
@@ -257,6 +275,7 @@ namespace SceneReplay.Unity.Editor
                     revision.Append(visible?1:0);
                     if (visible) revision.Append(ref box);
                 }
+                if (sight!=null && (!visible || !sight.Visible(node))) continue;
                 long faces=0;
                 if (mesh!=null)
                     for (int s=0;s<mesh.subMeshCount;s++)
@@ -380,7 +399,7 @@ namespace SceneReplay.Unity.Editor
                 if (request["ids"]!=null || selection is not JObject filters || filters["revision"]==null ||
                     filters["kind"]?.Type!=JTokenType.String || (string)filters["kind"]!="static")
                     throw new ArgumentException("shape.scene.query: supply static filters and revision instead of ids.");
-                UnityMeshEdit.Fields(filters,"name","role","kind","active","evidence","spatial","revision");
+                UnityMeshEdit.Fields(filters,"name","role","kind","active","evidence","visibleFrom","spatial","revision");
                 query=(JObject)filters.DeepClone();
                 query["limit"]=128;
                 var page=Inventory(root,query);
