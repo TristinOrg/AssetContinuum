@@ -257,6 +257,7 @@ namespace SceneReplay.Unity.Editor
             if (request["steps"] is not JArray steps || steps.Count<1 || steps.Count>16)
                 throw new ArgumentException("shape.mesh.steps: supply 1 to 16 steps.");
             var surface=new Surface(root,request["focus"]);
+            string suffix=null; // All steps address the same input mesh.
             foreach (var token in steps)
             {
                 var step=token as JObject;
@@ -273,8 +274,22 @@ namespace SceneReplay.Unity.Editor
                     selection=list.Values<int>().Distinct().ToArray();
                 }
                 else if (step["region"]!=null)
-                    selection=surface.Scan.Parts.SingleOrDefault(p=>p.Id==(string)step["region"])?.Vertices ??
+                {
+                    var id=(string)step["region"];
+                    int split=id?.IndexOf('@') ?? -1;
+                    if (split>=0)
+                    {
+                        suffix??=UnityModelPlanner.RegionSuffix(surface.Scan);
+                        var guard=id.Substring(split);
+                        if (guard.Length!=suffix.Length || guard.Substring(0,33)!=suffix.Substring(0,33))
+                            throw new ArgumentException("shape.region.stale: inspect the mesh again for a complete guardedId.");
+                        if (guard!=suffix)
+                            throw new ArgumentException("shape.region.instance: select the original mesh instance.");
+                        id=id.Substring(0,split);
+                    }
+                    selection=surface.Scan.Parts.SingleOrDefault(p=>p.Id==id)?.Vertices ??
                         throw new ArgumentException("shape.mesh.selection: missing region.");
+                }
                 else if (step["box"]!=null)
                 {
                     var box=step["box"] as JObject;

@@ -28,11 +28,14 @@ namespace SceneReplay.Unity.Editor
             return Hash128.Compute(session + "/" + UnitySessionId.Of(filter)).ToString();
         }
 
+        internal static string RegionSuffix(UnityMeshRegions scan) =>
+            "@" + UnitySelectionStamp.MeshContent(scan.Mesh) + "@" + InstanceKey(scan.Filter);
+
         /// <summary>Inspect region bounds and selectors scoped to this mesh instance.</summary>
         public static JObject InspectGuarded(GameObject root, string focus = null)
         {
             var scan = new UnityMeshRegions(root, focus);
-            string suffix = "@" + UnitySelectionStamp.MeshContent(scan.Mesh) + "@" + InstanceKey(scan.Filter);
+            string suffix = RegionSuffix(scan);
             var result = scan.Report(false);
             result["taskBinding"] = EditorUtility.IsPersistent(root) ? "instantiate" :
                 root.GetComponent<UnityShapeModel>() ? "present" : "bind";

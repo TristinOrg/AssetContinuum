@@ -910,6 +910,31 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void ExplicitPivotAcceptsOnlyTheReviewedMeshAndInstance()
+        {
+            Chair();
+            var duplicate=Object.Instantiate(root);
+            try
+            {
+                var row=UnityModelPlanner.InspectGuarded(root)["regions"][1];
+                var step=JObject.Parse("{'kind':'scale','value':[1,1.1,1],'pivot':[0,0,0]}");
+                step["region"]=row["guardedId"];
+                var request=new JObject { ["steps"]=new JArray(step) };
+                var wrong=Assert.Throws<ArgumentException>(()=>UnityMeshEdit.Run(duplicate,request));
+                StringAssert.Contains("shape.region.instance",wrong.Message);
+                var plan=UnityMeshEdit.Run(root,request);
+                UnityEditPreview.Apply(root,(string)plan["ticket"]);
+                var stale=Assert.Throws<ArgumentException>(()=>UnityMeshEdit.Run(root,request));
+                StringAssert.Contains("shape.region.stale",stale.Message);
+                Undo.PerformUndo();
+                Assert.DoesNotThrow(()=>UnityMeshEdit.Run(root,request));
+                step["region"]="r1@";
+                Assert.Throws<ArgumentException>(()=>UnityMeshEdit.Run(root,request));
+            }
+            finally { Object.DestroyImmediate(duplicate); }
+        }
+
+        [Test]
         public void GuardedRegionRejectsAnIdenticalSibling()
         {
             Chair();
