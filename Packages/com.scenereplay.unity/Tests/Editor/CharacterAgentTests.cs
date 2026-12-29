@@ -131,6 +131,31 @@ namespace SceneReplay.Unity.Tests
             }
         }
 
+        [Test]
+        public void FaceContourSeparatesCheekJawAndChinAndPreservesMorphs()
+        {
+            using var sample=new SkinnedSample();
+            var m=sample.Mesh;
+            var p=m.vertices;
+            p[3]=sample.Head.position+new Vector3(.9f,.56f,1);
+            p[4]=sample.Head.position+new Vector3(-.7f,.26f,1);
+            p[5]=sample.Head.position+Vector3.forward;
+            m.vertices=p;
+            for (int k=0;k<3;k++)
+            {
+                var copy=UnityCharacterSkin.FaceContourCopy(sample.Skin,sample.Head,0,1,0,1,
+                    k==0?.1f:0,k==1?.1f:0,k==2?.1f:0);
+                try
+                {
+                    Assert.AreEqual(m.blendShapeCount,copy.blendShapeCount);
+                    for (int j=0;j<3;j++)
+                        Assert.AreEqual(j==k?.1f:0,Vector3.Distance(copy.vertices[j+3],p[j+3]),1e-5f);
+                    CollectionAssert.AreEqual(p,m.vertices);
+                }
+                finally { Object.DestroyImmediate(copy); }
+            }
+        }
+
         private const string Preview="{'mode':'character','action':'preview','edits':[{'kind':'blendShape','name':'Smile','weight':60}]}";
         private JObject Apply(JToken ticket)=>UnityModelAgent.Run(root,
             new JObject { ["mode"]="character",["action"]="apply",["ticket"]=ticket }.ToString());

@@ -9,15 +9,48 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Inspect live blend weights and immutable mesh skinning data without baking a pose.</summary>
     public static class UnityCharacterSkin
     {
+        /// <summary>Y-up, Z-forward head bind space. Positive cheek/jaw inset narrows the
+        /// silhouette; positive chin drop lengthens it. Blend shape deltas remain additive.</summary>
+        public static Mesh FaceContourCopy(SkinnedMeshRenderer skin,Transform head,int faceSlot,
+            float eyeY,float chinY,float halfWidth,float cheekInset,float jawInset,float chinDrop)
+        {
+            float h=eyeY-chinY;
+            if (!skin || !head || !skin.sharedMesh || !float.IsFinite(h) || h<=0 ||
+                !float.IsFinite(halfWidth) || halfWidth<=0 || !float.IsFinite(cheekInset+jawInset+chinDrop) ||
+                Mathf.Abs(cheekInset)>.18f*halfWidth || Mathf.Abs(jawInset)>.18f*halfWidth ||
+                Mathf.Abs(chinDrop)>.12f*h)
+                throw new ArgumentException("shape.skin.face: check landmarks and offsets.");
+            var mesh=skin.sharedMesh;
+            if (faceSlot<0 || faceSlot>=mesh.subMeshCount || !mesh.isReadable || mesh.vertexCount>1000000)
+                throw new ArgumentException("shape.skin.face: expected a readable face surface.");
+            var allowed=new HashSet<int>(mesh.GetIndices(faceSlot));
+            for (int i=0;i<mesh.subMeshCount;i++)
+                if (i!=faceSlot) allowed.ExceptWith(mesh.GetIndices(i));
+            float Ramp(float a,float b,float x)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
+            Vector3 Field(Vector3 p)
+            {
+                float t=(p.y-chinY)/h,x=Mathf.Abs(p.x)/halfWidth;
+                float front=Ramp(.05f,.42f,p.z/h);
+                float cheek=Ramp(.26f,.56f,t)*Ramp(.8f,.56f,t)*Ramp(.44f,.82f,x);
+                float jaw=Ramp(.02f,.26f,t)*Ramp(.54f,.26f,t)*Ramp(.32f,.62f,x);
+                float chin=Ramp(.27f,0,t)*Ramp(.72f,.22f,x);
+                return front*new Vector3(-Mathf.Sign(p.x)*(cheekInset*cheek+jawInset*jaw),-chinDrop*chin,0);
+            }
+            return OffsetCore(skin,head,Field,Mathf.Max(h,halfWidth)*.4f,allowed);
+        }
+
         /// <summary>Return a caller-owned copy. The offset field receives bind-space positions
         /// relative to the selected joint, in joint coordinates. Authored shading is preserved.</summary>
         public static Mesh OffsetCopy(SkinnedMeshRenderer skin,Transform anchor,
-            Func<Vector3,Vector3> offset,float maxDistance)
+            Func<Vector3,Vector3> offset,float maxDistance)=>OffsetCore(skin,anchor,offset,maxDistance,null);
+
+        private static Mesh OffsetCore(SkinnedMeshRenderer skin,Transform anchor,
+            Func<Vector3,Vector3> offset,float maxDistance,HashSet<int> allowed)
         {
             if (!skin || !anchor || !skin.sharedMesh || offset==null || !float.IsFinite(maxDistance) || maxDistance<=0)
                 throw new ArgumentException("shape.skin.offset: specify mesh, joint, field and displacement budget.");
             var source=skin.sharedMesh;
-            if (!source.isReadable || source.blendShapeCount!=0 || source.vertexCount>1000000)
+            if (!source.isReadable || (allowed==null && source.blendShapeCount!=0) || source.vertexCount>1000000)
                 throw new ArgumentException("shape.skin.offset: require readable unshaped mesh up to 1M vertices.");
             var bones=skin.bones;
             int index=Array.IndexOf(bones,anchor);
@@ -31,6 +64,7 @@ namespace SceneReplay.Unity.Editor
             bool moved=false;
             for (int i=0;i<points.Length;i++)
             {
+                if (allowed!=null && !allowed.Contains(i)) continue;
                 var delta=offset(bind.MultiplyPoint3x4(points[i]));
                 if (!float.IsFinite(delta.sqrMagnitude) || delta.magnitude>maxDistance)
                     throw new ArgumentException("shape.skin.offset: displacement outside budget.");
