@@ -856,6 +856,41 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void LayoutUndoKeepsPendingPrefabChildValues()
+        {
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","LayoutUndo"));
+            try
+            {
+                var seed=new GameObject("Bundle");
+                seed.transform.SetParent(root.transform,false);
+                b.SetParent(seed.transform,false);
+                var asset=PrefabUtility.SaveAsPrefabAsset(seed,folder+"/Bundle.prefab");
+                Object.DestroyImmediate(seed);
+                b=((GameObject)PrefabUtility.InstantiatePrefab(asset)).transform;
+                b.SetParent(root.transform,false);
+                b.position=Vector3.right*6;
+                var child=b.GetChild(0);
+                child.localRotation=Quaternion.Euler(0,20,0);
+                child.GetComponent<Collider>().enabled=false;
+                var before=UnitySelectionStamp.Capture(root);
+                var plan=UnitySceneFleet.Run(root,Layout());
+                UnityEditPreview.Apply(root,(string)plan["ticket"]);
+                var after=UnitySelectionStamp.Capture(root);
+                Assert.AreNotEqual(before,after);
+                Undo.PerformUndo();
+                Assert.AreEqual(before,UnitySelectionStamp.Capture(root));
+                Assert.IsFalse(child.GetComponent<Collider>().enabled);
+                Undo.PerformRedo();
+                Assert.AreEqual(after,UnitySelectionStamp.Capture(root));
+            }
+            finally
+            {
+                if (b) Object.DestroyImmediate(b.gameObject);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [Test]
         public void UsesWorldBoundsOfUnequalAssetsWithSingleUndo()
         {
             var plan=UnitySceneFleet.Run(root,Layout());
