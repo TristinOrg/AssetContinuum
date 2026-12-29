@@ -705,6 +705,32 @@ namespace SceneReplay.Unity.Editor
                         throw new ArgumentException("shape.scene.precision: alignment exceeds world coordinate precision.");
                 RequireClear(i,destination);
                 next[i]+=delta;
+                var frame=parts[i].parent;
+                if (frame)
+                {
+                    // A distant rotated parent can lose more than the commit tolerance
+                    // when Unity converts a world position back into local coordinates.
+                    var local=frame.InverseTransformPoint(next[i]);
+                    var restored=frame.TransformPoint(local);
+                    var matrix=frame.localToWorldMatrix;
+                    // Mixed axes can cancel even when the position round-trip
+                    // happens to look exact. Bound the cancelled contributions
+                    // at float precision before trusting a renderer bounds update.
+                    for (int row=0;row<3;row++)
+                    {
+                        float sum=0,absolute=0;
+                        for (int col=0;col<3;col++)
+                        {
+                            float contribution=matrix[row,col]*local[col];
+                            sum+=contribution;
+                            absolute+=Mathf.Abs(contribution);
+                        }
+                        if ((absolute-Mathf.Abs(sum))*1.1920929e-7f>1e-4f)
+                            throw new ArgumentException("shape.scene.precision: move the rotated parent closer to the group before arranging it.");
+                    }
+                    if (!((restored-next[i]).sqrMagnitude<=1e-8f))
+                        throw new ArgumentException("shape.scene.precision: parent transform cannot represent the target position.");
+                }
                 destinations[i]=destination;
                 int members=Traverse(parts[i].gameObject).Count();
                 inScope+=members;

@@ -869,6 +869,36 @@ namespace SceneReplay.Unity.Tests
             Undo.PerformUndo();
         }
 
+        [Test]
+        public void DistantRotatedParentCannotIssueAnUnrepresentablePosition()
+        {
+            root.transform.rotation=Quaternion.Euler(0,29,0);
+            root.transform.localScale=new Vector3(2,1,.5f);
+            a.position=Vector3.right*5000;
+            b.position=Vector3.right*5008;
+            c.position=Vector3.right*5003;
+            var request=GuardedLayout();
+            request["skipObstacles"]=true;
+            var start=b.position;
+            int refused=0;
+            for (int i=0;i<10;i++)
+            {
+                request["clearance"]=.1f+i*.001f;
+                JObject plan;
+                try { plan=UnitySceneFleet.Run(root,request); }
+                catch (ArgumentException e)
+                {
+                    StringAssert.Contains("shape.scene.precision",e.Message);
+                    refused++;
+                    continue;
+                }
+                UnityEditPreview.Apply(root,(string)plan["ticket"]);
+                Undo.PerformUndo();
+                Assert.AreEqual(start,b.position);
+            }
+            Assert.Greater(refused,0);
+        }
+
         [TestCase(0f)]
         [TestCase(40f)]
         [TestCase(5000f)]
