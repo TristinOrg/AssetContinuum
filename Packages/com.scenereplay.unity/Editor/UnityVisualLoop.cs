@@ -130,11 +130,7 @@ namespace SceneReplay.Unity.Editor
                 UnityModelEdit.Commit(()=>
                 {
                     var owner=PrefabUtility.GetOutermostPrefabInstanceRoot(root);
-                    var prefabNodes=(owner ? owner : root).GetComponentsInChildren<Transform>(true)
-                        .Where(t=>PrefabUtility.IsPartOfPrefabInstance(t))
-                        .SelectMany(t=>new UnityEngine.Object[]{t.gameObject,t}).ToArray();
-                    if (prefabNodes.Length>0)
-                        Undo.RegisterCompleteObjectUndo(prefabNodes,"Preserve live Prefab state");
+                    UnityModelEdit.PreservePrefabState(owner ? owner : root);
                     var current=Observe(root,frame);
                     foreach (var step in steps) current=step.Execute(root,frame,current);
                     validation.Evaluate(current);

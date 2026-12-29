@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -86,8 +87,20 @@ namespace SceneReplay.Unity.Editor
 
         internal void Write()
         {
+            foreach (var owner in changes.Select(c=>c.PrefabOwner).Where(o=>o).Distinct())
+                PreservePrefabState(owner);
             foreach (var change in changes) change.Write();
             applied = true;
+        }
+
+        // Restoring a Prefab override can reload siblings with pending script edits.
+        internal static void PreservePrefabState(GameObject root)
+        {
+            var prefabNodes=root.GetComponentsInChildren<Transform>(true)
+                .Where(t=>PrefabUtility.IsPartOfPrefabInstance(t))
+                .SelectMany(t=>new UnityEngine.Object[]{t.gameObject,t}).ToArray();
+            if (prefabNodes.Length>0)
+                Undo.RegisterCompleteObjectUndo(prefabNodes,"Preserve live Prefab state");
         }
 
         internal static void Commit(Action write)
@@ -116,6 +129,7 @@ namespace SceneReplay.Unity.Editor
         private sealed class Change
         {
             private readonly Transform target, parent;
+            internal GameObject PrefabOwner=>PrefabUtility.GetOutermostPrefabInstanceRoot(target);
             private readonly string before, after;
             private readonly Vector3 position, scale, nextPosition, nextScale, nextEuler;
             private readonly Quaternion rotation;

@@ -108,6 +108,24 @@ namespace SceneReplay.Unity.Tests
                     PrefabUtility.RecordPrefabInstancePropertyModifications(right);
                 }
                 CheckUniformErrors();
+                var stamp=UnitySelectionStamp.Capture(root);
+                JObject Vec(Vector3 v)=>new JObject { ["x"]=v.x,["y"]=v.y,["z"]=v.z };
+                JObject Restore(Transform part)
+                {
+                    Assert.IsTrue(root.GetComponent<UnityShapeModel>().TryGetNodeId(part,out var id));
+                    return new JObject { ["kind"]="updateNode",["nodeId"]=id,
+                        ["update"]=new JObject { ["transform"]=new JObject {
+                            ["position"]=Vec(part.localPosition),["eulerAngles"]=Vec(part.localEulerAngles),
+                            ["scale"]=Vec(Vector3.one) } } };
+                }
+                var patch=new JObject { ["schema"]="scenereplay.patch/1.0",
+                    ["operations"]=new JArray(Restore(left),Restore(right)) };
+                var ticket=JObject.Parse(UnityEditPreview.Preview(root,patch.ToString()));
+                UnityEditPreview.Apply(root,(string)ticket["ticket"]);
+                Assert.AreEqual(Vector3.one,left.localScale);
+                Assert.AreEqual(Vector3.one,right.localScale);
+                Undo.PerformUndo();
+                Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
                 Assert.AreSame(source,PrefabUtility.GetCorrespondingObjectFromSource(left.gameObject));
                 Assert.AreSame(source,PrefabUtility.GetCorrespondingObjectFromSource(right.gameObject));
             }
