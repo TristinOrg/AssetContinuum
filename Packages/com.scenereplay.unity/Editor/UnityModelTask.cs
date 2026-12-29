@@ -47,6 +47,10 @@ namespace SceneReplay.Unity.Editor
                     root = Selection.activeGameObject;
                 }
                 var baseline = UnityQualityBaseline.Capture(root);
+                var batch = steps.Count > 1 && steps.All(step =>
+                    step is JObject item && item.Count == 1 && item["instruction"]?.Type == JTokenType.String &&
+                    ((string)item["instruction"]).Count(c => c == '@') == 2)
+                    ? new UnityModelPlanner.RegionBatch(root) : null;
                 foreach (var step in steps)
                 {
                     if (step is not JObject fields || fields.Count != 1)
@@ -65,7 +69,7 @@ namespace SceneReplay.Unity.Editor
                     string value = action.Value.ToString();
                     JObject plan = action.Name switch
                     {
-                        "instruction" => UnityModelPlanner.Plan(root,value),
+                        "instruction" => UnityModelPlanner.Plan(root,value,null,batch),
                         "cage" => UnityCageEdit.Preview(root,value),
                         "vertices" => UnityRegionEdit.Preview(root,value),
                         "graph" => UnityParameterGraph.Preview(root,value),

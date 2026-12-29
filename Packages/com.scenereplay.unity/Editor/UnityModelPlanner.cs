@@ -54,8 +54,37 @@ namespace SceneReplay.Unity.Editor
             row["worldSize"] = UnityMeshRegions.Vec(bounds.size);
         }
 
+        // Only a synchronous instruction-only transaction may reuse its starting signature.
+        internal sealed class RegionBatch
+        {
+            private readonly UnityMeshRegions initial;
+            private readonly string geometry;
+            internal RegionBatch(GameObject root)
+            {
+                initial = new UnityMeshRegions(root, null);
+                geometry = UnitySelectionStamp.MeshContent(initial.Mesh);
+            }
+
+            internal bool Matches(UnityMeshRegions current, string expected)
+            {
+                if (expected != geometry || initial.Filter != current.Filter ||
+                    initial.Parts.Count != current.Parts.Count) return false;
+                for (int i = 0; i < initial.Parts.Count; i++)
+                {
+                    var a = initial.Parts[i];
+                    var b = current.Parts[i];
+                    if (a.Id != b.Id || a.Degenerate != b.Degenerate ||
+                        !a.Vertices.SequenceEqual(b.Vertices) || !a.Faces.SequenceEqual(b.Faces)) return false;
+                }
+                return true;
+            }
+        }
+
         /// <summary>Return an inspectable plan and single-use preview. Never apply automatically.</summary>
-        public static JObject Plan(GameObject root, string text, string focus = null)
+        public static JObject Plan(GameObject root, string text, string focus = null) =>
+            Plan(root, text, focus, null);
+
+        internal static JObject Plan(GameObject root, string text, string focus, RegionBatch batch)
         {
             if (string.IsNullOrWhiteSpace(text) || text.Length > 256) throw new ArgumentException("Supply one short instruction.");
             string prompt = Regex.Replace(text.Trim().ToLowerInvariant(), @"\s+", "");
@@ -77,7 +106,10 @@ namespace SceneReplay.Unity.Editor
             };
             var scan = new UnityMeshRegions(root, focus);
             string geometry = UnitySelectionStamp.MeshContent(scan.Mesh);
-            if (match.Groups["geometry"].Success && match.Groups["geometry"].Value != geometry)
+            string expected = match.Groups["geometry"].Value;
+            if (batch != null && (!match.Groups["instance"].Success || !batch.Matches(scan, expected)))
+                throw new ArgumentException("shape.region.stale: Batch input or mesh regions changed. Inspect again.");
+            if (batch == null && match.Groups["geometry"].Success && expected != geometry)
                 throw new ArgumentException("shape.region.stale: Mesh data changed. Inspect scene-regions and confirm a new selection.");
             string instance = InstanceKey(scan.Filter);
             if (match.Groups["instance"].Success && match.Groups["instance"].Value != instance)

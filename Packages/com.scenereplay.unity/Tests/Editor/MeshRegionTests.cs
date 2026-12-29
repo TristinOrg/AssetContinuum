@@ -636,6 +636,33 @@ namespace SceneReplay.Unity.Tests
             Assert.AreSame(mesh,root.GetComponent<MeshFilter>().sharedMesh);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void GuardedInstructionBatchChecksOriginalSelectionAndUndoesTogether(bool stale)
+        {
+            Chair();
+            UnityNativeBinding.Bind(root);
+            var rows=UnityModelPlanner.InspectGuarded(root)["regions"];
+            var second=(string)rows[1]["guardedId"];
+            if (stale) second="r1@"+new string('0',32)+"@"+second.Split('@')[2];
+            var task=new JObject { ["steps"]=new JArray(
+                new JObject { ["instruction"]="scale "+rows[0]["guardedId"]+" wider 5%" },
+                new JObject { ["instruction"]="scale "+second+" wider 5%" }) };
+            if (stale)
+                StringAssert.Contains("shape.region.stale",Assert.Throws<ArgumentException>(()=>
+                    UnityModelTask.Run(root,task.ToString())).Message);
+            else
+            {
+                var result=UnityModelTask.Run(root,task.ToString());
+                Assert.IsTrue((bool)result["accepted"],result.ToString());
+                var after=UnityMeshRegions.Inspect(root)["regions"];
+                for (int i=0;i<2;i++)
+                    Assert.AreEqual(1.05f*(float)rows[i]["size"][0],(float)after[i]["size"][0],.00001f);
+                Undo.PerformUndo();
+            }
+            Assert.AreSame(mesh,root.GetComponent<MeshFilter>().sharedMesh);
+        }
+
         [Test]
         public void TaskRevertsRejectedAndInvalidPlans()
         {
