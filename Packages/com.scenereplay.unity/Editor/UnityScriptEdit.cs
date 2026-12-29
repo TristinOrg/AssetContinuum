@@ -68,7 +68,7 @@ namespace SceneReplay.Unity.Editor
             var saved = (focus as JObject)?["bookmark"] != null ? focus.DeepClone() : null;
             var target = Resolve(root, saved ?? focus);
             var box = FittedBox(target, refitBox);
-            var patch = Measure(target, script, intent, box);
+            var patch = Measure(target, script, intent, box, CheckLinks(target));
             if (saved != null)
             {
                 // Isolated local scripts cannot depend on siblings. Keep the original selection as
@@ -107,17 +107,18 @@ namespace SceneReplay.Unity.Editor
                     instances.Count(b => b && a.transform.IsChildOf(b.transform)) != 1))
                 throw new ArgumentException("shape.script.batch: select 1 to 32 disjoint instances under this root.");
 
-            var stamp = UnitySelectionStamp.Capture(root);
             var targets = instances.Select(go => Resolve(go, focus)).ToArray();
             if (targets.Sum(target => (long)target.Mesh.vertexCount) > 600000)
                 throw new ArgumentException("shape.script.limit: split batches above 600000 vertices.");
             var boxes = targets.Select(t => FittedBox(t, refitBox, allowMissingBox)).ToArray();
+            var links = targets.Select(CheckLinks).ToArray();
+            var stamp = UnitySelectionStamp.Capture(root);
             var changes = new JArray();
             var writes = new Action[targets.Length];
             for (int i = 0; i < targets.Length; i++)
             {
                 var target = targets[i];
-                var patch = Measure(target, script, intent, boxes[i]);
+                var patch = Measure(target, script, intent, boxes[i], links[i]);
                 patch.Report["instance"] = UnitySessionId.Of(target.Root);
                 writes[i] = target.Prepare(patch.Report, patch.Write, patch.Finish);
                 changes.Add(patch.Report);
@@ -172,16 +173,22 @@ namespace SceneReplay.Unity.Editor
             return new UnityMeshEdit.Target(root, focus);
         }
 
-        static Patch Measure(UnityMeshEdit.Target target, Func<GameObject, bool> script, ExpectedPosition intent,
-            BoxCollider box = null)
+        // Reject known-incompatible batches before any user callback or trial Undo.
+        static int CheckLinks(UnityMeshEdit.Target target)
         {
-            if (script == null || intent == null)
-                throw new ArgumentException("shape.script.input: require a script and independent intent.");
             var colliders = target.Filter.GetComponents<MeshCollider>();
             if (colliders.Length > 1 || colliders.Any(c => c.sharedMesh != target.Mesh))
                 throw new ArgumentException("shape.script.collider: require at most one linked mesh collider.");
             // Even the isolated callback opens an Undo group. Check before invoking it.
             target.RequireSafePrefabUndo();
+            return colliders.Length;
+        }
+
+        static Patch Measure(UnityMeshEdit.Target target, Func<GameObject, bool> script, ExpectedPosition intent,
+            BoxCollider box, int linkedCount)
+        {
+            if (script == null || intent == null)
+                throw new ArgumentException("shape.script.input: require a script and independent intent.");
             var scene = EditorSceneManager.NewPreviewScene();
             Mesh input = null;
             Undo.IncrementCurrentGroup();
@@ -193,13 +200,13 @@ namespace SceneReplay.Unity.Editor
                 var filter = proxy.GetComponent<MeshFilter>();
                 input = UnityMeshEdit.EditableCopy(target.Mesh);
                 filter.sharedMesh = input;
-                if (colliders.Length == 1) proxy.AddComponent<MeshCollider>().sharedMesh = input;
+                if (linkedCount == 1) proxy.AddComponent<MeshCollider>().sharedMesh = input;
                 if (!script(proxy))
                     throw new InvalidOperationException("shape.script.refused: script declined the isolated mesh.");
                 if (!filter || !filter.sharedMesh || !filter.sharedMesh.isReadable ||
                     proxy.transform.parent || proxy.transform.childCount != 0 ||
                     proxy.transform.localToWorldMatrix != Matrix4x4.identity || !proxy.activeSelf ||
-                    proxy.GetComponents<Component>().Length != 2 + colliders.Length)
+                    proxy.GetComponents<Component>().Length != 2 + linkedCount)
                     throw new InvalidOperationException("shape.script.scope: expected only a local mesh edit.");
                 return new Patch(target, filter.sharedMesh, intent, box);
             }

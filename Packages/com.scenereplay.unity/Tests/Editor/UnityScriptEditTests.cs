@@ -443,6 +443,7 @@ namespace SceneReplay.Unity.Tests
         [TestCase("reject")]
         [TestCase("trigger")]
         [TestCase("late")]
+        [TestCase("brokenLink")]
         public void BatchBoxFitChecksEveryTargetAndRollsBackTogether(string scenario)
         {
             var group = new GameObject("Pair");
@@ -463,6 +464,16 @@ namespace SceneReplay.Unity.Tests
                 check: () => AllFit() && scenario != "reject");
             try
             {
+                if (scenario == "brokenLink")
+                {
+                    second.GetComponent<MeshCollider>().sharedMesh = null;
+                    var stale = UnitySelectionStamp.Capture(group);
+                    var error = Assert.Throws<ArgumentException>(() => Preview());
+                    StringAssert.Contains("shape.script.collider", error.Message);
+                    Assert.Zero(calls);
+                    Assert.AreEqual(stale, UnitySelectionStamp.Capture(group));
+                    return;
+                }
                 if (scenario == "trigger")
                 {
                     last.isTrigger = true;
