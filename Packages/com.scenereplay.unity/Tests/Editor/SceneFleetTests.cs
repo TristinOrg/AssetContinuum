@@ -851,6 +851,33 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(new Vector3(3.5f,2,0),c.position);
         }
 
+        [TestCase(0f)]
+        [TestCase(40f)]
+        public void RotatedParentKeepsFractionalObstacleClearance(float origin)
+        {
+            root.transform.rotation=Quaternion.Euler(0,29,0);
+            root.transform.localScale=new Vector3(2,1,.5f);
+            a.position=Vector3.right*origin;
+            b.position=Vector3.right*(origin+8);
+            c.position=Vector3.right*(origin+3);
+            root.transform.position=Vector3.right*origin;
+            var request=GuardedLayout();
+            request["skipObstacles"]=true;
+            var start=b.position;
+            for (int i=0;i<10;i++)
+            {
+                float clearance=.1f+i*.001f;
+                request["clearance"]=clearance;
+                var plan=UnitySceneFleet.Run(root,request);
+                UnityEditPreview.Apply(root,(string)plan["ticket"]);
+                float distance=b.GetComponent<Renderer>().bounds.min.x-c.GetComponent<Renderer>().bounds.max.x;
+                Assert.GreaterOrEqual(distance,clearance);
+                Assert.Less(distance-clearance,.0001f);
+                Undo.PerformUndo();
+                Assert.AreEqual(start,b.position);
+            }
+        }
+
         [Test]
         public void AdvancesPastChainedObstaclesInReverseOrderWithinTravelLimit()
         {

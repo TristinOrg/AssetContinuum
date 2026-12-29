@@ -652,6 +652,22 @@ namespace SceneReplay.Unity.Editor
                         if (j<0) break;
                         float shift=boxes[j].max[axis]+clearance-candidate.min[axis];
                         if (shift<=0) break;
+                        // Subtracting world coordinates can round a forward skip back inside
+                        // the forbidden gap. Preserve exact placements (and travel limits)
+                        // when the requested contact is representable without a round trip.
+                        float contact=boxes[j].max[axis]+clearance;
+                        var parent=parts[i].parent;
+                        bool transformed=parent && (parent.rotation!=Quaternion.identity ||
+                            parent.lossyScale!=Vector3.one);
+                        if (transformed || (double)contact-boxes[j].max[axis]!=clearance ||
+                            boxes[i].min[axis]+(delta[axis]+shift)!=contact)
+                        {
+                            float magnitude=Mathf.Max(1f,Mathf.Max(Mathf.Abs(contact),Mathf.Abs(boxes[i].center[axis])));
+                            float margin=Mathf.Min(0.00005f,magnitude*4.7683716e-7f);
+                            var padded=delta;
+                            padded[axis]+=shift+margin;
+                            if (padded.magnitude<=limit) shift+=margin;
+                        }
                         delta[axis]+=shift;
                         extra[i]+=shift;
                     }
