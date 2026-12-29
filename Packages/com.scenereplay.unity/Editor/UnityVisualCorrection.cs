@@ -57,7 +57,8 @@ namespace SceneReplay.Unity.Editor
                 return true;
             }
 
-            void Try(float[] candidate,int pass)
+            float guideScore=initial.Score,guideDelta=0;
+            void Try(float[] candidate,int pass,bool probe=false)
             {
                 if (candidate==null || Exhausted() || candidate.SequenceEqual(values) || best.Score>=1) return;
                 evaluations++;
@@ -79,6 +80,13 @@ namespace SceneReplay.Unity.Editor
                 var trial=frame.Evaluate(render);
                 remaining-=render.PixelCost;
                 if (budget!=null) budget.Pixels-=render.PixelCost;
+                // A temporary view regression can locate the peak between two probes.
+                // Only Safe trials may become edits or appear in the accepted steps.
+                if (probe && trial.Score>guideScore && !(bool)trial.Report["clipped"])
+                {
+                    guideScore=trial.Score;
+                    guideDelta=candidate[0];
+                }
                 if (trial.Score<=best.Score+Epsilon || !Safe(trial)) return;
                 values=candidate;
                 best=trial;
@@ -109,25 +117,25 @@ namespace SceneReplay.Unity.Editor
                     int axisSteps=steps.Count;
                     best=initial;
                     values=new float[controls.Count];
-                    Try(controls.UniformEstimate(initial),pass);
                     // Overlapping silhouettes can leave too few isolated views for area fitting.
                     // Probe a linked scale around the best uniform solution without carrying translation.
-                    float Mean()=> (values[0]+values[1]+values[2])/3f;
                     void Probe(float d)
                     {
-                        if (Mathf.Abs(d)<=.5f && d!=0) Try(new[]{d,d,d,0f,0f,0f},pass);
+                        if (Mathf.Abs(d)<=.5f && d!=0) Try(new[]{d,d,d,0f,0f,0f},pass,true);
                     }
                     if (limit-evaluations>=14)
                     {
                         Probe(increment);
                         Probe(-increment);
-                        for (float radius=increment/2;radius>=increment/64 && !Exhausted() && best.Score<1;radius/=2)
+                        float floor=limit-evaluations>=18 ? increment/512 : increment/64;
+                        for (float radius=increment/2;radius>=floor && !Exhausted() && best.Score<1;radius/=2)
                         {
-                            float center=Mean();
+                            float center=guideDelta;
                             Probe(center-radius);
                             Probe(center+radius);
                         }
                     }
+                    Try(controls.UniformEstimate(initial),pass);
                     if (best.Score<=axisBest.Score+Epsilon)
                     {
                         best=axisBest;

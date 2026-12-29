@@ -42,8 +42,9 @@ namespace SceneReplay.Unity.Tests
         [TearDown] public void End()=>Object.DestroyImmediate(root);
         private JObject Preview()=>UnityModelAgent.Run(root,request.ToString());
 
-        [Test]
-        public void OverlappingPartsRecoverUniformScaleWithoutUsingHoldout()
+        [TestCase(.8f,1.2f)]
+        [TestCase(.87f,1.13f)]
+        public void OverlappingPartsRecoverUniformScaleWithoutUsingHoldout(float small,float large)
         {
             left.localScale=Vector3.one;
             left.localPosition=-.275f*Vector3.right;
@@ -51,16 +52,16 @@ namespace SceneReplay.Unity.Tests
             request["reference"]=UnityVisualReference.Run(root,new JObject { ["action"]="capture" })["reference"];
             request["maxRounds"]=3;
             request["passes"]=2;
-            CheckUniformErrors();
+            CheckUniformErrors(small,large);
         }
 
         [Test]
         public void IsolatedUniformErrorsUseTrainingAreasAndValidateAnIndependentView()=>CheckUniformErrors();
 
-        private void CheckUniformErrors()
+        private void CheckUniformErrors(float small=.8f,float large=1.2f)
         {
-            left.localScale=Vector3.one*.8f;
-            right.localScale=Vector3.one*1.2f;
+            left.localScale=Vector3.one*small;
+            right.localScale=Vector3.one*large;
             request.Remove("checks");
             request["minIoU"]=.95;
             var stamp=UnitySelectionStamp.Capture(root);
