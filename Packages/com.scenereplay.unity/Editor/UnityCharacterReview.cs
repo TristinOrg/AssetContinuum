@@ -30,7 +30,7 @@ namespace SceneReplay.Unity.Editor
             new("shape.character.review: "+reason);
 
         internal static JObject Capture(GameObject root,string view,Transform[] joints=null,
-            Pose[] before=null,Pose[] after=null)
+            Pose[] before=null,Pose[] after=null,GameObject candidate=null,bool includeImage=true)
         {
             var rig=UnityCharacterRig.Resolve(root);
             Transform Joint(Bone key)=>rig.TryGetValue(key,out var t) ? t : null;
@@ -69,9 +69,15 @@ namespace SceneReplay.Unity.Editor
                 var indices=joints?.Select((joint,index)=>(joint,index)).ToDictionary(p=>p.joint,p=>p.index);
                 bool found=false;
                 var box=new Bounds();
-                GameObject Surfaces(Pose[] pose)
+                GameObject Surfaces(GameObject subject,Pose[] pose)
                 {
                     var group=New("Surfaces");
+                    // Remove placement only. Keep differences in height, scale and joint positions.
+                    if (subject!=root)
+                    {
+                        var rotation=root.transform.rotation*Quaternion.Inverse(subject.transform.rotation);
+                        group.transform.SetPositionAndRotation(origin-rotation*subject.transform.position,rotation);
+                    }
                     var proxies=new Dictionary<Transform,Transform>();
                     Transform Proxy(Transform source)
                     {
@@ -92,7 +98,8 @@ namespace SceneReplay.Unity.Editor
 
                     int remaining=1000000,limit=256;
                     var block=new MaterialPropertyBlock();
-                    foreach (var source in root.GetComponentsInChildren<Renderer>())
+                    bool populated=false;
+                    foreach (var source in subject.GetComponentsInChildren<Renderer>())
                     {
                         if (!source.enabled || source.forceRenderingOff) continue;
                         var skin=source as SkinnedMeshRenderer;
@@ -150,11 +157,14 @@ namespace SceneReplay.Unity.Editor
                             if (!found) box=new Bounds(point,Vector3.zero);
                             else box.Encapsulate(point);
                             found=true;
+                            populated=true;
                         }
                     }
+                    if (!populated) throw Error("no visible character surfaces on "+subject.name);
                     return group;
                 }
-                var groups=joints==null ? new[]{Surfaces(null)} : new[]{Surfaces(before),Surfaces(after)};
+                var groups=candidate ? new[]{Surfaces(root,null),Surfaces(candidate,null)} :
+                    joints==null ? new[]{Surfaces(root,null)} : new[]{Surfaces(root,before),Surfaces(root,after)};
                 if (!found || box.size.y<1e-5f) throw Error("no visible character surfaces.");
                 bool turn=view=="turnaround";
                 float span=Mathf.Max(box.size.x,box.size.y)*1.075f;
@@ -202,25 +212,30 @@ namespace SceneReplay.Unity.Editor
                 rt=RenderTexture.GetTemporary(Size,Size,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,4);
                 cam.targetTexture=rt;
                 // Share one scale across projections and one frame across both animation samples.
-                var views=turn ? new JArray("front","yaw90","back","yaw270") :
+                var views=candidate && view=="portrait" ? new JArray("front","yaw45","yaw90","yaw270") :
+                    turn ? new JArray("front","yaw90","back","yaw270") :
                     joints==null ? new JArray(view) : new JArray("before","after");
-                pixels=new Texture2D(Size*views.Count,Size,TextureFormat.RGB24,false);
+                pixels=new Texture2D(Size*views.Count,Size*(candidate ? 3 : 1),TextureFormat.RGB24,false);
+                int rows=candidate ? 2 : 1;
+                for (int row=0;row<rows;row++)
                 for (int i=0;i<views.Count;i++)
                 {
                     if (groups.Length>1)
-                        foreach (var group in groups) group.SetActive(group==groups[i]);
-                    var angle=turn ? Quaternion.AngleAxis(i*90,up)*frame : frame;
+                        foreach (var group in groups) group.SetActive(group==groups[candidate ? row : i]);
+                    float yaw=turn ? i*90 : candidate ? new[]{0,45,90,270}[i] : 0;
+                    var angle=Quaternion.AngleAxis(yaw,up)*frame;
                     cam.transform.SetPositionAndRotation(pivot-angle*Vector3.forward*distance,angle);
                     cam.Render();
                     RenderTexture.active=rt;
-                    pixels.ReadPixels(new Rect(0,0,Size,Size),i*Size,0);
+                    pixels.ReadPixels(new Rect(0,0,Size,Size),i*Size,candidate ? (2-row)*Size : 0);
                 }
                 pixels.Apply(false,false);
                 cam.targetTexture=null;
                 var data=pixels.GetPixels32();
+                for (int row=0;row<rows;row++)
                 for (int pane=0;pane<views.Count;pane++)
                 {
-                    int first=pane*Size;
+                    int first=pane*Size+(candidate ? (2-row)*Size*pixels.width : 0);
                     bool visible=false;
                     for (int y=0;y<Size && !visible;y++)
                     for (int x=0;x<Size;x++)
@@ -231,6 +246,7 @@ namespace SceneReplay.Unity.Editor
                         }
                     if (!visible) throw Error("empty material view: "+views[pane]);
                 }
+                if (candidate) return UnityCharacterComparison.Measure(pixels,data,views,span,includeImage);
                 return new JObject { ["mimeType"]="image/png",["imageBase64"]=Convert.ToBase64String(pixels.EncodeToPNG()),
                     ["views"]=views,
                     ["renderer"]="material",["width"]=pixels.width,["height"]=Size };

@@ -48,6 +48,8 @@ Python SDK 可用 `snapshot = await sdk.part_snapshot({"exactName": "Coffee"})` 
 
 先用 `python tools/scenereplay_doctor.py --require-mcp` 检查当前仓库的依赖、锁文件与桥接脚本。它不会启动 Unity。下文每个 JSON 对象单独序列化后传给 `scenereplay_agent` 的 `json` 字符串参数。请换成当前选择的 ID、尺寸和参考图。
 
+**两版角色的材质对照**　选中基线，在 `scenereplay_agent` 传 `{"mode":"character","action":"compare","candidate":"Assets/Edited.prefab","view":"portrait","includeImage":true}`。默认 `turnaround` 为全身四面，`portrait` 为正面、45° 和两侧，需要基线头骨。默认只返回各视角平均 RGB 绝对差、通道差至少 8/255 的像素数及左上为原点的 `boundsXYWH`。开启图片后，PNG 三行依次为基线、候选和最大通道差放大四倍。需图形设备和相同姿势。忽略根平移、旋转，保留比例差异。渲染噪声不代表模型变化。
+
 **先预览，再提交。** 下列静态编辑请求返回 `ticket` 时，保持原选择，用 `scenereplay_apply` 传入 `{"ticket":"返回的票据"}`。票据单次有效。新预览可能清除旧票据，源对象或材质变动后应重新预览。应用后可用 Unity Undo 撤销。`character` 和 `agent/preview` 各有独立应用入口。
 
 ### 从未知 FBX 选到可编辑部件

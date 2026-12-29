@@ -155,6 +155,8 @@ namespace SceneReplay.Unity.Editor
                     request.Remove("mode");
                     return UnityMeshEdit.Run(selection,request);
             }
+            if ((string)request["mode"]=="character" && (string)request["action"]=="compare")
+                return UnityCharacterComparison.Run(selection,request);
             if ((string)request["mode"]=="character")
                 return (string)request["action"]=="save"
                     ? UnityCharacterAssets.Run(selection,request) : UnityCharacterAgent.Run(selection,request);

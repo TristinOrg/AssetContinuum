@@ -1,0 +1,69 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using SceneReplay.Unity.Editor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object=UnityEngine.Object;
+
+namespace SceneReplay.Unity.Tests
+{
+    public sealed class UnityCharacterComparisonTests
+    {
+        [TestCase("../Assets/a.prefab")]
+        [TestCase("Assets/../outside.prefab")]
+        [TestCase("Assets/missing.prefab")]
+        public void InvalidCandidateCannotFallBackToSelection(string path)
+        {
+            using var sample=new SkinnedSample();
+            Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(sample.Root,
+                "{'mode':'character','action':'compare','candidate':'"+path+"'}"));
+        }
+
+        [Test]
+        public void SharedFrameKeepsPlacementOutAndShowsScaleAndColorChanges()
+        {
+            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");
+            var a=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var b=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var mat=new Material(Shader.Find("Unlit/Color")) {color=Color.red};
+            var other=new Material(mat) {color=Color.blue};
+            var tex=new Texture2D(2,2);
+            int scenes=EditorSceneManager.previewSceneCount;
+            try
+            {
+                a.GetComponent<Renderer>().sharedMaterial=b.GetComponent<Renderer>().sharedMaterial=mat;
+                b.transform.SetPositionAndRotation(new Vector3(3,4,5),Quaternion.Euler(0,90,0));
+                var same=UnityCharacterComparison.Compare(a,b);
+                Assert.IsNull(same["imageBase64"]);
+                Assert.AreEqual(4,same["metrics"].Count());
+                Assert.IsTrue(same["metrics"].All(m=>(int)m["changedPixels"]==0));
+                b.transform.localScale=Vector3.one*.8f;
+                var scaled=UnityCharacterComparison.Compare(a,b);
+                Assert.IsTrue(scaled["metrics"].All(m=>(int)m["changedPixels"]>0));
+                b.GetComponent<Renderer>().sharedMaterial=other;
+                var diff=UnityCharacterComparison.Compare(a,b,includeImage:true);
+                Assert.IsTrue(diff["metrics"].All(m=>(double)m["meanAbsoluteRgb"]>.1));
+                Assert.IsTrue(tex.LoadImage(Convert.FromBase64String((string)diff["imageBase64"])));
+                Assert.AreEqual(2048,tex.width);
+                Assert.AreEqual(1536,tex.height);
+                Assert.Greater(tex.GetPixel(256,1280).r,.9f);
+                Assert.Greater(tex.GetPixel(256,768).b,.9f);
+                Assert.Greater(tex.GetPixel(256,256).g,.9f);
+                Assert.AreEqual(new Vector3(3,4,5),b.transform.position);
+                b.GetComponent<Renderer>().enabled=false;
+                Assert.Throws<InvalidOperationException>(()=>UnityCharacterComparison.Compare(a,b));
+                Assert.AreEqual(scenes,EditorSceneManager.previewSceneCount);
+            }
+            finally
+            {
+                Object.DestroyImmediate(a);
+                Object.DestroyImmediate(b);
+                Object.DestroyImmediate(mat);
+                Object.DestroyImmediate(other);
+                Object.DestroyImmediate(tex);
+            }
+        }
+    }
+}

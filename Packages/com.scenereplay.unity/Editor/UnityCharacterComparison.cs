@@ -1,0 +1,94 @@
+using System;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace SceneReplay.Unity.Editor
+{
+    /// <summary>Compare two existing characters in the baseline's frame, without changing either.</summary>
+    public static class UnityCharacterComparison
+    {
+        internal static JObject Run(GameObject source,JObject request)
+        {
+            UnityCharacterAgent.Fields(request,"candidate","view","includeImage");
+            if (request["candidate"]?.Type!=JTokenType.String ||
+                request["view"] is JToken view && view.Type!=JTokenType.String ||
+                request["includeImage"] is JToken image && image.Type!=JTokenType.Boolean)
+                throw new ArgumentException("shape.character.compare: expected candidate asset path, optional view and boolean includeImage.");
+            string path=(string)request["candidate"];
+            if (!path.StartsWith("Assets/",StringComparison.Ordinal) || path.Contains('\\') ||
+                path.Split('/').Any(part=>part is "" or "." or ".."))
+                throw new ArgumentException("shape.character.compare: use an Assets/ model or prefab.");
+            var candidate=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            return Compare(source,candidate,(string)request["view"]??"turnaround",(bool?)request["includeImage"]??false);
+        }
+
+        /// <summary>Rows show baseline, candidate and amplified absolute RGB difference.</summary>
+        public static JObject Compare(GameObject baseline,GameObject candidate,string view="turnaround",bool includeImage=false)
+        {
+            if (view is not ("turnaround" or "portrait"))
+                throw new ArgumentException("shape.character.compare: expected turnaround or portrait.");
+            if (!baseline || !candidate || EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new ArgumentException("shape.character.compare: provide two characters in Edit Mode.");
+            var scene=EditorSceneManager.NewPreviewScene();
+            try
+            {
+                GameObject Resolve(GameObject value)
+                {
+                    if (!EditorUtility.IsPersistent(value)) return value;
+                    if (value.transform.parent || !PrefabUtility.IsPartOfPrefabAsset(value))
+                        throw new ArgumentException("shape.character.compare: expected a top-level prefab or model.");
+                    return (GameObject)PrefabUtility.InstantiatePrefab(value,scene);
+                }
+                return UnityCharacterReview.Capture(Resolve(baseline),view,candidate:Resolve(candidate),includeImage:includeImage);
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
+        internal static JObject Measure(Texture2D sheet,Color32[] data,JArray views,float span,bool includeImage)
+        {
+            var metrics=new JArray();
+            int size=sheet.height/3,stride=sheet.width*size;
+            const int threshold=8;
+            for (int pane=0;pane<views.Count;pane++)
+            {
+                long error=0;
+                int changed=0,minX=size,minY=size,maxX=-1,maxY=-1;
+                for (int y=0;y<size;y++)
+                for (int x=0;x<size;x++)
+                {
+                    int i=y*sheet.width+pane*size+x;
+                    var a=data[i+2*stride];
+                    var b=data[i+stride];
+                    int r=Math.Abs(a.r-b.r),g=Math.Abs(a.g-b.g),blue=Math.Abs(a.b-b.b);
+                    int diff=Math.Max(r,Math.Max(g,blue));
+                    error+=r+g+blue;
+                    byte heat=(byte)Math.Min(255,diff*4);
+                    data[i]=new Color32(heat,heat,heat,255);
+                    if (diff<threshold) continue;
+                    changed++;
+                    minX=Math.Min(x,minX);
+                    maxX=Math.Max(x,maxX);
+                    minY=Math.Min(size-y-1,minY);
+                    maxY=Math.Max(size-y-1,maxY);
+                }
+                metrics.Add(new JObject { ["view"]=views[pane],["changedPixels"]=changed,
+                    ["meanAbsoluteRgb"]=error/(765d*size*size),
+                    ["boundsXYWH"]=changed==0 ? null : new JArray(minX,minY,maxX-minX+1,maxY-minY+1) });
+            }
+            var result=new JObject { ["mode"]="character",["action"]="compare",["applied"]=false,
+                ["views"]=views,["span"]=span,["channelThreshold"]=threshold,["metrics"]=metrics,
+                ["width"]=sheet.width,["height"]=sheet.height,["rows"]=new JArray("baseline","candidate","difference") };
+            if (includeImage)
+            {
+                sheet.SetPixels32(data);
+                sheet.Apply(false,false);
+                result["mimeType"]="image/png";
+                result["imageBase64"]=Convert.ToBase64String(sheet.EncodeToPNG());
+            }
+            return result;
+        }
+    }
+}
