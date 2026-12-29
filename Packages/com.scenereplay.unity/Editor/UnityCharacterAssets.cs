@@ -20,6 +20,8 @@ namespace SceneReplay.Unity.Editor
             UnityModelEdit.RequireScene(selected);
             string folder=null;
             bool complete=false;
+            JObject effects=null;
+            PropertyModification[] baseline=null;
             UnityCharacterPoseState pose=null;
             Animator owner=null;
             Avatar originalAvatar=null,savedAvatar=null;
@@ -74,6 +76,13 @@ namespace SceneReplay.Unity.Editor
                     throw new ArgumentException("shape.character.asset: persist transient skin, material and avatar resources before saving.");
                 if (PrefabUtility.IsPartOfPrefabInstance(selected) && !PrefabUtility.IsOutermostPrefabInstanceRoot(selected))
                     throw new ArgumentException("shape.character.asset: select the outermost prefab instance.");
+                var source=PrefabUtility.GetCorrespondingObjectFromSource(selected);
+                if (source)
+                {
+                    baseline=PrefabUtility.GetPropertyModifications(selected) ?? Array.Empty<PropertyModification>();
+                    effects=new JObject { ["source"]=AssetDatabase.GetAssetPath(source),["before"]=baseline.Length };
+                    response["prefabEffects"]=effects;
+                }
                 // One dedicated, uniquely created folder makes rollback independent of user files.
                 var guid=AssetDatabase.CreateFolder("Assets","SceneReplayCharacter");
                 if (string.IsNullOrEmpty(guid)) throw new InvalidOperationException("Could not create a character folder.");
@@ -118,6 +127,8 @@ namespace SceneReplay.Unity.Editor
                     throw new InvalidOperationException("shape.character.asset: prefab creation failed.");
                 // The source skin was validated above. Require the same assets and ordered
                 // bindings on the saved prefab, including slots without any style edits.
+                if (source && PrefabUtility.GetCorrespondingObjectFromSource(prefab)!=source)
+                    throw new InvalidOperationException("shape.character.asset: saved variant lost its source link.");
                 UnityPrefabBindings.Verify(selected,prefab);
                 if (!(bool)UnityCharacterSkin.Analyze(prefab,false)["valid"])
                     throw new InvalidOperationException("shape.character.asset: incomplete saved skin.");
@@ -147,6 +158,16 @@ namespace SceneReplay.Unity.Editor
                             PrefabUtility.RecordPrefabInstancePropertyModifications(item.Key);
                         }
                     if (!complete && !string.IsNullOrEmpty(folder)) AssetDatabase.DeleteAsset(folder);
+                    if (complete && effects!=null)
+                    {
+                        // Resetting overrides reloads the whole instance and can erase unrelated
+                        // script edits. Surface Unity's side effect instead of discarding them.
+                        var current=PrefabUtility.GetPropertyModifications(selected) ?? Array.Empty<PropertyModification>();
+                        effects["after"]=current.Length;
+                        effects["overridesChanged"]=baseline.Length!=current.Length ||
+                            !baseline.Zip(current,(a,b)=>a.target==b.target && a.propertyPath==b.propertyPath &&
+                                a.value==b.value && a.objectReference==b.objectReference).All(equal=>equal);
+                    }
                 }
             }
         }
