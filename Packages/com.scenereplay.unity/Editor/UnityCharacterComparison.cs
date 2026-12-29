@@ -12,7 +12,9 @@ namespace SceneReplay.Unity.Editor
     {
         internal static JObject Run(GameObject source,JObject request)
         {
-            UnityCharacterAgent.Fields(request,"candidate","view","includeImage");
+            bool audit=(string)request["action"]=="fidelity";
+            if (audit) UnityCharacterAgent.Fields(request,"candidate");
+            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage");
             if (request["candidate"]?.Type!=JTokenType.String ||
                 request["view"] is JToken view && view.Type!=JTokenType.String ||
                 request["includeImage"] is JToken image && image.Type!=JTokenType.Boolean)
@@ -22,6 +24,16 @@ namespace SceneReplay.Unity.Editor
                 path.Split('/').Any(part=>part is "" or "." or ".."))
                 throw new ArgumentException("shape.character.compare: use an Assets/ model or prefab.");
             var candidate=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (audit)
+            {
+                if (!source || !candidate || EditorApplication.isPlayingOrWillChangePlaymode)
+                    throw new ArgumentException("shape.character.fidelity: provide two characters in Edit Mode.");
+                var report=UnityCharacterFidelity.Compare(source,candidate);
+                report["mode"]="character";
+                report["action"]="fidelity";
+                report["applied"]=false;
+                return report;
+            }
             return Compare(source,candidate,(string)request["view"]??"turnaround",(bool?)request["includeImage"]??false);
         }
 
