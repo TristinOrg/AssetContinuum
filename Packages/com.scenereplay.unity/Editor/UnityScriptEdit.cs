@@ -45,6 +45,15 @@ namespace SceneReplay.Unity.Editor
                 this.radial = radial;
             }
 
+            internal void RequireExtent(UnityMeshEdit.Target target)
+            {
+                var bounds = target.Mesh.bounds;
+                if (radial || bounds.size[axis] != 0) return;
+                // Bounds can be authored manually. Only reject a proven no-op.
+                if (target.Mesh.vertices.All(p => p[axis] == bounds.min[axis]))
+                    throw new ArgumentException($"shape.script.extent: {target.Filter.name} ({target.Focus}) has zero extent on local {"XYZ"[axis]}. Review the axis or selection.");
+            }
+
             internal Vector3 Position(Bounds bounds, Vector3 point)
             {
                 var anchor = radial ? bounds.center : bounds.min;
@@ -68,7 +77,7 @@ namespace SceneReplay.Unity.Editor
             var saved = (focus as JObject)?["bookmark"] != null ? focus.DeepClone() : null;
             var target = Resolve(root, saved ?? focus);
             var box = FittedBox(target, refitBox);
-            var patch = Measure(target, script, intent, box, CheckLinks(target));
+            var patch = Measure(target, script, intent, box, CheckInput(target, intent));
             if (saved != null)
             {
                 // Isolated local scripts cannot depend on siblings. Keep the original selection as
@@ -111,7 +120,7 @@ namespace SceneReplay.Unity.Editor
             if (targets.Sum(target => (long)target.Mesh.vertexCount) > 600000)
                 throw new ArgumentException("shape.script.limit: split batches above 600000 vertices.");
             var boxes = targets.Select(t => FittedBox(t, refitBox, allowMissingBox)).ToArray();
-            var links = targets.Select(CheckLinks).ToArray();
+            var links = targets.Select(t => CheckInput(t, intent)).ToArray();
             var stamp = UnitySelectionStamp.Capture(root);
             var changes = new JArray();
             var writes = new Action[targets.Length];
@@ -174,13 +183,14 @@ namespace SceneReplay.Unity.Editor
         }
 
         // Reject known-incompatible batches before any user callback or trial Undo.
-        static int CheckLinks(UnityMeshEdit.Target target)
+        static int CheckInput(UnityMeshEdit.Target target, ExpectedPosition intent)
         {
             var colliders = target.Filter.GetComponents<MeshCollider>();
             if (colliders.Length > 1 || colliders.Any(c => c.sharedMesh != target.Mesh))
                 throw new ArgumentException("shape.script.collider: require at most one linked mesh collider.");
             // Even the isolated callback opens an Undo group. Check before invoking it.
             target.RequireSafePrefabUndo();
+            if (intent?.Target is ScaleIntent scale) scale.RequireExtent(target);
             return colliders.Length;
         }
 

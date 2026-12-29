@@ -411,6 +411,45 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void ZeroHeightAtEndOfBatchIdentifiesPartBeforeAnyCallback()
+        {
+            var group = new GameObject("Kitchen");
+            root.transform.SetParent(group.transform);
+            // Unity's built-in plane has a small but nonzero height.
+            var flat = new GameObject("Broth", typeof(MeshFilter), typeof(MeshRenderer));
+            var surface = new Mesh { vertices = new[] { Vector3.zero, Vector3.forward, Vector3.right },
+                triangles = new[] { 0, 1, 2 } };
+            surface.RecalculateBounds();
+            flat.GetComponent<MeshFilter>().sharedMesh = surface;
+            flat.transform.SetParent(group.transform);
+            try
+            {
+                var before = UnitySelectionStamp.Capture(group);
+                int calls = 0;
+                var error = Assert.Throws<ArgumentException>(() => UnityScriptEdit.PreviewBatch(
+                    group, new[] { root, flat }, null, go => { calls++; return Edit(go); }, Stretch));
+                StringAssert.Contains("shape.script.extent", error.Message);
+                StringAssert.Contains("Broth", error.Message);
+                StringAssert.Contains("local Y", error.Message);
+                Assert.Zero(calls);
+                Assert.AreEqual(before, UnitySelectionStamp.Capture(group));
+                var custom = (UnityScriptEdit.ExpectedPosition)((bounds, v) => v + Vector3.up);
+                Assert.DoesNotThrow(() => UnityScriptEdit.Preview(flat, null, go =>
+                {
+                    var m = go.GetComponent<MeshFilter>().sharedMesh;
+                    m.vertices = m.vertices.Select(v => v + Vector3.up).ToArray();
+                    return true;
+                }, custom));
+            }
+            finally
+            {
+                root.transform.SetParent(null);
+                Object.DestroyImmediate(group);
+                Object.DestroyImmediate(surface);
+            }
+        }
+
+        [Test]
         public void MixedBoxesRequireOptInAndNeverReplaceAnUnrelatedCollider()
         {
             var group = new GameObject("Assembly");
