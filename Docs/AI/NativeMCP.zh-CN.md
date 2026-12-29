@@ -210,6 +210,10 @@ async def fit(sdk, reference):
 
 用返回的 `stamp`、`positions`、`submeshes` 组成 `mode=roundtrip, action=preview` 请求，并显式给出正的 `maxDisplacement`。坐标是 Unity 网格局部静止位置 XYZ，位移上限也使用该单位。位置按原顶点索引排列，三角形索引按原子网格顺序返回。回传前核对顶点身份，预览会复查来源、索引和位移，返回 `changed`、`affectedSlots` 和 `peakDisplacement`。
 
+确认范围后，在同一实例上发送 `{"mode":"roundtrip","action":"save","ticket":"预览返回的值"}`。新请求会替换或消费上一张回传票据。保存重新检查来源，从 Prefab 资产创建隔离副本，生成专属目录内的 `Mesh.asset` 和 `Variant.prefab`，返回 `mesh` 和 `prefab` 路径。变体沿用资产的根变换，不会带入场景摆放，不改当前实例，不覆盖原 FBX。保存前只预览，保存后若不采用，可在确认没有新引用后删除这次的目录。此操作创建资产，不进入场景 Undo。
+
+此路径只适合小幅改形。保留原始法线、切线、UV、权重和表情增量，不重新求解光照、碰撞网格或其他 LOD。它无法证明没有折面、穿插、错误选区或动作中的剔除。大幅度调整需在目标光照和实际动作下复查。
+
 ## 编辑已有蒙皮角色
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。

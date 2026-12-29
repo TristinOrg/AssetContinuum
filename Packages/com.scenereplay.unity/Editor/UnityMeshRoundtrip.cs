@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace SceneReplay.Unity.Editor
@@ -9,6 +10,8 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Exchange rest positions only. Unity remains the owner of all other channels.</summary>
     internal static class UnityMeshRoundtrip
     {
+        private static Target pending;
+
         private sealed class Target
         {
             internal readonly GameObject Root;
@@ -16,6 +19,8 @@ namespace SceneReplay.Unity.Editor
             internal readonly Renderer Renderer;
             internal readonly Mesh Mesh;
             internal readonly string Stamp;
+            internal string Ticket;
+            internal Vector3[] Positions;
 
             internal Target(GameObject root,int index)
             {
@@ -27,12 +32,7 @@ namespace SceneReplay.Unity.Editor
                 Root=root;
                 Index=index;
                 Renderer=root.GetComponentsInChildren<Renderer>(true).ElementAtOrDefault(index);
-                Mesh=Renderer switch
-                {
-                    SkinnedMeshRenderer skin => skin.sharedMesh,
-                    MeshRenderer mr => mr.GetComponent<MeshFilter>()?.sharedMesh,
-                    _ => null
-                };
+                Mesh=Original(Renderer);
                 if (!Mesh || !EditorUtility.IsPersistent(Mesh) || !Mesh.isReadable ||
                     Mesh.vertexCount is <1 or >100000 || Mesh.subMeshCount is <1 or >256)
                     throw Error("choose a readable asset mesh with 1–100000 vertices and 1–256 slots.");
@@ -85,7 +85,10 @@ namespace SceneReplay.Unity.Editor
                     if (indices.Any(i=>!before[i].Equals(after[i]))) touched.Add(s);
                 }
                 if (changed==0) throw Error("no positions changed.");
-                return new JObject { ["accepted"]=true, ["applied"]=false, ["mesh"]=Mesh.name,
+                Ticket=Guid.NewGuid().ToString("N");
+                Positions=after;
+                pending=this;
+                return new JObject { ["ticket"]=Ticket, ["accepted"]=true, ["applied"]=false, ["mesh"]=Mesh.name,
                     ["renderer"]=Index, ["changed"]=changed, ["affectedSlots"]=touched,
                     ["peakDisplacement"]=peak };
             }
@@ -93,10 +96,81 @@ namespace SceneReplay.Unity.Editor
             private static float Coordinate(JToken v)=>UnityMeshEdit.Number(v,-float.MaxValue,float.MaxValue);
         }
 
+        // Saving always starts from the linked asset, never from an unreviewed scene override.
+        private static JObject Save(Target target,Vector3[] positions)
+        {
+            var source=PrefabUtility.GetCorrespondingObjectFromSource(target.Root);
+            if (!source || EditorUtility.IsDirty(source)) throw Error("save the source Prefab first.");
+            string folder=null;
+            bool complete=false;
+            Mesh copy=null;
+            var scene=EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var instance=(GameObject)PrefabUtility.InstantiatePrefab(source,scene);
+                var renderer=instance.GetComponentsInChildren<Renderer>(true)[target.Index];
+                if (Original(renderer)!=target.Mesh) throw Error("renderer no longer matches its Prefab.");
+                copy=UnityEngine.Object.Instantiate(target.Mesh);
+                copy.name=target.Mesh.name;
+                copy.vertices=positions;
+                copy.RecalculateBounds();
+
+                var guid=AssetDatabase.CreateFolder("Assets","SceneReplayRoundtrip");
+                if (string.IsNullOrEmpty(guid)) throw Error("failed to create output folder.");
+                folder=AssetDatabase.GUIDToAssetPath(guid);
+                if (string.IsNullOrEmpty(folder)) throw Error("failed to resolve output folder.");
+                string meshPath=folder+"/Mesh.asset", path=folder+"/Variant.prefab";
+                AssetDatabase.CreateAsset(copy,meshPath);
+                if (AssetDatabase.LoadAssetAtPath<Mesh>(meshPath)!=copy) throw Error("failed to persist mesh.");
+                if (renderer is SkinnedMeshRenderer skin)
+                {
+                    skin.sharedMesh=copy;
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(skin);
+                }
+                else
+                {
+                    var filter=renderer.GetComponent<MeshFilter>();
+                    filter.sharedMesh=copy;
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(filter);
+                }
+
+                var prefab=PrefabUtility.SaveAsPrefabAsset(instance,path,out bool ok);
+                if (!ok || !prefab || PrefabUtility.GetCorrespondingObjectFromSource(prefab)!=source ||
+                    Original(prefab.GetComponentsInChildren<Renderer>(true)[target.Index])!=copy ||
+                    !copy.vertices.SequenceEqual(positions))
+                    throw Error("saved variant did not preserve source link or mesh.");
+                complete=true;
+                return new JObject { ["applied"]=true, ["prefab"]=path, ["mesh"]=meshPath };
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scene);
+                if (copy && !EditorUtility.IsPersistent(copy)) UnityEngine.Object.DestroyImmediate(copy);
+                if (!complete && !string.IsNullOrEmpty(folder)) AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        private static Mesh Original(Renderer renderer)=>renderer switch
+        {
+            SkinnedMeshRenderer skin => skin.sharedMesh,
+            MeshRenderer mr => mr.GetComponent<MeshFilter>()?.sharedMesh,
+            _ => null
+        };
+
         private static ArgumentException Error(string reason)=>new("shape.roundtrip: "+reason);
 
         internal static JObject Run(GameObject root,JObject request)
         {
+            var plan=pending;
+            pending=null;
+            if ((string)request["action"]=="save")
+            {
+                UnityMeshEdit.Fields(request,"mode","action","ticket");
+                if (plan==null || plan.Root!=root || request["ticket"]?.Type!=JTokenType.String ||
+                    plan.Ticket!=(string)request["ticket"] || new Target(root,plan.Index).Stamp!=plan.Stamp)
+                    throw Error("stale preview, export again.");
+                return Save(plan,plan.Positions);
+            }
             if ((string)request["action"]=="export")
             {
                 UnityMeshEdit.Fields(request,"mode","action","renderer");
@@ -104,7 +178,7 @@ namespace SceneReplay.Unity.Editor
                     throw Error("supply a zero-based renderer index.");
                 return new Target(root,(int)request["renderer"]).Export();
             }
-            if ((string)request["action"]!="preview") throw Error("expected export or preview.");
+            if ((string)request["action"]!="preview") throw Error("expected export, preview or save.");
             UnityMeshEdit.Fields(request,"mode","action","stamp","positions","submeshes","maxDisplacement");
             if (request["stamp"]?.Type!=JTokenType.String || !int.TryParse(((string)request["stamp"]).Split('.')[0],out int index) || index<0)
                 throw Error("missing source stamp.");

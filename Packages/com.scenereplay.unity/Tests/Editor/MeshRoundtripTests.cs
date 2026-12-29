@@ -68,6 +68,66 @@ namespace SceneReplay.Unity.Tests
             CollectionAssert.AreEquivalent(folders,AssetDatabase.GetSubFolders("Assets"));
         }
 
+        private JObject SaveRequest()=>new() { ["mode"]="roundtrip", ["action"]="save", ["ticket"]=Run(request)["ticket"] };
+
+        [Test]
+        public void PrivateMeshOnlyChangesPositionsAndOneVariantBinding()
+        {
+            var ticket=SaveRequest();
+            var result=Run(ticket);
+            var path=(string)result["prefab"];
+            output=Path.GetDirectoryName(path).Replace('\\','/');
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            Assert.AreSame(source,PrefabUtility.GetCorrespondingObjectFromSource(prefab));
+            var original=source.GetComponent<SkinnedMeshRenderer>();
+            var saved=prefab.GetComponent<SkinnedMeshRenderer>();
+            var edited=saved.sharedMesh;
+            Assert.AreNotSame(mesh,edited);
+            Assert.AreSame(edited,AssetDatabase.LoadAssetAtPath<Mesh>((string)result["mesh"]));
+            Assert.AreSame(mesh,instance.GetComponent<SkinnedMeshRenderer>().sharedMesh);
+            Assert.AreSame(mesh,original.sharedMesh);
+            Assert.IsFalse(PrefabUtility.HasPrefabInstanceAnyOverrides(instance,false));
+            Assert.AreEqual(.1f,mesh.vertices[4].x);
+            var expected=mesh.vertices;
+            expected[4].x=.15f;
+            CollectionAssert.AreEqual(expected,edited.vertices);
+            CollectionAssert.AreEqual(mesh.uv,edited.uv);
+            CollectionAssert.AreEqual(mesh.normals,edited.normals);
+            CollectionAssert.AreEqual(mesh.bindposes,edited.bindposes);
+            CollectionAssert.AreEqual(mesh.boneWeights,edited.boneWeights);
+            CollectionAssert.AreEqual(original.sharedMaterials,saved.sharedMaterials);
+            CollectionAssert.AreEqual(original.bones.Select(b=>b.name),saved.bones.Select(b=>b.name));
+            Assert.AreEqual("Smile",edited.GetBlendShapeName(0));
+            Assert.AreEqual(25,saved.GetBlendShapeWeight(0));
+            var delta=new Vector3[6];
+            edited.GetBlendShapeFrameVertices(0,0,delta,null,null);
+            Assert.AreEqual(.02f,delta[3].y);
+            Assert.Throws<ArgumentException>(()=>Run(ticket));
+        }
+
+        [TestCase("swap")]
+        [TestCase("move")]
+        [TestCase("override")]
+        [TestCase("reimport")]
+        [TestCase("ticket")]
+        public void StaleSaveCannotWriteOrBeRetried(string change)
+        {
+            var ticket=SaveRequest();
+            var folders=AssetDatabase.GetSubFolders("Assets");
+            var skin=instance.GetComponent<SkinnedMeshRenderer>();
+            switch (change)
+            {
+                case "swap": skin.bones=skin.bones.Reverse().ToArray(); break;
+                case "move": instance.transform.position=Vector3.left; break;
+                case "override": skin.sharedMaterials=skin.sharedMaterials.Reverse().ToArray(); break;
+                case "reimport": AssetDatabase.ImportAsset(AssetDatabase.GetAssetPath(mesh),ImportAssetOptions.ForceUpdate); break;
+                case "ticket": ticket["ticket"]="wrong"; break;
+            }
+            Assert.Throws<ArgumentException>(()=>Run(ticket));
+            Assert.Throws<ArgumentException>(()=>Run(ticket));
+            CollectionAssert.AreEquivalent(folders,AssetDatabase.GetSubFolders("Assets"));
+        }
+
         [TestCase("winding")]
         [TestCase("slot")]
         [TestCase("stale")]
