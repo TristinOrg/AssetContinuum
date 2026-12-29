@@ -42,7 +42,7 @@ namespace SceneReplay.Integration.Editor
         }
     }
 
-    [McpForUnityTool("scenereplay_agent", Description = "Analyze a static model or an existing skinned character, reconstruct compatible parts, or search and verify a modeling goal. Analyze rolls back temporary objects. Edit applies one undoable result.")]
+    [McpForUnityTool("scenereplay_agent", Description = "Analyze a static model or skinned character, preview fixed-topology roundtrip positions, reconstruct parts, or verify a modeling goal. Analyze rolls back temporary objects. Edit applies one undoable result.")]
     public static class SceneReplayAgent
     {
         public class Parameters

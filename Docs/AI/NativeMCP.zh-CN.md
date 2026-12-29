@@ -204,6 +204,12 @@ async def fit(sdk, reference):
 
 <a id="人物建模与蒙皮编辑"></a>
 
+## Blender 局部改点回传
+
+在编辑模式选中无额外覆盖、已连接的最外层 Prefab 实例。用 `scenereplay_agent` 或 `UnityModelAgent.Run(root,json)`。在同一编辑器会话中发送 `{"mode":"roundtrip","action":"export","renderer":0}`，索引采用 `GetComponentsInChildren<Renderer>(true)` 的顺序，包含停用对象。核对返回的 `path` 和 `mesh`。仅支持可读资产、每个节点单渲染器、三角网格，最多 10 万点、40 万面、256 槽。MCP 单次输入仍限 500000 字符，较大数据直接使用编辑器 C# API。
+
+用返回的 `stamp`、`positions`、`submeshes` 组成 `mode=roundtrip, action=preview` 请求，并显式给出正的 `maxDisplacement`。坐标是 Unity 网格局部静止位置 XYZ，位移上限也使用该单位。位置按原顶点索引排列，三角形索引按原子网格顺序返回。回传前核对顶点身份，预览会复查来源、索引和位移，返回 `changed`、`affectedSlots` 和 `peakDisplacement`。
+
 ## 编辑已有蒙皮角色
 
 在 Unity 编辑模式下，选中场景里的角色根对象，或在 Project 窗口选中已有模型或 Prefab。把以下请求作为 `scenereplay_agent` 的 `json` 字符串，或通过命令行 `scene-agent` 发送。

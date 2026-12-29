@@ -107,6 +107,7 @@ namespace SceneReplay.Unity.Editor
             var request=JObject.Parse(json,new JsonLoadSettings { DuplicatePropertyNameHandling=DuplicatePropertyNameHandling.Error });
             switch ((string)request["mode"])
             {
+                case "roundtrip": return UnityMeshRoundtrip.Run(selection,request);
                 case "sculpt":
                     request.Remove("mode");
                     return UnitySculpt.Run(selection,request);
