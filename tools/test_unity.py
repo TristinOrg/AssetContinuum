@@ -100,6 +100,8 @@ def exercise_agent(project: Path, run: Path, editor: Path, timeout: int) -> None
             raise SystemExit(f"Span continuation failed. See {log}")
         if f"AGENT_PASS {phase}" not in log.read_text(encoding="utf-8", errors="replace"):
             raise SystemExit(f"Smoke step did not complete. See {log}")
+    if "NESTED_PASS Restore" not in log.read_text(encoding="utf-8", errors="replace"):
+        raise SystemExit(f"Nested mesh bookmark replay failed. See {log}")
     if "RAIL_PASS Restore" not in log.read_text(encoding="utf-8", errors="replace"):
         raise SystemExit(f"Guarded rail continuation failed. See {log}")
     if "MERGED_PASS Restore" not in log.read_text(encoding="utf-8", errors="replace"):

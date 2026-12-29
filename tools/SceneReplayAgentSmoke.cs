@@ -91,6 +91,28 @@ public static class SceneReplayAgentSmoke
             Check(start);
             if (filter.sharedMesh!=original) throw new Exception("Rail Undo lost the previous mesh.");
             Debug.Log("RAIL_PASS Restore");
+            // A selected child and its ancestor must resolve independently after reload.
+            var saved=JArray.Parse(File.ReadAllText("span-parts.json"));
+            MeshFilter[] ResolveParts() => saved.Select(r =>
+                CheckedResume.Resolve(root,(string)r)?.GetComponent<MeshFilter>()).ToArray();
+            var pair=ResolveParts();
+            if (pair.Length!=2 || !pair[0] || pair[0].transform!=tip || pair[1]!=filter)
+                throw new Exception("Wrong nested targets after reload.");
+            var prior=UnitySelectionStamp.Capture(root);
+            var oldTip=pair[0].sharedMesh;
+            string batch=UnityScriptEdit.PreviewMeshBatch(root,pair,
+                go=>DirectStretch.TryEdit(go,1.2f),UnityScriptEdit.Stretch(1,1.2f),
+                refitBox:true,allowMissingBox:true);
+            if (UnityEditPreview.Apply(root,(string)JObject.Parse(batch)["ticket"])!=2 ||
+                pair[0].sharedMesh==oldTip || pair[1].sharedMesh==original ||
+                tip.GetComponent<BoxCollider>().size!=pair[0].sharedMesh.bounds.size ||
+                ResolveParts().Any(m=>m))
+                throw new Exception("Nested batch did not replace both meshes or invalidate their bookmarks.");
+            Check(start);
+            Undo.PerformUndo();
+            if (prior!=UnitySelectionStamp.Capture(root) || !pair.SequenceEqual(ResolveParts()))
+                throw new Exception("Nested batch undo did not restore the bookmarked selection.");
+            Debug.Log("NESTED_PASS Restore");
         }
         var request=new JObject { ["mode"]="span",["axis"]="x",["full"]=true,
             ["factor"]=1.2,["anchor"]="low",["focus"]=UnitySessionId.Selector(root.transform),
@@ -108,6 +130,8 @@ public static class SceneReplayAgentSmoke
         if (!EditorSceneManager.SaveScene(scene,path)) throw new IOException(path);
         if (create)
         {
+            File.WriteAllText("span-parts.json",new JArray(CheckedResume.Remember(root,tip),
+                CheckedResume.Remember(root,root.transform)).ToString());
             var rows=UnityModelPlanner.InspectGuarded(root,focus)["regions"];
             File.WriteAllText(record,(string)rows.Single(r=>(float)r["center"][2]>.3f)["guardedId"]);
         }
