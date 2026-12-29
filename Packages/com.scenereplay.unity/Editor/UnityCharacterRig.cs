@@ -147,6 +147,24 @@ namespace SceneReplay.Unity.Editor
                 if (!candidates.TryGetValue(role,out var list)) candidates.Add(role,list=new List<Transform>());
                 list.Add(t);
             }
+            // Generic name matches must not combine independent animated hierarchies.
+            // Inspect only actual candidates so an unrelated animated prop does not block a rig.
+            if (animators.Length==0)
+            {
+                Transform owner=null;
+                foreach (var candidate in candidates.Values.SelectMany(list=>list))
+                {
+                    var animator=candidate.GetComponentInParent<Animator>(true);
+                    if (!animator || !animator.transform.IsChildOf(scope)) continue;
+                    var current=animator.transform;
+                    if (owner && !owner.IsChildOf(current) && !current.IsChildOf(owner))
+                    {
+                        result.Risks.Add("multiple independent animators");
+                        return result;
+                    }
+                    if (!owner || current.IsChildOf(owner)) owner=current;
+                }
+            }
             // KayKit splits the anatomical wrist pivot and palm into two transforms.
             // Only collapse this exact chain, never siblings or two independent hands.
             foreach (var side in new[]{"left","right"})

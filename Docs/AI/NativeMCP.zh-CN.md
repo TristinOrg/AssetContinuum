@@ -256,6 +256,8 @@ VRoid 导出的 `.vrm` 文件需先用外部导入器转换为 Unity 资源。Sc
 
 首次建议 `{"mode":"character","action":"analyze","compact":true}`。缩略结果保留骨骼角色 `rig.roles`、测量、风险，以及各蒙皮的路径、材质槽、通道名 `channels`、当前非零权重 `active` 和不同于 0 到 100 的范围 `ranges`。材质槽按顺序列出，缺失为 null，不代表可编辑的服装形变。预览也可传 `compact:true`，应用继承预览的格式。缩略模式仍执行全部安全检查，与 `includeBindings:true` 互斥。
 
+当 `analysis.rig.risks` 包含 `multiple independent animators` 时，名称候选来自多个独立动画层级。分别选择各角色根节点重新分析，勿将它们合成一份骨架。
+
 1. 先查看 `analysis.rig` 的 `bones`、`missing`、`ambiguous`、`risks` 和 `measurements`。优先使用有效 Humanoid Avatar，其次按常见骨名匹配。完整性 `complete` 按 Unity 必需骨骼判断。`valid` 表示已识别的骨骼没有歧义或结构冲突。局部骨架只能编辑已有的完整关节链。
 2. 查看 `analysis.skin.skins` 中的绑定矩阵数量、每顶点权重统计、`issues` 和 `blendShapes`。默认会校验全部绑定。需要逐骨矩阵时用 `{"mode":"character","action":"analyze","includeBindings":true}`。按实际通道名称操作。单独修改 `blendShape` 时，如有多处同名通道，在编辑项中填 `renderer` 相对路径或唯一名称。导入模型的分析实例会销毁，不能跨请求复用其 Unity 实例 ID。
 3. 用一条预览组合多项编辑。示例假设角色有完整的左右四肢骨骼链和唯一可设为 75 的 `Smile` 通道。请根据骨轴和单位调整角度与位移上限，删除模型不支持的编辑项。

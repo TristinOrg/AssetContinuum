@@ -99,6 +99,23 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void IndependentGenericAnimatorsCannotSupplyEachOthersMissingBones()
+        {
+            var a=Child("First");
+            var b=Child("Second");
+            a.gameObject.AddComponent<Animator>();
+            b.gameObject.AddComponent<Animator>();
+            var head=Child("Head",a);
+            Assert.AreSame(head,UnityCharacterRig.Resolve(root)[Bone.Head]);
+            b.gameObject.SetActive(false);
+            var hand=Child("LeftHand",b);
+            Assert.AreSame(head,UnityCharacterRig.Resolve(a.gameObject)[Bone.Head]);
+            Assert.AreSame(hand,UnityCharacterRig.Resolve(b.gameObject)[Bone.LeftHand]);
+            Assert.IsEmpty(UnityCharacterRig.Resolve(root));
+            CollectionAssert.Contains(UnityCharacterRig.Analyze(root)["risks"].Values<string>(),"multiple independent animators");
+        }
+
+        [Test]
         public void AmbiguityAndScopeNeverSelectAnArbitraryTransform()
         {
             var selected=Child("Selected");
