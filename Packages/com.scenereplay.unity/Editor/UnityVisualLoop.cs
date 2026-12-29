@@ -267,6 +267,9 @@ namespace SceneReplay.Unity.Editor
             bool reached=(float)current.Report["minIoU"]>=minimum;
             bool independent=(bool?)holdout?["passed"]??true;
             bool passed=(bool?)measured?["passed"]??true;
+            var limited=frame.Constraints["lowResolutionAxes"];
+            if (stop=="matched" && (limited!=null || !passed || !independent))
+                stop="pixel match only";
             bool ready=steps.Count>0 && reached && independent && passed && !budget.Exhausted;
             float worst=(float?)holdout?["allViewsMinIoU"]??(float)current.Report["minIoU"];
             var report=new JObject { ["before"]=initial.Report,["after"]=current.Report,["rounds"]=rounds,
@@ -275,6 +278,7 @@ namespace SceneReplay.Unity.Editor
                 ["residual"]=new JObject { ["worstViewError"]=1-worst,["minIoUShortfall"]=Mathf.Max(0,minimum-worst),
                     ["failedChecks"]=measured?["results"].Count(r=>!(bool)r["passed"])??0 },
                 ["ready"]=ready,["applied"]=false };
+            if (limited!=null) report["lowResolutionAxes"]=limited.DeepClone();
             if (measured!=null) report["validation"]=measured.DeepClone();
             if ((bool?)request["review"]==true) report["review"]=frame.Review(current);
             if (holdout!=null) report["holdout"]=holdout;

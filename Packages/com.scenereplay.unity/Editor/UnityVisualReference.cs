@@ -134,13 +134,18 @@ namespace SceneReplay.Unity.Editor
                     Add(Horizontal[k],rect.xMin,rect.xMax-1);
                     Add(Vertical[k],rect.yMin,rect.yMax-1);
                 }
+                var limited=new JArray();
                 for (int i=0;i<3;i++)
                 {
+                    // One pixel spans at least a quarter of this silhouette dimension.
+                    if (lengths[i]<=4*count[i]) limited.Add("xyz"[i].ToString());
                     sum[i]=Center[i]+sum[i]*Span/(Size*count[i]);
                     lengths[i]*=Span/(Size*count[i]);
                 }
-                return new JObject { ["center"]=Vec(sum),["size"]=Vec(lengths),["observations"]=Vec(count),
+                var result=new JObject { ["center"]=Vec(sum),["size"]=Vec(lengths),["observations"]=Vec(count),
                     ["worldUnitsPerPixel"]=Span/Size,["maxDisagreementPixels"]=mismatch };
+                if (limited.Count>0) result["lowResolutionAxes"]=limited;
+                return result;
             }
 
             internal Evaluation Evaluate(UnityReviewRender render)=>Score(render,render.Calibrated(Center,Span));

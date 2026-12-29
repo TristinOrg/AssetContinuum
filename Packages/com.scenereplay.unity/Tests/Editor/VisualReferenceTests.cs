@@ -36,6 +36,8 @@ namespace SceneReplay.Unity.Tests
             var captured=UnityVisualReference.Run(root,request);
             Assert.Less((int)captured["skippedForegroundSamples"]["top"],8);
             var reference=captured["reference"];
+            CollectionAssert.AreEqual(new[] { "x", "z" },
+                captured["constraints"]["lowResolutionAxes"].Values<string>().ToArray());
             Assert.IsNull(reference["views"]["top"]);
             Assert.IsNotNull(reference["views"]["front"]);
             Assert.IsNotNull(reference["views"]["right"]);

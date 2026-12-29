@@ -43,6 +43,19 @@ namespace SceneReplay.Unity.Tests
         private JObject Preview()=>UnityModelAgent.Run(root,request.ToString());
 
         [Test]
+        public void PerfectSilhouettesDoNotDescribeFailedSizeChecksAsMatched()
+        {
+            left.localScale=Vector3.one;
+            request["checks"][0]["length"]=1.2f;
+            var plan=Preview();
+            Assert.IsTrue((bool)plan["metMinimum"]);
+            Assert.AreEqual("pixel match only",(string)plan["stop"]);
+            Assert.AreEqual("geometry checks failed",(string)plan["reason"]);
+            Assert.IsFalse((bool)plan["ready"]);
+            Assert.IsNull(plan["ticket"]);
+        }
+
+        [Test]
         public void IncompatibleReferenceCannotAuthorizePartialScaleCorrection()
         {
             var other=GameObject.CreatePrimitive(PrimitiveType.Sphere);
