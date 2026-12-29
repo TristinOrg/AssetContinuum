@@ -677,6 +677,27 @@ namespace SceneReplay.Unity.Editor
                 var destination=boxes[i];
                 destination.center+=delta;
                 float priorEnd = i == 1 ? boxes[0].max[axis] : destinations[i-1].max[axis];
+                // A skipped obstacle permits a larger gap, never a smaller one. At
+                // distant coordinates round forward by at most 1 mm, then recheck.
+                if (advance && extra[i]>0)
+                {
+                    float actual = destination.min[axis]-priorEnd-gap;
+                    if (actual<extra[i]-1e-4f || Blocker(destination,out _)>=0)
+                    {
+                        var center = destination.center;
+                        center[axis] += Mathf.Min(.001f,Mathf.Abs(center[axis])*1.1920929e-7f);
+                        float travel = center[axis]-destination.center[axis];
+                        var forward = delta;
+                        forward[axis]+=travel;
+                        if (travel>0 && travel<=.001f && forward.magnitude<=limit)
+                        {
+                            delta=forward;
+                            destination.center=center;
+                            actual=destination.min[axis]-priorEnd-gap;
+                        }
+                    }
+                    if (actual>=extra[i] && actual-extra[i]<=.001f) extra[i]=actual;
+                }
                 if (Mathf.Abs(destination.min[axis]-priorEnd-gap-extra[i])>1e-4f)
                     throw new ArgumentException("shape.scene.precision: requested gap is not representable here. Move the group nearer the world origin or adjust the spacing.");
                 for (int d=0;d<3;d++)

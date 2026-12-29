@@ -871,14 +871,15 @@ namespace SceneReplay.Unity.Tests
 
         [TestCase(0f)]
         [TestCase(40f)]
+        [TestCase(5000f)]
         public void RotatedParentKeepsFractionalObstacleClearance(float origin)
         {
             root.transform.rotation=Quaternion.Euler(0,29,0);
             root.transform.localScale=new Vector3(2,1,.5f);
+            root.transform.position=Vector3.right*origin;
             a.position=Vector3.right*origin;
             b.position=Vector3.right*(origin+8);
             c.position=Vector3.right*(origin+3);
-            root.transform.position=Vector3.right*origin;
             var request=GuardedLayout();
             request["skipObstacles"]=true;
             var start=b.position;
@@ -890,7 +891,7 @@ namespace SceneReplay.Unity.Tests
                 UnityEditPreview.Apply(root,(string)plan["ticket"]);
                 float distance=b.GetComponent<Renderer>().bounds.min.x-c.GetComponent<Renderer>().bounds.max.x;
                 Assert.GreaterOrEqual(distance,clearance);
-                Assert.Less(distance-clearance,.0001f);
+                Assert.Less(distance-clearance,origin>=5000f ? .001f : .0001f);
                 Undo.PerformUndo();
                 Assert.AreEqual(start,b.position);
             }
