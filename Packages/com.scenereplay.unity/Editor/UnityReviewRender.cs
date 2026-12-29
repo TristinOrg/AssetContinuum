@@ -11,6 +11,7 @@ namespace SceneReplay.Unity.Editor
     {
         private readonly int size;
         private readonly Color32[] pixels;
+        internal bool MasksOnly { get; set; }
         private readonly List<(string Id, Triangle[] Faces, Color Color)> parts = new();
         private readonly Bounds bounds;
         private readonly bool[][] masks = new bool[4][];
@@ -156,10 +157,13 @@ namespace SceneReplay.Unity.Editor
             var owners = new int[depth.Length];
             int ox = view % 2 * size, oy = (1 - view / 2) * size;
             int Index(int x, int y) => (y + oy) * size * 2 + x + ox;
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-                pixels[Index(x,y)] = x == 0 || y == 0 ? new Color32(94,113,125,255) :
-                    new Color32(230,236,239,255);
+            if (!MasksOnly)
+            {
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                    pixels[Index(x,y)] = x == 0 || y == 0 ? new Color32(94,113,125,255) :
+                        new Color32(230,236,239,255);
+            }
 
             var light = new Vector3(-0.4f, 1, -0.6f).normalized;
             for (int partIndex = 0; partIndex < parts.Count; partIndex++)
@@ -178,12 +182,16 @@ namespace SceneReplay.Unity.Editor
                     if (rightEdge<left || high<low) continue;
                     budget -= (rightEdge-left+1) * (high-low+1);
                     if (budget < 0) throw new InvalidOperationException("shape.review.limit: lower resolution or narrow the selection.");
-                    Vector3 normal = f.Normal.normalized;
-                    if (Vector3.Dot(normal, forward) > 0) normal = -normal;
-                    float shade = 0.48f + 0.52f * Mathf.Max(0, Vector3.Dot(normal, light));
-                    Color color = tint * shade;
-                    color.a = 1;
-                    Color32 ink = color;
+                    Color32 ink = default;
+                    if (!MasksOnly)
+                    {
+                        Vector3 normal = f.Normal.normalized;
+                        if (Vector3.Dot(normal, forward) > 0) normal = -normal;
+                        float shade = 0.48f + 0.52f * Mathf.Max(0, Vector3.Dot(normal, light));
+                        Color color = tint * shade;
+                        color.a = 1;
+                        ink = color;
+                    }
                     for (int y = low; y <= high; y++)
                     for (int x = left; x <= rightEdge; x++)
                     {
@@ -196,7 +204,7 @@ namespace SceneReplay.Unity.Editor
                         if (owners[index] != 0 && z >= depth[index]) continue;
                         depth[index] = z;
                         owners[index] = partIndex + 1;
-                        pixels[Index(x,y)] = ink;
+                        if (!MasksOnly) pixels[Index(x,y)] = ink;
                     }
                 }
             }
@@ -212,6 +220,7 @@ namespace SceneReplay.Unity.Editor
 
         internal byte[] Png()
         {
+            if (MasksOnly) throw new InvalidOperationException("Mask-only trial has no review image.");
             var image = new Texture2D(size * 2, size * 2, TextureFormat.RGBA32, false);
             try
             {

@@ -56,6 +56,22 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void MaskOnlyTrialsMatchShadedReviewAndKeepPngAvailableOnDemand()
+        {
+            root=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var request=Request();
+            root.transform.localScale=new Vector3(.81f,1.04f,.9f);
+            var masks=UnityVisualCorrection.Run(root,request);
+            Assert.IsNull(masks["review"]);
+            Assert.Greater((int)masks["evaluations"],0);
+            request["review"]=true;
+            var shaded=UnityVisualCorrection.Run(root,request);
+            Assert.IsTrue(JToken.DeepEquals(masks["after"],shaded["after"]));
+            Assert.IsTrue(JToken.DeepEquals(masks["steps"],shaded["steps"]));
+            Assert.IsNotEmpty((string)shaded["review"]["imageBase64"]);
+        }
+
+        [Test]
         public void AChangedNeighborInvalidatesPartCorrection()
         {
             root=new GameObject("Assembly");

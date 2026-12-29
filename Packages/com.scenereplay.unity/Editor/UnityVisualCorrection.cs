@@ -75,6 +75,7 @@ namespace SceneReplay.Unity.Editor
                     invalid++;
                     return;
                 }
+                render.MasksOnly=(bool?)request["review"]!=true;
                 var trial=frame.Evaluate(render);
                 remaining-=render.PixelCost;
                 if (budget!=null) budget.Pixels-=render.PixelCost;
