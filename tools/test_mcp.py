@@ -592,6 +592,16 @@ async def check_visual_loop(project, call):
     edited = await sdk.apply(proposal)
     if edited["changed"] != 2 or (await sdk.compare(ref))["minIoU"] != 1:
         raise RuntimeError("Multi-round visual replay diverged")
+    where = {"exactName": "Left"}
+    match = await sdk.agent("parts", where=where)
+    if match["total"] != 1 or match["truncated"] or match["parts"][0]["name"] != "Left":
+        raise RuntimeError("Unexpected literal part selection")
+    batch = await sdk.agent("parts", where=where, expectedCount=1, edit={"translate": [0, .1, 0]})
+    if batch["affectedTransforms"] != 1 or (await sdk.compare(ref))["minIoU"] != 1:
+        raise RuntimeError("Batch preview changed the selection or its scope")
+    if (await sdk.apply(batch))["changed"] != 1 or (await sdk.compare(ref))["minIoU"] >= 1:
+        raise RuntimeError("Batch edit did not move the reviewed part")
+    print("MCP literal batch query, preview and approval passed", flush=True)
     print("SDK multi-round holdout", before["minIoU"], "-> 1", flush=True)
 
 

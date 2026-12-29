@@ -2,6 +2,22 @@
 
 本仓库的 Unity 工程在 `Assets/Editor/SceneReplayNativeTools.cs` 注册项目级工具，使用清单锁定的 Coplay Unity MCP 10.1.0。只安装 SceneReplay 的 UPM 包不会自动安装这层集成。工具直接调用 Unity 编辑器内的 C# 实现，无须通过命令行生成 request.json。
 
+## 按名称批量编辑
+
+在 `scenereplay_agent` 的 `json` 参数中传入以下对象序列化后的字符串。先查询，再核对命中对象，最后预览。
+
+```json
+{"mode":"parts","where":{"exactName":"Coffee"},"captureSet":true}
+```
+
+对已保存且无未保存修改的场景，把返回的 `selectionSet` 原样放到下一次请求的 `expectedSet` 中。重开工程也可使用。它核验选中根和命中对象的身份，不会检查网格内容和姿态。临时场景省略 `captureSet`，可用下面的数量检查，但同名等量替换无法仅靠数量发现。
+
+```json
+{"mode":"parts","where":{"exactName":"Coffee"},"expectedCount":3,"edit":{"translate":[0,0.2,0]}}
+```
+
+`exactName` 区分大小写，`name` 做忽略大小写的子串搜索。核对 `changes`、`affectedTransforms` 和局部坐标，确认后调用 `scenereplay_apply`。如果预览后匹配集合或受影响层级变化，重新查询并核对。单次编辑最多 64 项。
+
 ## 调用流程
 
 连接 Coplay 后重新获取工具列表。先调用 `scenereplay_status` 核对工程目录和选中对象，多开编辑器时必须确认目标实例。下面的名称均省略 `scenereplay_` 前缀。
