@@ -143,6 +143,44 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void ReadingLegacyStandardMaterialDoesNotMigrateTheAsset()
+        {
+            string path=AssetDatabase.GenerateUniqueAssetPath("Assets/LegacyStamp.mat");
+            try
+            {
+                // Old, incomplete Standard properties trigger lazy migration on texture access.
+                File.WriteAllText(path,@"%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_Name: LegacyStamp
+  m_Shader: {fileID: 46, guid: 0000000000000000f000000000000000, type: 0}
+  m_ValidKeywords: []
+  m_LightmapFlags: 5
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _Mode: 0
+    m_Colors:
+    - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+");
+                AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+                var legacy=AssetDatabase.LoadAssetAtPath<Material>(path);
+                Assert.AreEqual("Standard",legacy.shader.name);
+                part.GetComponent<MeshRenderer>().sharedMaterial=legacy;
+                int dirty=EditorUtility.GetDirtyCount(legacy);
+                string stamp=UnitySelectionStamp.Capture(root);
+                Assert.AreEqual(stamp,UnitySelectionStamp.Capture(root));
+                Assert.AreEqual(dirty,EditorUtility.GetDirtyCount(legacy));
+                Changed(()=>legacy.SetFloat("_Glossiness",.3f));
+            }
+            finally { AssetDatabase.DeleteAsset(path); }
+        }
+
+        [Test]
         public void PersistentFbxReimportInvalidatesItsOwnStampOnly()
         {
             string path = AssetDatabase.GenerateUniqueAssetPath("Assets/Stamp.fbx");

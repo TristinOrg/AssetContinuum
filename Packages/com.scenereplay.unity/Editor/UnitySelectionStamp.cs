@@ -267,7 +267,14 @@ namespace SceneReplay.Unity.Editor
             private void Skin(SkinnedMeshRenderer skin)
             {
                 Identity(skin.rootBone);
-                Value(skin.localBounds);
+                // The localBounds getter can resolve a dirty AABB and leave a Prefab override
+                // when an unrelated import flushes pending changes. Inspect the serialized state.
+                using (var serialized=new SerializedObject(skin))
+                {
+                    var bounds=serialized.FindProperty("m_AABB");
+                    Value(bounds!=null ? bounds.boundsValue : skin.localBounds);
+                    hash.Append(serialized.FindProperty("m_DirtyAABB")?.boolValue==true ? 1 : 0);
+                }
                 hash.Append((int)skin.quality);
                 var bones=skin.bones;
                 if (bones.Length>4096) throw Limit();
@@ -369,9 +376,17 @@ namespace SceneReplay.Unity.Editor
                     if (First(material))
                     {
                         First(shader);
-                        // Accessing an imported material's textures can initialize its shader properties.
-                        // Compute the checksum after this lazy initialization, including on the first preview.
-                        foreach (int id in material.GetTexturePropertyNameIDs()) Image(material.GetTexture(id));
+                        // Reading a texture can migrate a legacy Standard material and dirty its asset.
+                        // Trigger lazy shader initialization only on an expendable copy.
+                        var view=EditorUtility.IsPersistent(material) ? new Material(material) : material;
+                        try
+                        {
+                            foreach (int id in view.GetTexturePropertyNameIDs()) Image(view.GetTexture(id));
+                        }
+                        finally
+                        {
+                            if (view!=material) Object.DestroyImmediate(view);
+                        }
                         Value(material.ComputeCRC());
                     }
                     if (!overrides) continue;
