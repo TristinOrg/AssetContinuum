@@ -841,6 +841,23 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void GuardedRegionRejectsAnIdenticalSibling()
+        {
+            Chair();
+            var duplicate=Object.Instantiate(root);
+            try
+            {
+                duplicate.name=root.name;
+                var id=(string)UnityModelPlanner.Plan(root,"move r1 up 1cm")["guardedId"];
+                var error=Assert.Throws<ArgumentException>(()=>UnityModelPlanner.Plan(duplicate,"move "+id+" up 1cm"));
+                StringAssert.Contains("shape.region.instance",error.Message);
+                Assert.AreSame(mesh,duplicate.GetComponent<MeshFilter>().sharedMesh);
+                Assert.DoesNotThrow(()=>UnityModelPlanner.Plan(root,"move "+id+" up 1cm"));
+            }
+            finally { Object.DestroyImmediate(duplicate); }
+        }
+
+        [Test]
         public void GuardedRegionSurvivesIdenticalCopyButRejectsReorderedIndices()
         {
             Chair();

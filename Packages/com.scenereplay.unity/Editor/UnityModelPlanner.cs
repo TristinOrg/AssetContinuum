@@ -4,18 +4,36 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEditor;
 
 namespace SceneReplay.Unity.Editor
 {
     /// <summary>Resolve bounded bilingual editing requests against the actual merged mesh.</summary>
     public static class UnityModelPlanner
     {
+        private static string InstanceKey(MeshFilter filter)
+        {
+            var id = GlobalObjectId.GetGlobalObjectIdSlow(filter);
+            if (id.targetObjectId != 0 && GlobalObjectId.GlobalObjectIdentifierToObjectSlow(id) == filter &&
+                (EditorUtility.IsPersistent(filter) || !string.IsNullOrEmpty(filter.gameObject.scene.path)))
+                return Hash128.Compute(id.ToString()).ToString();
+
+            const string key = "SceneReplay.RegionSession";
+            string session = SessionState.GetString(key, "");
+            if (session.Length == 0)
+            {
+                session = Guid.NewGuid().ToString("N");
+                SessionState.SetString(key, session);
+            }
+            return Hash128.Compute(session + "/" + UnitySessionId.Of(filter)).ToString();
+        }
+
         /// <summary>Return an inspectable plan and single-use preview. Never apply automatically.</summary>
         public static JObject Plan(GameObject root, string text, string focus = null)
         {
             if (string.IsNullOrWhiteSpace(text) || text.Length > 256) throw new ArgumentException("Supply one short instruction.");
             string prompt = Regex.Replace(text.Trim().ToLowerInvariant(), @"\s+", "");
-            const string part = @"(?<part>r[0-9]+(?:@(?<geometry>[0-9a-f]{32}))?|椅面|座面|靠背|桌面|椅腿|桌腿|seat|backrest|tabletop|leg)";
+            const string part = @"(?<part>r[0-9]+(?:@(?<geometry>[0-9a-f]{32})(?:@(?<instance>[0-9a-f]{32}))?)?|椅面|座面|靠背|桌面|椅腿|桌腿|seat|backrest|tabletop|leg)";
             var move = Regex.Match(prompt, @"^(?:move|把|将)?" + part +
                 @"(?:向)?(?<dir>上|下|左|右|up|down|left|right)(?:移动|移)?(?<value>[0-9]+(?:\.[0-9]+)?)(?<unit>厘米|毫米|米|cm|mm|m)$");
             var scale = Regex.Match(prompt, @"^(?:scale|把|将)?" + part +
@@ -35,6 +53,10 @@ namespace SceneReplay.Unity.Editor
             string geometry = UnitySelectionStamp.MeshContent(scan.Mesh);
             if (match.Groups["geometry"].Success && match.Groups["geometry"].Value != geometry)
                 throw new ArgumentException("shape.region.stale: Mesh data changed. Inspect scene-regions and confirm a new selection.");
+            string instance = InstanceKey(scan.Filter);
+            if (match.Groups["instance"].Success && match.Groups["instance"].Value != instance)
+                throw new ArgumentException("shape.region.instance: Select the original mesh instance and inspect its regions again.");
+            string Guard(string id) => id + "@" + geometry + "@" + instance;
             var matches = scan.Parts.Where(p => p.Id == target || p.Role == target).ToArray();
             if (matches.Length != 1)
             {
@@ -53,7 +75,7 @@ namespace SceneReplay.Unity.Editor
                     foreach (int vertex in region.Vertices)
                         bounds.Encapsulate(matrix.MultiplyPoint3x4(scan.Points[vertex]));
                     candidates.Add(new JObject {
-                        ["id"] = region.Id, ["guardedId"] = region.Id + "@" + geometry, ["role"] = region.Role, ["triangles"] = region.Faces.Count,
+                        ["id"] = region.Id, ["guardedId"] = Guard(region.Id), ["role"] = region.Role, ["triangles"] = region.Faces.Count,
                         ["worldCenter"] = UnityMeshRegions.Vec(bounds.center), ["worldSize"] = UnityMeshRegions.Vec(bounds.size)
                     });
                 }
@@ -116,7 +138,7 @@ namespace SceneReplay.Unity.Editor
                 edit["scale"] = UnityMeshRegions.Vec(factor);
             }
             var result = UnityRegionEdit.Preview(root, edit.ToString());
-            result["guardedId"] = matches[0].Id + "@" + geometry;
+            result["guardedId"] = Guard(matches[0].Id);
             result["edit"] = edit;
             result["evidence"] = matches[0].Evidence;
             result["steps"] = new JArray("scene-regions","scene-vertices","scene-apply","scene-review");

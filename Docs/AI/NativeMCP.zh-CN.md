@@ -617,4 +617,4 @@ python tools/test_mcp.py --editor <Unity.exe> --provider <MCPForUnity目录> --s
 
 无法唯一定位时，菜单自动化结果中的 `data.regionSelection` 含 `target`、`matches`、`total` 和最多八个区域的世界中心、世界尺寸与三角形数。`shape.region.unresolved` 时列表仅按三角形数提供检查入口，不能当成语义命中。`shape.region.ambiguous` 时仅列出匹配项。重新读取 `scene-regions` 并确认区域后再生成预览，导入内容变化时不沿用旧编号。
 
-需要跨会话引用时，使用预览或诊断候选返回的 `guardedId`，按 `move r1@<32位签名> up 5cm` 的形式插入完整值。它绑定的是预览前的网格内容。保存了改变几何的编辑后须重新检查并取得新签名。裸 `r1` 仍按当前扫描解释，不提供历史保护。相同网格的多个实例具有相同签名，仍需确认选中的实例和 focus。遇到 `shape.region.stale` 不要删除签名后自动重试。
+需要跨会话引用时，使用预览或诊断候选返回的 `guardedId`，按 `move r1@<32位网格签名>@<32位实例签名> up 5cm` 的形式插入完整值。它绑定的是预览前的网格内容。保存了改变几何的编辑后须重新检查并取得新签名。裸 `r1` 仍按当前扫描解释，不提供历史保护。新编号还绑定具体 MeshFilter。已保存的实例使用 Unity 全局 ID，未保存的实例仅在当前会话有效，保存后需重新获取。旧版单签名仅验证网格，无法区分多个实例。遇到 `shape.region.instance` 或 `shape.region.stale` 不要删除签名后自动重试。
