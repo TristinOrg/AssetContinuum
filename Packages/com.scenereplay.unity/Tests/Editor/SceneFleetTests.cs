@@ -66,6 +66,26 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(Vector3.right*9,b.position);
         }
 
+        [TestCase("mesh")]
+        [TestCase("bounds")]
+        [TestCase("renderer")]
+        public void StaticRevisionTracksWhatLayoutWillMeasure(string change)
+        {
+            var layout=Cases();
+            var filter=a.GetComponent<MeshFilter>();
+            var renderer=a.GetComponent<MeshRenderer>();
+            var original=filter.sharedMesh;
+            var clone=Object.Instantiate(original);
+            try
+            {
+                if (change=="mesh") filter.sharedMesh=clone;
+                if (change=="bounds") renderer.bounds=new Bounds(a.position,Vector3.one*5);
+                if (change=="renderer") renderer.enabled=false;
+                Assert.Throws<InvalidOperationException>(()=>UnitySceneFleet.Run(root,layout));
+            }
+            finally { filter.sharedMesh=original; Object.DestroyImmediate(clone); }
+        }
+
         private JObject Cases()
         {
             var filters=JObject.Parse("{'action':'inventory','kind':'static','name':'Case'}");

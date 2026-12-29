@@ -147,6 +147,8 @@ async def preview_assembly(sdk, reference):
 
 - `layout` 指定 `avoidIds` 和数值 `gap` 后，可选 `skipObstacles:true` 将间距视为下限。沿轴正向越过指定障碍，报告 `extraGap`。首项固定，按 `maxDistance` 限制总位移。只检查目标位置包围盒，不验证移动路径或未列举障碍。不能与固定两端的 `gap:"auto"` 合用。
 
+- 静态行给出 `leaf`。对激活且启用的静态表面，`boundsMin` 和 `boundsMax` 给出世界包围盒。选区根、静态网格替换、子节点数、可测状态或包围盒变化会使对应筛选的旧 `revision` 失效。它不对整份网格内容做逐字节比较。
+
 - 可用 `avoidIds` 同时指定同一根下 1–128 个独立的只读静态障碍物。不能与目标重复或有父子关系。`clearance` 默认 0，允许贴边，拒绝穿透。预览和应用会检查每件与障碍物最终世界包围盒间的最短距离，包括首件。只覆盖点名的邻居和最终位置，未检查移动路径或逐三角形碰撞。
 - 装配按先后顺序执行最多 64 个连接，`plug` 属于 `moving`，间距沿插座前向，扭角以度计。移动受 `maxDistance` 限制，仍需单独检查碰撞。
 - 预算的 `draws` 是剔除、LOD、批处理和着色器多遍处理前的估算值。`uniqueBytes` 只统计范围内的独立顶点和索引缓冲。查看 `passed`、`failures` 和 `potentialBytes`。只有来源兼容、材质一致且缓冲逐字节相同的合格网格才会共享，应用后再审计一次。

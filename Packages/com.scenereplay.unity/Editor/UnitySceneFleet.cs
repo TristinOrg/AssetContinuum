@@ -159,6 +159,7 @@ namespace SceneReplay.Unity.Editor
                 throw new ArgumentException("shape.scene.filter: invalid kind.");
             var rows=new JArray();
             var revision=new Hash128();
+            UnitySessionId.Append(ref revision,root.transform);
             revision.Append(name??"");
             revision.Append(role??"");
             revision.Append(kind??"");
@@ -198,11 +199,23 @@ namespace SceneReplay.Unity.Editor
                 revision.Append(farthest?1:0);
                 hits=new();
             }
-            JObject Row(Transform node,string type,UnityPartRecognition.Match match,long faces) =>
-                new JObject { ["id"]=Id(node),["parent"]=node==root.transform?null:Id(node.parent),
+            JObject Row(Transform node,string type,UnityPartRecognition.Match match,long faces)
+            {
+                var row=new JObject { ["id"]=Id(node),["parent"]=node==root.transform?null:Id(node.parent),
                     ["name"]=node.name,["kind"]=type,["role"]=match.Role,["evidence"]=match.Evidence,
                     ["active"]=node.gameObject.activeInHierarchy,["triangles"]=faces,
                     ["position"]=UnityMeshRegions.Vec(node.position) };
+                if (type=="static")
+                {
+                    row["leaf"]=node.childCount==0;
+                    if (Surface(node,out var bounds))
+                    {
+                        row["boundsMin"]=UnityMeshRegions.Vec(bounds.min);
+                        row["boundsMax"]=UnityMeshRegions.Vec(bounds.max);
+                    }
+                }
+                return row;
+            }
             var stack=new Stack<Transform>();
             stack.Push(root.transform);
             int matched=0,visited=0;
@@ -228,13 +241,21 @@ namespace SceneReplay.Unity.Editor
                 if (role!=null && role!=match.Role) continue;
                 if (evidence!=null && evidence!=match.Evidence) continue;
                 float distance=0;
+                Bounds box=default;
+                bool visible=type=="static" && Surface(node,out box);
                 if (hits!=null)
                 {
-                    if (type!="static" || node==anchor || !Surface(node,out var box) || !OnSide(box,origin,direction)) continue;
+                    if (!visible || node==anchor || !OnSide(box,origin,direction)) continue;
                     distance=Vector3.Max(Vector3.zero,UnitySpatialRelations.SignedGap(box,origin)).magnitude;
                     if (!float.IsFinite(distance)) throw new ArgumentException("shape.scene.spatial: invalid distance.");
                     if (distance>radius) continue;
-                    revision.Append(ref box);
+                }
+                if (type=="static")
+                {
+                    UnitySessionId.Append(ref revision,mesh);
+                    revision.Append(node.childCount);
+                    revision.Append(visible?1:0);
+                    if (visible) revision.Append(ref box);
                 }
                 long faces=0;
                 if (mesh!=null)
