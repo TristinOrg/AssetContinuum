@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 using SceneReplay.Unity.Editor;
 
@@ -61,6 +62,20 @@ namespace SceneReplay.Unity.Tests
             Assert.AreEqual(1, JsonUtility.FromJson<Result>(result).total);
             StringAssert.Contains("tile0", result);
             StringAssert.Contains("roof", UnityModelInventory.Query(root));
+        }
+
+        [Test]
+        public void LiveSelectionRejectsReplacementEvenWithSameNameAndBindingCount()
+        {
+            var query = JObject.Parse("{'where':{'exactName':'Tile'},'captureSet':'live'}");
+            var report = JObject.Parse(UnityPartSelection.Select(root, query.ToString()));
+            var request = JObject.Parse("{'where':{'exactName':'Tile'},'expectedCount':3,'edit':{'translate':[0,1,0]}}");
+            request["expectedSet"] = report["selectionSet"];
+            Assert.IsNotNull(JObject.Parse(UnityPartSelection.Select(root, request.ToString()))["ticket"]);
+            root.transform.GetChild(0).name = "Retired";
+            new GameObject("Tile").transform.SetParent(root.transform);
+            var error = Assert.Throws<System.InvalidOperationException>(() => UnityPartSelection.Select(root, request.ToString()));
+            StringAssert.Contains("reviewed objects changed", error.Message);
         }
 
         [Test]

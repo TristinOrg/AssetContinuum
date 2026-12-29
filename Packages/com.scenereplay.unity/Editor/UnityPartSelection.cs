@@ -10,6 +10,8 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Combines exact semantic predicates with optional local-space bulk changes.</summary>
     public static class UnityPartSelection
     {
+        private static readonly string Session = "live:" + Guid.NewGuid().ToString("N") + ":";
+
         /// <summary>Returns matches, or stages the entire matching set for a single undoable edit.</summary>
         public static string Select(GameObject root, string json)
         {
@@ -31,10 +33,13 @@ namespace SceneReplay.Unity.Editor
                 throw new ArgumentException("shape.selection.edit: specify translate or scaleBy.");
             var capture = request["captureSet"];
             var reviewed = request["expectedSet"];
-            if (capture != null && (edit != null || capture.Type != JTokenType.Boolean) ||
+            bool live = capture?.Type == JTokenType.String && (string)capture == "live" ||
+                reviewed is JArray items && items.Count > 0 && items[0].Type == JTokenType.String &&
+                ((string)items[0]).StartsWith("live:", StringComparison.Ordinal);
+            if (capture != null && (edit != null || capture.Type != JTokenType.Boolean && !live) ||
                 reviewed != null && (edit == null || reviewed.Type != JTokenType.Array))
-                throw new ArgumentException("shape.selection.set: captureSet is a query flag. Supply expectedSet on edits.");
-            bool guarded = (bool?)capture == true || reviewed != null;
+                throw new ArgumentException("shape.selection.set: captureSet requires a boolean or live on queries. Supply expectedSet on edits.");
+            bool guarded = live || (bool?)capture == true || reviewed != null;
             var expected = request["expectedCount"];
             if (expected != null && (edit == null || expected.Type != JTokenType.Integer ||
                 !int.TryParse(expected.ToString(), out int count) || count < 1 || count > 64))
@@ -78,10 +83,13 @@ namespace SceneReplay.Unity.Editor
             JArray identity = null;
             if (guarded)
             {
-                if (hits < 1 || hits > 64 || string.IsNullOrEmpty(root.scene.path) || root.scene.isDirty)
-                    throw new InvalidOperationException("shape.selection.set: save the scene and select 1 to 64 parts.");
-                identity = new JArray(PersistentId(root.transform));
-                foreach (var id in selected.Select(PersistentId).OrderBy(id => id, StringComparer.Ordinal))
+                if (hits < 1 || hits > 64)
+                    throw new InvalidOperationException("shape.selection.set: select 1 to 64 parts.");
+                if (!live && (string.IsNullOrEmpty(root.scene.path) || root.scene.isDirty))
+                    throw new InvalidOperationException("shape.selection.set: save the scene or capture a live set.");
+                string Key(Transform t) => live ? Session + UnitySessionId.Selector(t) : PersistentId(t);
+                identity = new JArray(Key(root.transform));
+                foreach (var id in selected.Select(Key).OrderBy(id => id, StringComparer.Ordinal))
                     identity.Add(id);
                 if (reviewed != null && !JToken.DeepEquals(identity, reviewed))
                     throw new InvalidOperationException("shape.selection.set: reviewed objects changed. Query again.");
