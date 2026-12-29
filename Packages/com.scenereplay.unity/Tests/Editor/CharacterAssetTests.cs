@@ -105,6 +105,42 @@ namespace SceneReplay.Unity.Tests
             CollectionAssert.AreEquivalent(folders,AssetDatabase.GetSubFolders("Assets"));
         }
 
+        [TestCase("physics material")]
+        [TestCase("additional vertex streams")]
+        [TestCase("material")]
+        [TestCase("mesh")]
+        public void HiddenAttachmentRequiresPersistentReferences(string field)
+        {
+            using var sample=new SkinnedSample();
+            var badge=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            badge.name="Badge";
+            badge.transform.SetParent(sample.Root.transform,false);
+            badge.SetActive(false);
+            var filter=badge.GetComponent<MeshFilter>();
+            var renderer=badge.GetComponent<MeshRenderer>();
+            Object temporary=null;
+            try
+            {
+                if (field=="material") temporary=renderer.sharedMaterial=new Material(renderer.sharedMaterial);
+                else if (field=="mesh") temporary=filter.sharedMesh=Object.Instantiate(filter.sharedMesh);
+                else if (field=="additional vertex streams")
+                    temporary=renderer.additionalVertexStreams=Object.Instantiate(filter.sharedMesh);
+                else
+                {
+#if UNITY_6000_0_OR_NEWER
+                    temporary=badge.GetComponent<Collider>().sharedMaterial=new PhysicsMaterial("Grip");
+#else
+                    temporary=badge.GetComponent<Collider>().sharedMaterial=new PhysicMaterial("Grip");
+#endif
+                }
+                var error=Assert.Throws<ArgumentException>(()=>
+                    UnityModelAgent.Run(sample.Root,"{'mode':'character','action':'save'}"));
+                StringAssert.Contains("shape.character.attachment",error.Message);
+                StringAssert.Contains(field+" on Badge",error.Message);
+            }
+            finally { if (temporary) Object.DestroyImmediate(temporary); }
+        }
+
         [Test]
         public void EditAndSaveVariantPreservesSourceAndReloadsMorph()
         {

@@ -57,6 +57,10 @@ namespace SceneReplay.Unity.Editor
 
             foreach (var (a,b) in Pairs<MeshFilter>())
                 if (a.sharedMesh!=b.sharedMesh) throw Changed("filter mesh",a);
+            foreach (var (a,b) in Pairs<MeshRenderer>())
+                if (a.additionalVertexStreams!=b.additionalVertexStreams) throw Changed("additional vertex streams",a);
+            foreach (var (a,b) in Pairs<Collider>())
+                if (a.sharedMaterial!=b.sharedMaterial) throw Changed("physics material",a);
             foreach (var (a,b) in Pairs<MeshCollider>())
                 if (a.sharedMesh!=b.sharedMesh) throw Changed("collider mesh",a);
 

@@ -29,8 +29,26 @@ namespace SceneReplay.Unity.Editor
                 var info=UnityCharacterAgent.Inspect(selected);
                 if (!(bool)info["skin"]["valid"] || !info["skin"]["skins"].Any())
                     throw new ArgumentException("shape.character.asset: a valid skinned model is required.");
+                void RequireAsset(Component component,Object resource,string field)
+                {
+                    if (!resource || EditorUtility.IsPersistent(resource)) return;
+                    var hint=AnimationUtility.CalculateTransformPath(component.transform,selected.transform);
+                    throw new ArgumentException($"shape.character.attachment: persist {field} on {(hint.Length==0 ? "." : hint)} before saving.");
+                }
+                foreach (var filter in selected.GetComponentsInChildren<MeshFilter>(true))
+                    RequireAsset(filter,filter.sharedMesh,"mesh");
+                foreach (var collider in selected.GetComponentsInChildren<Collider>(true))
+                {
+                    RequireAsset(collider,collider.sharedMaterial,"physics material");
+                    if (collider is MeshCollider mc) RequireAsset(mc,mc.sharedMesh,"collider mesh");
+                }
                 foreach (var renderer in selected.GetComponentsInChildren<Renderer>(true))
                 {
+                    if (renderer is MeshRenderer mr)
+                        RequireAsset(mr,mr.additionalVertexStreams,"additional vertex streams");
+                    if (renderer is not SkinnedMeshRenderer)
+                        foreach (var material in renderer.sharedMaterials)
+                            RequireAsset(renderer,material,"material");
                     if (!renderer.HasPropertyBlock()) continue;
                     var pathHint=AnimationUtility.CalculateTransformPath(renderer.transform,selected.transform);
                     throw new ArgumentException("shape.character.propertyBlock: Prefabs cannot store MaterialPropertyBlock on "+
