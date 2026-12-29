@@ -20,7 +20,7 @@ namespace SceneReplay.Unity.Editor
         private readonly List<(MeshFilter filter,Mesh mesh)> filters=new();
         private readonly List<(MeshRenderer renderer,Material[] slots)> renderers=new();
         private readonly List<(Collider collider,ContactMaterial material,Mesh mesh)> colliders=new();
-        private readonly List<(GameObject node,string name)> names=new();
+        private readonly List<(GameObject node,string name,bool active,int layer)> nodes=new();
         private readonly List<(Animator animator,Avatar avatar,RuntimeAnimatorController controller)> animators=new();
         private readonly List<(Transform bone,Vector3 position,Quaternion rotation,Vector3 scale)> bones=new();
         private readonly List<(SkinnedMeshRenderer skin,bool enabled,bool receive,
@@ -40,7 +40,7 @@ namespace SceneReplay.Unity.Editor
             foreach (var a in root.GetComponentsInChildren<Animator>(true)) animators.Add((a,a.avatar,a.runtimeAnimatorController));
             foreach (var t in transforms)
             {
-                names.Add((t.gameObject,t.name));
+                nodes.Add((t.gameObject,t.name,t.gameObject.activeSelf,t.gameObject.layer));
                 if (PrefabUtility.IsPartOfPrefabInstance(t))
                     foreach (var component in t.GetComponents<Component>())
                     {
@@ -66,7 +66,7 @@ namespace SceneReplay.Unity.Editor
                     .Concat(animators.Select(p=>p.animator))
                     .Concat(components.Select(p=>p.component))
                     .Concat(filters.Select(p=>p.filter))
-                    .Concat(names.Select(p=>p.node)).ToArray(),
+                    .Concat(nodes.Select(p=>p.node)).ToArray(),
                     "Preserve character pose");
         }
 
@@ -85,6 +85,12 @@ namespace SceneReplay.Unity.Editor
                 if (current.Length!=overrides.Length || !current.Zip(overrides,Same).All(equal=>equal))
                     PrefabUtility.SetPropertyModifications(owner,overrides);
             }
+            foreach (var (node,name,active,layer) in nodes)
+            {
+                if (node.name!=name) node.name=name;
+                if (node.layer!=layer) node.layer=layer;
+                if (node.activeSelf!=active) node.SetActive(active);
+            }
             // Reapplying original overrides also refreshes untouched prefab components.
             // Replay only changed in-memory values, without creating persistent overrides.
             foreach (var (component,json) in components)
@@ -100,8 +106,6 @@ namespace SceneReplay.Unity.Editor
                 if (collider.sharedMaterial!=material) collider.sharedMaterial=material;
                 if (collider is MeshCollider mc && mc.sharedMesh!=mesh) mc.sharedMesh=mesh;
             }
-            foreach (var (node,name) in names)
-                if (node.name!=name) node.name=name;
             foreach (var (a,avatar,controller) in animators)
             {
                 if (a.avatar!=avatar) a.avatar=avatar;

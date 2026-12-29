@@ -49,6 +49,8 @@ namespace SceneReplay.Unity.Tests
                 var before=head.localRotation=Quaternion.Euler(8,7,-13);
                 var other=sibling.localRotation=Quaternion.Euler(3,7,-1);
                 var watch=instance.transform.Find("Watch");
+                watch.gameObject.SetActive(false);
+                watch.gameObject.layer=2;
                 watch.GetComponent<MeshRenderer>().enabled=false;
                 watch.GetComponent<Collider>().enabled=false;
                 watch.GetComponent<MeshFilter>().sharedMesh=null;
@@ -58,6 +60,8 @@ namespace SceneReplay.Unity.Tests
                 skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.TwoSided;
                 void Check(Quaternion expected)
                 {
+                    Assert.IsFalse(watch.gameObject.activeSelf);
+                    Assert.AreEqual(2,watch.gameObject.layer);
                     Assert.IsFalse(watch.GetComponent<MeshRenderer>().enabled);
                     Assert.IsFalse(watch.GetComponent<Collider>().enabled);
                     Assert.IsNull(watch.GetComponent<MeshFilter>().sharedMesh);
