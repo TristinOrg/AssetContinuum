@@ -381,7 +381,8 @@ namespace SceneReplay.Unity.Editor
                 if (motor!=null)
                 {
                     UnitySceneFleet.RequireStatic(root,new[] { motor });
-                    Undo.RecordObject(motor,"Move span attachment");
+                    UnityModelEdit.PreservePrefabOwners(new[] { motor });
+                    Undo.RegisterCompleteObjectUndo(motor,"Move span attachment");
                     motor.position=destination;
                     PrefabUtility.RecordPrefabInstancePropertyModifications(motor);
                     if (!(Vector3.Distance(motor.position,destination)<=1e-5f))

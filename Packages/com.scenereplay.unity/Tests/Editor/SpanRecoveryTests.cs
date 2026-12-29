@@ -184,6 +184,34 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void UndoPreservesUnrecordedChangesUnderPrefabFollower()
+        {
+            var path=AssetDatabase.GenerateUniqueAssetPath("Assets/SpanMotor.prefab");
+            var seed=Box(9.5f);
+            var child=new GameObject("Sensor",typeof(BoxCollider));
+            child.transform.SetParent(seed.transform,false);
+            try
+            {
+                var prefab=PrefabUtility.SaveAsPrefabAsset(seed,path);
+                Object.DestroyImmediate(seed);
+                var motor=(GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                motor.transform.SetParent(root.transform,false);
+                var sensor=motor.transform.Find("Sensor").GetComponent<BoxCollider>();
+                sensor.enabled=false;
+                var plan=Anchored(motor);
+                UnityEditPreview.Apply(root,(string)plan["ticket"]);
+                Undo.PerformUndo();
+                Assert.IsFalse(sensor.enabled);
+                Assert.AreSame(mesh,filter.sharedMesh);
+                Assert.AreEqual(9.5f,motor.transform.localPosition.x,1e-5f);
+                Undo.PerformRedo();
+                Assert.IsFalse(sensor.enabled);
+                Assert.AreEqual(11.1f,motor.transform.localPosition.x,1e-5f);
+            }
+            finally { AssetDatabase.DeleteAsset(path); }
+        }
+
+        [Test]
         public void MotorFollowsContactInWorldSpaceWithOneUndoAndNoSourceWrites()
         {
             var left=Box(-1.5f);
