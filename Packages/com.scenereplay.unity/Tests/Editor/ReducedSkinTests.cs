@@ -9,6 +9,69 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class ReducedSkinTests
     {
+        [TestCase("preserved")]
+        [TestCase("expression")]
+        [TestCase("controller")]
+        public void BodyReductionPreservesSiblingFace(string fault)
+        {
+            using var sample=new SkinnedSample();
+            var folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","BodyReduction"));
+            Assert.IsNotEmpty(folder);
+            GameObject instance=null;
+            try
+            {
+                var body=sample.Skin;
+                var face=new GameObject("Face").AddComponent<SkinnedMeshRenderer>();
+                face.transform.SetParent(sample.Root.transform,false);
+                face.sharedMesh=Object.Instantiate(sample.Mesh);
+                face.bones=body.bones;
+                face.rootBone=body.rootBone;
+                face.SetBlendShapeWeight(0,35);
+                sample.Mesh.ClearBlendShapes();
+                AssetDatabase.CreateAsset(face.sharedMesh,folder+"/Face.asset");
+                AssetDatabase.CreateAsset(sample.Mesh,folder+"/Body.asset");
+                var clip=new AnimationClip();
+                AssetDatabase.CreateAsset(clip,folder+"/Talk.anim");
+                AnimationUtility.SetEditorCurve(clip,EditorCurveBinding.FloatCurve("Face",typeof(SkinnedMeshRenderer),
+                    "blendShape.Smile"),AnimationCurve.Linear(0,10,1,40));
+                sample.Root.AddComponent<Animator>().runtimeAnimatorController=
+                    UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPathWithClip(folder+"/Talk.controller",clip);
+                var source=PrefabUtility.SaveAsPrefabAsset(sample.Root,folder+"/Source.prefab");
+                instance=(GameObject)PrefabUtility.InstantiatePrefab(source);
+                var copy=Object.Instantiate(sample.Mesh);
+                copy.triangles=new[]{0,1,2};
+                AssetDatabase.CreateAsset(copy,folder+"/Reduced.asset");
+                var target=instance.GetComponent<SkinnedMeshRenderer>();
+                target.sharedMesh=copy;
+                var sibling=instance.transform.Find("Face").GetComponent<SkinnedMeshRenderer>();
+                var animator=instance.GetComponent<Animator>();
+                if (fault=="expression") sibling.SetBlendShapeWeight(0,0);
+                if (fault=="controller") animator.runtimeAnimatorController=null;
+                foreach (var item in new Object[]{target,sibling,sibling.gameObject,animator})
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(item);
+                var saved=PrefabUtility.SaveAsPrefabAsset(instance,folder+"/Variant.prefab");
+                void Check()=>UnityReducedSkin.VerifyBindings(source,saved,source.GetComponent<SkinnedMeshRenderer>());
+                if (fault!="preserved")
+                {
+                    Assert.Throws<InvalidOperationException>(Check);
+                    return;
+                }
+                Check();
+                Object.DestroyImmediate(instance);
+                instance=(GameObject)PrefabUtility.InstantiatePrefab(saved);
+                animator=instance.GetComponent<Animator>();
+                animator.Rebind();
+                animator.Update(0);
+                animator.Update(.5f);
+                Assert.AreEqual(25,instance.transform.Find("Face").GetComponent<SkinnedMeshRenderer>().GetBlendShapeWeight(0),.01);
+            }
+            finally
+            {
+                if (instance) Object.DestroyImmediate(instance);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
         [TestCase("driven")]
         [TestCase("otherPath")]
         [TestCase("lost")]
