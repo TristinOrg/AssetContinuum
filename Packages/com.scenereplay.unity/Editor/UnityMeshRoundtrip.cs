@@ -125,7 +125,18 @@ namespace SceneReplay.Unity.Editor
                 if (AssetDatabase.LoadAssetAtPath<Mesh>(meshPath)!=copy) throw Error("failed to persist mesh.");
                 if (renderer is SkinnedMeshRenderer skin)
                 {
+                    // localBounds follows the root bone. Preserve the imported animation envelope,
+                    // allow the positional delta to rotate, and include the new rest geometry.
+                    var bounds=skin.localBounds;
+                    var space=skin.rootBone ? skin.rootBone.worldToLocalMatrix*skin.transform.localToWorldMatrix : Matrix4x4.identity;
+                    var original=target.Mesh.vertices;
+                    float radius=0;
+                    for (int i=0;i<positions.Length;i++)
+                        radius=Mathf.Max(radius,space.MultiplyVector(positions[i]-original[i]).magnitude);
+                    bounds.Expand(2*radius);
+                    foreach (var point in positions) bounds.Encapsulate(space.MultiplyPoint3x4(point));
                     skin.sharedMesh=copy;
+                    skin.localBounds=bounds;
                     PrefabUtility.RecordPrefabInstancePropertyModifications(skin);
                 }
                 else

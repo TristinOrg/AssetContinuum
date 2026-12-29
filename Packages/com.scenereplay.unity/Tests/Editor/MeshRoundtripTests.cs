@@ -106,6 +106,27 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void LongerSkinExpandsRootLocalCullingBoundsWithoutShrinkingOldCoverage()
+        {
+            request["positions"][5][1]=2.5f;
+            request["maxDisplacement"]=.8f;
+            var result=Run(SaveRequest());
+            var path=(string)result["prefab"];
+            output=Path.GetDirectoryName(path).Replace('\\','/');
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var skin=prefab.GetComponent<SkinnedMeshRenderer>();
+            var old=source.GetComponent<SkinnedMeshRenderer>().localBounds;
+            var bounds=skin.localBounds;
+            var space=skin.rootBone.worldToLocalMatrix*skin.transform.localToWorldMatrix;
+            var tip=space.MultiplyPoint3x4(skin.sharedMesh.vertices[5]);
+            Assert.IsFalse(old.Contains(tip));
+            Assert.IsTrue(bounds.Contains(tip));
+            Assert.IsTrue(bounds.Contains(old.max));
+            Assert.IsTrue(bounds.Contains(old.min));
+            Assert.GreaterOrEqual(bounds.extents.x,old.extents.x+.749f);
+        }
+
+        [Test]
         public void UnrecordedSlotChangesCannotBeDiscardedBySavingFromSource()
         {
             instance.GetComponent<SkinnedMeshRenderer>().sharedMaterials=
