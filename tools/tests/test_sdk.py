@@ -118,6 +118,26 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
                 await self.sdk.layout_snapshot()
             self.call.assert_awaited_once()
 
+    async def test_layout_verifies_explicit_and_unrequested_obstacles(self):
+        self.call.return_value = dict(revision="r", rows=[dict(id="a"), dict(id="b")], matched=2)
+        snapshot = await self.sdk.layout_snapshot()
+        plan = dict(ticket="t", changes=[{"id":"b"}], fixedIds=["a"])
+        for ids in (["a"], [], ["z", "z"], ["z", None]):
+            with self.assertRaises(ValueError):
+                await self.sdk.preview_layout(snapshot, axis="x", gap=.1, avoidIds=ids)
+        self.call.assert_awaited_once()
+        self.call.return_value = dict(plan, obstacles=["unexpected"])
+        for options in ({}, {"avoidIds":["z"]}):
+            with self.assertRaises(SceneReplayError):
+                await self.sdk.preview_layout(snapshot, axis="x", gap=.1, **options)
+        pinned = dict(kind="static", revision="v")
+        page = dict(revision="v", rows=[dict(id="z")], matched=1)
+        self.call.side_effect = [dict(page, revision="changed"), page, dict(plan, obstacles=["z"])]
+        with self.assertRaises(SceneReplayError):
+            await self.sdk.preview_layout(snapshot, axis="x", gap=.1, avoidQuery=pinned)
+        result = await self.sdk.preview_layout(snapshot, axis="x", gap=.1, avoidQuery=pinned)
+        self.assertEqual(result["ticket"], "t")
+
     async def test_pinned_obstacles_match_preview(self):
         plan = dict(ticket="t", changes=[{"id": "a"}], fixedIds=["b"])
         self.call.side_effect = [dict(revision="r", rows=[dict(id="a"), dict(id="b")], matched=2),

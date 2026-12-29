@@ -157,7 +157,24 @@ class SceneReplay:
                     isinstance(row.get("id"), str) and row["id"].strip()}
         if len(selected) != len(rows):
             raise ValueError("Expected unique selection IDs")
-        blocker_ids = None
+        blocker_ids = set()
+        if obstacles is None and "avoidQuery" in options:
+            filters = options.pop("avoidQuery")
+            if not isinstance(filters, dict) or not isinstance(filters.get("revision"), str) or not filters["revision"].strip():
+                raise ValueError("Supply a pinned obstacle query")
+            filters = dict(filters)
+            revision = filters.pop("revision")
+            obstacles = await self.obstacle_snapshot(**filters)
+            if obstacles["query"]["revision"] != revision:
+                raise SceneReplayError("Obstacle query changed before layout")
+        if obstacles is None and "avoidIds" in options:
+            explicit = options["avoidIds"]
+            if (not isinstance(explicit, (list, tuple)) or not 1 <= len(explicit) <= 128
+                    or not all(isinstance(key, str) and key.strip() for key in explicit)):
+                raise ValueError("Expected 1 to 128 explicit obstacle IDs")
+            blocker_ids = set(explicit)
+            if len(blocker_ids) != len(explicit) or blocker_ids & selected:
+                raise ValueError("Expected unique obstacles distinct from layout targets")
         if obstacles is not None:
             blockers = obstacles.get("rows") if isinstance(obstacles, dict) else None
             if (not isinstance(blockers, list) or not 1 <= len(blockers) <= 128
@@ -170,7 +187,7 @@ class SceneReplay:
                 raise ValueError("Expected unique obstacles distinct from layout targets")
             options["avoidQuery"] = obstacles["query"]
         result = await self.agent("scene", action="layout", query=query, axis=axis, gap=gap, **options)
-        if blocker_ids is not None:
+        if blocker_ids or "obstacles" in result:
             returned = result.get("obstacles")
             if (not isinstance(returned, list) or len(returned) != len(blocker_ids)
                     or not all(isinstance(k, str) for k in returned) or set(returned) != blocker_ids):
