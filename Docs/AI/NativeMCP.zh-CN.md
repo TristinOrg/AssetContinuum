@@ -10,13 +10,15 @@
 {"mode":"parts","where":{"exactName":"Coffee"},"captureSet":true}
 ```
 
-对已保存且无未保存修改的场景，把返回的 `selectionSet` 原样放到下一次请求的 `expectedSet` 中。重开工程也可使用。它核验选中根和命中对象的身份，不会检查网格内容和姿态。临时场景省略 `captureSet`，可用下面的数量检查，但同名等量替换无法仅靠数量发现。
+对已保存且无未保存修改的场景，把返回的 `selectionSet` 原样放到下一次请求的 `expectedSet` 中。重开工程也可使用。它核验选中根和命中对象的身份，不会检查网格内容和姿态。临时场景可用 `"captureSet":"live"`，返回的集合只在当前编辑器域有效。也可用下面的数量检查，但同名等量替换无法仅靠数量发现。
 
 ```json
 {"mode":"parts","where":{"exactName":"Coffee"},"expectedCount":3,"edit":{"translate":[0,0.2,0]}}
 ```
 
 `exactName` 区分大小写，`name` 做忽略大小写的子串搜索。核对 `changes`、`affectedTransforms` 和局部坐标，确认后调用 `scenereplay_apply`。如果预览后匹配集合或受影响层级变化，重新查询并核对。单次编辑最多 64 项。
+
+Python SDK 可用 `snapshot = await sdk.part_snapshot({"exactName": "Coffee"})` 查询，检查 `snapshot["parts"]` 后调用 `preview = await sdk.preview_parts(snapshot, translate=[0, 0.2, 0])`。默认使用 live 集合，跨重启使用 `persistent=True`。核对影响范围后再调用 `await sdk.apply(preview)`。
 
 ## 调用流程
 

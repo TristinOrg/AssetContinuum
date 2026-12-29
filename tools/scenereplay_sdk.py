@@ -229,6 +229,44 @@ class SceneReplay:
             raise SceneReplayError("Fixed layout targets differ from the reviewed selection")
         return result
 
+    @staticmethod
+    def _part_count(report):
+        count = report.get("total")
+        rows, keys = report.get("parts"), report.get("selectionSet")
+        if (type(count) is not int or not 1 <= count <= 64 or report.get("truncated") is not False
+                or not isinstance(rows, list) or len(rows) != count
+                or not isinstance(keys, list) or len(keys) != count + 1
+                or not all(isinstance(key, str) and key for key in keys) or len(set(keys[1:])) != count
+                or not all(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] for row in rows)
+                or len({row["id"] for row in rows}) != count):
+            raise SceneReplayError("Expected a complete reviewed part selection")
+        return count
+
+    async def part_snapshot(self, where, *, persistent=False):
+        """Read 1–64 targets. Persistent sets require a saved scene."""
+        if type(persistent) is not bool or not isinstance(where, dict) or not where:
+            raise ValueError("Provide predicates and a boolean persistence choice")
+        query = deepcopy(where)
+        report = await self.agent("parts", where=query, captureSet=True if persistent else "live")
+        self._part_count(report)
+        return dict(report, where=query)
+
+    async def preview_parts(self, snapshot, *, translate=None, scale_by=None):
+        """Bind a local-space preview to the entire reviewed set, without applying."""
+        count = self._part_count(snapshot)
+        edit = {k: v for k, v in (("translate", translate), ("scaleBy", scale_by)) if v is not None}
+        if not edit or not isinstance(snapshot.get("where"), dict) or not snapshot["where"]:
+            raise ValueError("Expected reviewed predicates and a transform edit")
+        plan = await self.agent("parts", where=snapshot["where"], expectedCount=count,
+                                expectedSet=snapshot["selectionSet"], edit=edit)
+        changes = plan.get("changes")
+        if (not isinstance(changes, list) or len(changes) != count
+                or not all(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] for row in changes)
+                or len({row["id"] for row in changes}) != count or not plan.get("ticket")
+                or type(plan.get("affectedTransforms")) is not int or plan["affectedTransforms"] < count):
+            raise SceneReplayError("Incomplete batch preview")
+        return plan
+
     async def capture(self):
         return (await self.agent("vision", action="capture"))["reference"]
 

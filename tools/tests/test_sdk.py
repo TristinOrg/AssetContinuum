@@ -11,6 +11,36 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
         self.call = AsyncMock()
         self.sdk = SceneReplay(self.call)
 
+    async def test_part_snapshot_replays_reviewed_set_without_auto_apply(self):
+        self.call.side_effect = [
+            {"total": 1, "parts": [{"id": "unity:1"}], "truncated": False, "selectionSet": ["root", "object"]},
+            {"ticket": "t", "affectedTransforms": 2, "changes": [{"id": "unity:9"}]}]
+        query = {"exactName": "Coffee"}
+        snapshot = await self.sdk.part_snapshot(query, persistent=True)
+        query["exactName"] = "Other"
+        self.assertIs(json.loads(self.call.call_args.args[1]["json"])["captureSet"], True)
+        plan = await self.sdk.preview_parts(snapshot, scale_by=[1, 2, 1])
+        self.assertEqual(plan["ticket"], "t")
+        self.assertEqual(self.call.await_count, 2)
+        self.assertEqual(json.loads(self.call.call_args.args[1]["json"]), {
+            "mode": "parts", "where": {"exactName": "Coffee"}, "expectedCount": 1,
+            "expectedSet": ["root", "object"], "edit": {"scaleBy": [1, 2, 1]}})
+
+    async def test_incomplete_or_duplicate_part_sets_are_rejected(self):
+        report = {"total": 2, "parts": [{"id": "a"}, {"id": "b"}], "truncated": False,
+                  "selectionSet": ["root", "a", "b"]}
+        for change in ({"total": True}, {"truncated": True}, {"selectionSet": ["root", "a", "a"]},
+                       {"parts": [{"id": "a"}]}, {"selectionSet": None}):
+            self.call.return_value = dict(report, **change)
+            with self.assertRaises(SceneReplayError):
+                await self.sdk.part_snapshot({"name": "Coffee"})
+        self.call.return_value = report
+        snapshot = await self.sdk.part_snapshot({"name": "Coffee"})
+        self.assertEqual(json.loads(self.call.call_args.args[1]["json"])["captureSet"], "live")
+        self.call.return_value = {"ticket": "t", "changes": [{"id": "a"}], "affectedTransforms": 2}
+        with self.assertRaises(SceneReplayError):
+            await self.sdk.preview_parts(snapshot, translate=[0, 1, 0])
+
     async def test_capture_envelope_and_compare_text(self):
         self.call.side_effect = [
             {"result": {"success": True, "data": {"reference": {"views": {}}}}},
