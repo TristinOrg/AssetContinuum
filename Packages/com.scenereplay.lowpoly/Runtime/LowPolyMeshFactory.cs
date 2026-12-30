@@ -463,7 +463,9 @@ namespace SceneReplay.LowPoly
             return area * 0.5f;
         }
 
-        private static List<int> Triangulate(IList<ForgeVector2> points)
+        // Callers normalize winding and retain their own validation and cache policy.
+        internal static List<int> Triangulate(IList<ForgeVector2> points,
+            string errorMessage = "Extruded profiles must be simple non-self-intersecting polygons.")
         {
             List<int> remaining = new(points.Count);
             List<int> result    = new((points.Count - 2) * 3);
@@ -490,7 +492,7 @@ namespace SceneReplay.LowPoly
                 }
 
                 if (!clipped)
-                    throw new ArgumentException("Extruded profiles must be simple non-self-intersecting polygons.", nameof(points));
+                    throw new ArgumentException(errorMessage, nameof(points));
             }
 
             result.Add(remaining[0]);

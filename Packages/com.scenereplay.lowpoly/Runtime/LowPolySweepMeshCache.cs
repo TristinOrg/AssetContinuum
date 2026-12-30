@@ -135,7 +135,8 @@ namespace SceneReplay.LowPoly
                 }
             }
 
-            List<int> triangles = Triangulate(outline);
+            List<int> triangles = LowPolyMeshFactory.Triangulate(outline,
+                "Profile sweep points must form a simple polygon.");
             AddCap(builder, rings[0], triangles, true);
             AddCap(builder, rings[rings.Length - 1], triangles, false);
             return builder.Build("Low Poly Profile Sweep", smoothNormals);
@@ -342,75 +343,6 @@ namespace SceneReplay.LowPoly
                 Array.Reverse(result);
 
             return result;
-        }
-
-        private static List<int> Triangulate(IList<ForgeVector2> points)
-        {
-            List<int> remaining = new(points.Count);
-            List<int> result    = new((points.Count - 2) * 3);
-            for (int index = 0; index < points.Count; index++)
-                remaining.Add(index);
-
-            while (remaining.Count > 3)
-            {
-                bool clipped = false;
-                for (int index = 0; index < remaining.Count; index++)
-                {
-                    int previous = remaining[(index + remaining.Count - 1) % remaining.Count];
-                    int current  = remaining[index];
-                    int next     = remaining[(index + 1) % remaining.Count];
-                    if (Cross(points[previous], points[current], points[next]) <= 0f)
-                        continue;
-
-                    bool contains = false;
-                    foreach (int candidate in remaining)
-                    {
-                        if (candidate == previous || candidate == current || candidate == next)
-                            continue;
-
-                        if (IsInsideTriangle(points[candidate], points[previous], points[current], points[next]))
-                        {
-                            contains = true;
-                            break;
-                        }
-                    }
-
-                    if (contains)
-                        continue;
-
-                    result.Add(previous);
-                    result.Add(current);
-                    result.Add(next);
-                    remaining.RemoveAt(index);
-                    clipped = true;
-                    break;
-                }
-
-                if (!clipped)
-                    throw new ArgumentException("Profile sweep points must form a simple polygon.", nameof(points));
-            }
-
-            result.Add(remaining[0]);
-            result.Add(remaining[1]);
-            result.Add(remaining[2]);
-            return result;
-        }
-
-        private static float Cross(ForgeVector2 first, ForgeVector2 second, ForgeVector2 third)
-        {
-            return ((second.X - first.X) * (third.Y - first.Y)) -
-                   ((second.Y - first.Y) * (third.X - first.X));
-        }
-
-        private static bool IsInsideTriangle(
-            ForgeVector2 point,
-            ForgeVector2 first,
-            ForgeVector2 second,
-            ForgeVector2 third)
-        {
-            return Cross(first, second, point) >= 0f &&
-                   Cross(second, third, point) >= 0f &&
-                   Cross(third, first, point) >= 0f;
         }
 
         /// <summary>

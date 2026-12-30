@@ -31,7 +31,7 @@
 |---|---|---|
 | 1 · 已删除孤立原型 | 离线逆向建模搜索 `tools/scenereplay_offline_optimizer.py` | 模块名、公开符号和报告 schema 检索仅发现原型与自测；CLI、SDK、文档、工作流及本机相邻项目未发现调用。删除原型与 2 个搜索/发现顺序自测，不宣称现有编辑器替代自动搜索。核心参数编辑、profile 与输入保护测试保留。 |
 | 2 · 移出默认流程 | `tools/scenereplay_meshy.py` 等供应商专用接入 | 保留通用资产导入与检查。将已公开的调用示例归入可选集成，确认替代路径能处理已有任务后再弃用专用脚本。 |
-| 3 · 冻结扩充 | `com.scenereplay.lowpoly` 的专用物件模板和预设菜单 | 只维护已有配方回放与基准所需的模板。逐项检查旧工程、序列化标识和测试依赖，移除可由通用参数表达且有迁移路径的重复预设。保留基础几何与部件标识。 |
+| 3 · 冻结扩充 | `com.scenereplay.lowpoly` 的专用物件模板和预设菜单 | 已共享 MeshFactory 与 SweepMeshCache 的耳切内核，保留原索引顺序、零阈值、异常文案及各自绕序处理/缓存。预设仍由菜单、AutomationCatalog、GenerationBenchmark 与共享示例引用，无已验证的序列化 ID 迁移路径，全部保留，冻结扩充。 |
 | 4 · 按职责合并 | `UnityModelPlanner`、`UnityPlanSearch`、`UnityVisualPlanner` | 已共享 UnitySemanticModeling 与 UnityPlanSearch 的两步 resize。UnityModelPlanner 的区域绑定与世界轴转换、UnityPlanSearch 的约束组合评分、UnityVisualPlanner 的轮廓残差排名和异步状态不同，保留各自策略。 |
 | 5 · 收窄维护范围 | 专用形状拟合、复杂曲面重建与自动工具选择 | 先比较原始网格局部编辑、外部工具和专用算法。若专用路径无法减少返工或误改，且没有独立成功案例，停止扩展并逐步移除该路径。 |
 
@@ -108,7 +108,8 @@
 - 隔离测试器支持显式 `--graphics`，用于需要 GPU 的 EditMode 和 agent smoke；默认无图形模式及严格拒绝跳过测试的规则不变。Unity 2022.3.62f3 实测 1152/1152 与跨进程 smoke 通过，Python 80 项通过。
 - 已共享增量 resize 拆步，新增 3 个参数化用例验证乘积、字段和深拷贝；保留内部方法的反射测试，不为测试扩大公共 API。1152/1152 与 smoke 覆盖该修改。
 - 已删除孤立离线优化器及其 2 个专用自测，Python 从 80 减为 78 项且全部通过；没有删除失败测试。两项只验证原型搜索改善与发现顺序，没有通用边界用例需要迁移。现有 GeometryEdit、ShapePatchApplier、ShapeBuilder 的参数、profile、无源修改及非法输入用例在上述 Unity 全套中通过。
-- 下一步：共享 LowPoly 耳切重复，核查可选集成与公开能力；不扩大建模后端或从零角色生成范围。
+- 已共享 LowPoly 耳切内核，新增 5 项覆盖凸/凹多边形索引、小/大坐标、错误绕序、重复点、退化及原异常文案。未改调用前校验、平滑、绕序归一化和缓存，保留旧内核对末尾退化三角形的行为；不把耳切当作完整非法多边形检测器。Unity 1157/1157 与 smoke 通过。
+- 下一步：核查可选集成与公开能力并同步双语文档；不扩大建模后端或从零角色生成范围。
 
 ### 接下来的实测顺序
 

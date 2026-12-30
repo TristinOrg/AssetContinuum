@@ -140,6 +140,47 @@ namespace SceneReplay.LowPoly.Tests
             Assert.That(firstMesh, Is.Not.SameAs(differentMesh));
         }
 
+        private static System.Collections.Generic.List<int> Triangulate(ForgeVector2[] points, string message)
+        {
+            var factory = typeof(LowPolyPrimitiveGenerator).Assembly.GetType("SceneReplay.LowPoly.LowPolyMeshFactory");
+            var method = factory.GetMethod("Triangulate", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            var triangulate = (System.Func<System.Collections.Generic.IList<ForgeVector2>, string, System.Collections.Generic.List<int>>)
+                method.CreateDelegate(typeof(System.Func<System.Collections.Generic.IList<ForgeVector2>, string, System.Collections.Generic.List<int>>));
+            return triangulate(points, message);
+        }
+
+        [TestCase(0.00001f)]
+        [TestCase(1f)]
+        [TestCase(100000f)]
+        public void TriangulationPreservesConvexAndConcaveIndexOrder(float scale)
+        {
+            ForgeVector2[] convex = { new(0, 0), new(2 * scale, 0), new(2 * scale, 2 * scale), new(0, 2 * scale) };
+            CollectionAssert.AreEqual(new[] { 3, 0, 1, 1, 2, 3 }, Triangulate(convex, "invalid"));
+            ForgeVector2[] concave = { convex[0], convex[1], convex[2], new(scale, scale), convex[3] };
+            CollectionAssert.AreEqual(new[] { 1, 2, 3, 0, 1, 3, 0, 3, 4 }, Triangulate(concave, "invalid"));
+            Assert.AreEqual(2 * scale, convex[2].X);
+        }
+
+        [TestCase("Extruded profiles must be simple non-self-intersecting polygons.")]
+        [TestCase("Profile sweep points must form a simple polygon.")]
+        public void TriangulationPreservesFailureDiagnosticsAndDegenerateTriangle(string message)
+        {
+            ForgeVector2[][] invalid = {
+                new ForgeVector2[] { new(0, 0), new(1, 0), new(2, 0), new(3, 0) },
+                new ForgeVector2[] { new(0, 0), new(0, 1), new(1, 1), new(1, 0) },
+                new ForgeVector2[] { new(0, 0), new(0, 0), new(0, 0), new(0, 0) }
+            };
+            foreach (var points in invalid)
+            {
+                var error = Assert.Throws<System.ArgumentException>(() => Triangulate(points, message));
+                Assert.AreEqual("points", error.ParamName);
+                StringAssert.StartsWith(message, error.Message);
+            }
+            // The old kernel emits the final triangle without an additional area check.
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, Triangulate(
+                new ForgeVector2[] { new(0, 0), new(1, 0), new(2, 0) }, message));
+        }
+
         [Test]
         public void GenerateTriangulatesAndCachesConcaveExtrudedProfiles()
         {
