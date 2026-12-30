@@ -506,6 +506,37 @@ namespace SceneReplay.Unity.Tests
             finally { if (copy!=null && copy!=root) Object.DestroyImmediate(copy); }
         }
 
+        [TestCase(1.2f,1.1f)]
+        [TestCase(0.8f,0.9f)]
+        [TestCase(1f,1f)]
+        public void SplitResizePreservesFactorsFieldsAndIndependentSteps(float factor,float first)
+        {
+            var source=new JObject { ["resize"]=new JObject { ["axis"]=1, ["factor"]=factor,
+                ["supportAnchor"]=true, ["fixedSpacing"]=false, ["includeBack"]=true } };
+            var step=source.DeepClone();
+            var prefix=new JObject { ["align"]=new JObject { ["axis"]="x" } };
+            var plan=new JArray(prefix);
+            var split=(Action<JArray,JToken>)typeof(UnitySemanticModeling).GetMethod("SplitResize",
+                System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)
+                .CreateDelegate(typeof(Action<JArray,JToken>));
+            split(plan,step);
+            Assert.AreEqual(2,plan.Count);
+            Assert.AreSame(prefix,plan[0]);
+            Assert.AreEqual(first,(float)plan[1]["resize"]["factor"]);
+            Assert.AreEqual(factor/first,(float)step["resize"]["factor"]);
+            Assert.AreEqual(factor,(float)source["resize"]["factor"]);
+            Assert.AreEqual(factor,(float)plan[1]["resize"]["factor"]*(float)step["resize"]["factor"],0.000001f);
+            plan.Add(step);
+            var expected=(JObject)source.DeepClone();
+            expected["resize"]["factor"]=first;
+            Assert.IsTrue(JToken.DeepEquals(expected,plan[1]));
+            expected["resize"]["factor"]=factor/first;
+            Assert.IsTrue(JToken.DeepEquals(expected,plan[2]));
+            step["resize"]["supportAnchor"]=false;
+            Assert.IsTrue((bool)plan[1]["resize"]["supportAnchor"]);
+            Assert.IsTrue((bool)source["resize"]["supportAnchor"]);
+        }
+
         [Test]
         public void LargeAssemblyUsesTwoExactSubstepsInsteadOfDroppingGoal()
         {

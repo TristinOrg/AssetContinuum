@@ -77,13 +77,7 @@ namespace SceneReplay.Unity.Editor
                     {
                         if ((int)resize["axis"]==1 && strategy!="target") resize["supportAnchor"]=true;
                         if (strategy=="incremental" && resize["factor"]!=null)
-                        {
-                            float factor=(float)resize["factor"];
-                            float first=(1+factor)/2;
-                            resize["factor"]=first;
-                            plan.Add(copy.DeepClone());
-                            resize["factor"]=factor/first;
-                        }
+                            SplitResize(plan,copy);
                     }
                     plan.Add(copy);
                 }
@@ -114,6 +108,17 @@ namespace SceneReplay.Unity.Editor
             last["attempts"]=attempts;
             last["requestedSteps"]=steps.Count;
             return last;
+        }
+
+        // Append the first half as an independent step, leaving the second half for the caller.
+        internal static void SplitResize(JArray plan,JToken step)
+        {
+            var resize=(JObject)step["resize"];
+            float factor=(float)resize["factor"];
+            float first=(1+factor)/2;
+            resize["factor"]=first;
+            plan.Add(step.DeepClone());
+            resize["factor"]=factor/first;
         }
 
         private static Transform Resolve(UnityShapeModel model,string selector,out string id)

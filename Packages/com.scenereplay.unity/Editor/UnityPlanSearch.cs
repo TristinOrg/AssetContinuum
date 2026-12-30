@@ -38,13 +38,7 @@ namespace SceneReplay.Unity.Editor
                         if ((int)resize["axis"]==1) resize["supportAnchor"]=support;
                         else resize["fixedSpacing"]=fixedSpacing;
                         if (split && resize["factor"]!=null)
-                        {
-                            float requested=(float)resize["factor"];
-                            float halfway=(requested+1)/2;
-                            resize["factor"]=halfway;
-                            plan.Add(step.DeepClone());
-                            resize["factor"]=requested/halfway;
-                        }
+                            UnitySemanticModeling.SplitResize(plan,step);
                     }
                     plan.Add(step);
                 }
