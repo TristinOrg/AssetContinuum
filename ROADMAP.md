@@ -30,10 +30,10 @@
 | 优先级 | 对象 | 下一步与删除条件 |
 |---|---|---|
 | 1 · 已删除孤立原型 | 离线逆向建模搜索 `tools/scenereplay_offline_optimizer.py` | 模块名、公开符号和报告 schema 检索仅发现原型与自测；CLI、SDK、文档、工作流及本机相邻项目未发现调用。删除原型与 2 个搜索/发现顺序自测，不宣称现有编辑器替代自动搜索。核心参数编辑、profile 与输入保护测试保留。 |
-| 2 · 移出默认流程 | `tools/scenereplay_meshy.py` 等供应商专用接入 | 保留通用资产导入与检查。将已公开的调用示例归入可选集成，确认替代路径能处理已有任务后再弃用专用脚本。 |
+| 2 · 保留可选集成 | `tools/scenereplay_meshy.py` 等供应商专用接入 | 已确认 Meshy 本来就是独立可选 CLI，文档与 mock 测试公开；默认只检查本地输入，提交需显式授权。核心 CLI、SDK、工作流无依赖，无等价替代，不删除或增加转发层。 |
 | 3 · 冻结扩充 | `com.scenereplay.lowpoly` 的专用物件模板和预设菜单 | 已共享 MeshFactory 与 SweepMeshCache 的耳切内核，保留原索引顺序、零阈值、异常文案及各自绕序处理/缓存。预设仍由菜单、AutomationCatalog、GenerationBenchmark 与共享示例引用，无已验证的序列化 ID 迁移路径，全部保留，冻结扩充。 |
 | 4 · 按职责合并 | `UnityModelPlanner`、`UnityPlanSearch`、`UnityVisualPlanner` | 已共享 UnitySemanticModeling 与 UnityPlanSearch 的两步 resize。UnityModelPlanner 的区域绑定与世界轴转换、UnityPlanSearch 的约束组合评分、UnityVisualPlanner 的轮廓残差排名和异步状态不同，保留各自策略。 |
-| 5 · 收窄维护范围 | 专用形状拟合、复杂曲面重建与自动工具选择 | 先比较原始网格局部编辑、外部工具和专用算法。若专用路径无法减少返工或误改，且没有独立成功案例，停止扩展并逐步移除该路径。 |
+| 5 · 收窄维护范围 | 专用形状拟合、复杂曲面重建与自动工具选择 | 保留：PrimitiveFit 由 HybridRecovery 与 AutomationBridge 调用，SilhouetteFit/PatchFit 有 bridge 入口，PatchRecovery 与 autoFit/visualLoop 有 ModelAgent 分派及专用测试。职责与输入不同，无等价替代证据，不合并成新后端。新增自动路由仍须按独立任务证明收益。 |
 
 **保留边界。** 部件定位、修改预览、引用保护、实际播放验证、重载与回滚是核心能力。P102 已移除的从零角色生成不再立项。每次精简单独验证旧资产可读、已有命令可迁移、失败可恢复，再决定是否删除。
 
@@ -109,7 +109,9 @@
 - 已共享增量 resize 拆步，新增 3 个参数化用例验证乘积、字段和深拷贝；保留内部方法的反射测试，不为测试扩大公共 API。1152/1152 与 smoke 覆盖该修改。
 - 已删除孤立离线优化器及其 2 个专用自测，Python 从 80 减为 78 项且全部通过；没有删除失败测试。两项只验证原型搜索改善与发现顺序，没有通用边界用例需要迁移。现有 GeometryEdit、ShapePatchApplier、ShapeBuilder 的参数、profile、无源修改及非法输入用例在上述 Unity 全套中通过。
 - 已共享 LowPoly 耳切内核，新增 5 项覆盖凸/凹多边形索引、小/大坐标、错误绕序、重复点、退化及原异常文案。未改调用前校验、平滑、绕序归一化和缓存，保留旧内核对末尾退化三角形的行为；不把耳切当作完整非法多边形检测器。Unity 1157/1157 与 smoke 通过。
-- 下一步：核查可选集成与公开能力并同步双语文档；不扩大建模后端或从零角色生成范围。
+- 已核查并保留 Meshy 可选接入、预设/旧 ID、专用拟合、曲面恢复和工具分派，双语 README 同步维护边界与图形测试命令。本轮不调用付费服务，不改变核心 AI 编辑、MCP/CLI、预览、Undo、Prefab 与蒙皮动画保护路径。
+- 本轮精简清单已逐项处置；最终回归 Python 78/78、Unity 1157/1157 及 agent smoke 全部通过，repository 与 diff 检查通过。验证范围为隔离 Unity 2022.3.62f3，不等同于真实资产或 Unity 6 的全面验收。
+- 下一项可复现产品任务仍为 P331–350 长椅第二次修改：仅替换一条腿，核对材质/脚本、重导入、重启及回滚；不扩大建模后端或从零角色生成范围。
 
 ### 接下来的实测顺序
 

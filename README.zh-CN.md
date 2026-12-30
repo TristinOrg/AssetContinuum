@@ -145,7 +145,7 @@ python tools/scenereplay.py validate-glb edited-town.glb
 
 第二次应用请使用改名预览返回的新凭据。导出路径必须尚不存在。用 `scene-history` 查询版本，再用 `scene-restore 版本ID` 预览回滚。历史只保存在本工程的 UserSettings/SceneReplayHistory 目录，换电脑前记得备份。通过 `scene-assembly -o links.json` 记录接触关系后，可在改尺寸后运行 `scene-fit links.json` 预览重新装配。约束采用世界坐标包围盒，旋转和不规则部件需要复核。
 
-无需 MCP 也能在临时工程里复验完整示例。运行 `python tools/test_unity.py --editor "Unity.exe 的完整路径" --agent-smoke`，测试完成后可在输出目录查看场景导出文件和日志。
+无需 MCP 也能在临时工程里复验完整示例。在可用 GPU 的会话中运行 `python tools/test_unity.py --editor "Unity.exe 的完整路径" --agent-smoke --graphics`，测试完成后可在输出目录查看场景导出文件和日志。
 
 ## 面向 AI 的编辑流程
 
@@ -169,6 +169,12 @@ python tools/scenereplay.py export-glb model.json --asset Library/SceneReplay/mo
 
 完整命令见 [CLI 文档](Docs/Technical-Reference.md#automation-cli)，JSON Schema 见 [已发布的 Schema 文件](Packages/com.scenereplay.schema/Documentation~/Schemas)。
 
+## 维护范围与可选集成
+
+默认编辑流程不依赖第三方生成服务。[可选的 Meshy CLI](Docs/AI/NativeMCP.zh-CN.md#可选的-meshy-接入) 保持兼容：`--views` 仅检查本地输入，显式 `--submit` 才会上传并可能产生供应商费用；无需转发层或替代建模后端。
+
+已有 Low Poly 配方、预设 ID、形状拟合、曲面恢复与 agent 工具分派继续维护。未使用的离线优化器原型已移除，参数与 profile 编辑仍使用既有的受检查编辑流程。精简状态和下一任务见[路线图](ROADMAP.md#current-work)。
+
 ## 几何与扩展
 
 官方 Low Poly 后端目前支持立方体、球体、圆柱体、胶囊体、楔形体、截锥体、轮廓挤出、轮廓 Loft、轮廓 Cage、旋转体和路径扫掠。几何只是语义格式之后的一种实现；团队可以添加写实、Voxel、SDF、自定义网格或引擎专用后端，而无需把这些风格写入 Core。
@@ -190,7 +196,7 @@ python tools/scenereplay.py export-glb model.json --asset Library/SceneReplay/mo
 
 ## 自动验证
 
-GitHub Actions 会检查 Package 契约、Three.js 适配器测试与生产构建，以及 Godot 项目导入和无界面测试。Unity EditMode 测试需要 Unity 2022.3；Python CLI 的文档操作需要已连接的 Unity Editor。
+GitHub Actions 会检查 Package 契约、Three.js 适配器测试与生产构建，以及 Godot 项目导入和无界面测试。Unity EditMode 测试需要 Unity 2022.3；隔离测试器加 `--graphics` 才能包含依赖图形的测试，否则这些测试会跳过，严格全套检查不会通过。Python CLI 的文档操作需要已连接的 Unity Editor。
 
 ## 许可证
 

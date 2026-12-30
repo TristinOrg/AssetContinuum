@@ -119,7 +119,7 @@ if (model.TryGetTarget("robot.head.pivot", out IShapeTransformTarget head))
 
 ## Live editing example
 
-In Edit Mode with Unity MCP connected, use `scene-create Samples/three-consumer/examples/japanese-town.json` and then `scene-geometry Samples/agent/town-roof.json` with the Python CLI. Apply the preview ticket, then try `scene-preview Samples/agent/town-roof-name.json` with a second ticket. See the [command reference](Docs/AI/LiveModelEditing.md) for focused queries, sparse coordinates, checkpoints, assembly fitting and exporting the current selection. To run the sample end to end without MCP, use `python tools/test_unity.py --editor "<Unity executable>" --agent-smoke`.
+In Edit Mode with Unity MCP connected, use `scene-create Samples/three-consumer/examples/japanese-town.json` and then `scene-geometry Samples/agent/town-roof.json` with the Python CLI. Apply the preview ticket, then try `scene-preview Samples/agent/town-roof-name.json` with a second ticket. See the [command reference](Docs/AI/LiveModelEditing.md) for focused queries, sparse coordinates, checkpoints, assembly fitting and exporting the current selection. To run the sample end to end without MCP, use `python tools/test_unity.py --editor "<Unity executable>" --agent-smoke --graphics` in a GPU-enabled session.
 
 ## The authoring loop
 
@@ -143,6 +143,12 @@ python tools/scenereplay.py export-glb model.json --asset Library/SceneReplay/mo
 
 See the [full CLI command list](Docs/Technical-Reference.md#automation-cli) and [published JSON Schemas](Packages/com.scenereplay.schema/Documentation~/Schemas).
 
+## Maintenance scope and optional integrations
+
+The default editing workflow requires no third-party generation service. The [optional Meshy CLI](Docs/AI/NativeMCP.zh-CN.md#可选的-meshy-接入) remains compatible: `--views` only checks local inputs; `--submit` explicitly uploads them and may incur provider charges. No forwarding layer or replacement backend is required.
+
+Existing Low Poly recipes, preset IDs, fitting, surface recovery and agent routing remain supported. The unused offline optimizer prototype has been retired; parameter and profile editing remain available through the existing checked editing workflow. See the [cleanup status and next task](ROADMAP.md#current-work).
+
 ## Geometry and extensibility
 
 The official Low Poly backend currently supports cubes, spheres, cylinders, capsules, wedges, frustums, extruded profiles, profile lofts, profile cages, lathes, and profile sweeps. Geometry is an implementation behind the semantic format: teams can add realistic, voxel, SDF, custom-mesh, or engine-specific backends without making those styles part of Core.
@@ -164,7 +170,7 @@ Adapters and backends are separate extension points. Schema and Core do not depe
 
 ## Validation
 
-GitHub Actions checks package contracts, Three.js adapter tests and production build, and Godot project import and headless tests. Unity EditMode tests require Unity 2022.3; the Python CLI's document commands require a connected Unity Editor.
+GitHub Actions checks package contracts, Three.js adapter tests and production build, and Godot project import and headless tests. Unity EditMode tests require Unity 2022.3; add `--graphics` to the isolated test runner to include graphics-dependent tests. Without it, those tests are skipped and the strict full-suite check fails. The Python CLI's document commands require a connected Unity Editor.
 
 ## License
 
