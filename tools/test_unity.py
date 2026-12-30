@@ -76,7 +76,7 @@ def resume_cost(lines: list[str]) -> dict[str, float]:
     ), 4) for arm in ("native", "checked") for result in ("accepted", "stale", "refused")}
 
 
-def exercise_agent(project: Path, run: Path, editor: Path, timeout: int) -> None:
+def exercise_agent(project: Path, run: Path, editor: Path, timeout: int, graphics: bool = False) -> None:
     """Use two fresh Editor processes, the actual menu bridge, and an independent GLB readback."""
     from scenereplay_glb_validate import _read_glb, validate_glb
 
@@ -93,7 +93,7 @@ def exercise_agent(project: Path, run: Path, editor: Path, timeout: int) -> None
     for phase in ("Save", "Restore"):
         log = run / f"agent-{phase}.log"
         subprocess.run([
-            str(editor.resolve()), "-batchmode", "-nographics", "-projectPath", str(project),
+            str(editor.resolve()), "-batchmode", *([] if graphics else ["-nographics"]), "-projectPath", str(project),
             "-executeMethod", f"SceneReplayAgentSmoke.{phase}", "-quit", "-logFile", str(log),
         ], timeout=timeout, check=True)
         if f"SPAN_PASS {phase}" not in log.read_text(encoding="utf-8", errors="replace"):
@@ -248,6 +248,7 @@ def main() -> None:
     parser.add_argument("--results", type=Path, default=ROOT / "Library/SceneReplayTests")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--agent-smoke", action="store_true", help="Also exercise two Editor sessions and exported GLB")
+    parser.add_argument("--graphics", action="store_true", help="Enable graphics for EditMode and agent smoke; requires a GPU session")
     parser.add_argument("--scene-history", type=Path,
                         help="Directory of snapshots of one scene in filename order, tested without project scripts")
     parser.add_argument("--field-scene", type=Path, help="Compare delayed edits on a built-in Cube in a scene copy")
@@ -260,7 +261,7 @@ def main() -> None:
         prepare(project)
         result = run / "editmode.xml"
         process = subprocess.run([
-            str(args.editor.resolve()), "-batchmode", "-nographics", "-projectPath", str(project),
+            str(args.editor.resolve()), "-batchmode", *([] if args.graphics else ["-nographics"]), "-projectPath", str(project),
             "-runTests", "-testPlatform", "EditMode", "-testResults", str(result), "-logFile", str(run / "unity.log"),
         ], timeout=args.timeout)
         if not result.is_file():
@@ -268,7 +269,7 @@ def main() -> None:
         verify(result)
         process.check_returncode()
         if args.agent_smoke:
-            exercise_agent(project, run, args.editor, args.timeout)
+            exercise_agent(project, run, args.editor, args.timeout, args.graphics)
         if args.scene_history:
             exercise_history(project, run, args.editor, args.timeout, args.scene_history)
         if args.field_scene:
