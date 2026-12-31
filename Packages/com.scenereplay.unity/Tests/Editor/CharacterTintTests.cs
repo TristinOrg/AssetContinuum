@@ -31,6 +31,35 @@ namespace SceneReplay.Unity.Tests
             Selection.activeGameObject=sample.Root;
         }
 
+        [Test]
+        public void LocateUsesWeightsEvenIfNamesLieAndReturnsAllMatchingSlots()
+        {
+            var image=new Texture2D(16,16);
+            try
+            {
+                sample.Mesh.uv=new Vector2[6];
+                cloth.name="boots";
+                cloth.mainTexture=image;
+                JObject Locate(string region)=>UnityModelAgent.Run(sample.Root,
+                    new JObject { ["mode"]="character",["action"]="locate",["region"]=region }.ToString());
+                var stamp=UnitySelectionStamp.Capture(sample.Root);
+                Assert.AreEqual(1,(int)Locate("head")["candidates"][0]["slot"]);
+                Assert.AreEqual(0,(int)Locate("torso")["candidates"][0]["slot"]);
+                Assert.AreEqual("none",(string)Locate("feet")["status"]);
+                Assert.Throws<ArgumentException>(()=>Locate("boots"));
+                Assert.AreEqual(stamp,UnitySelectionStamp.Capture(sample.Root));
+                sample.Mesh.SetTriangles(new[]{3,4,5},0);
+                Assert.AreEqual("ambiguous",(string)Locate("head")["status"]);
+                sample.Mesh.SetTriangles(new[]{0,1,5},0);
+                Assert.AreEqual("single",(string)Locate("head")["status"]);
+                var block=new MaterialPropertyBlock();
+                block.SetColor("_Color",Color.red);
+                sample.Skin.SetPropertyBlock(block);
+                Assert.AreEqual("none",(string)Locate("head")["status"]);
+            }
+            finally { cloth.mainTexture=null; Object.DestroyImmediate(image); }
+        }
+
         private JObject TextureRequest()=>new JObject { ["mode"]="character", ["action"]="texture",
             ["renderer"]=".", ["slot"]=1, ["material"]="Cloth", ["rect"]=new JArray(0,0,2,1) };
 

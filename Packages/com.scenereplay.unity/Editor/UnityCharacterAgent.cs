@@ -73,6 +73,11 @@ namespace SceneReplay.Unity.Editor
             if (source==null || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new ArgumentException("shape.character.selection: select a character in Edit Mode.");
             string action=(string)request["action"] ?? "analyze";
+            if (action=="locate")
+            {
+                Fields(request,"region");
+                return UnityCharacterSurfaces.Locate(source,request["region"]);
+            }
             if (action=="texture")
             {
                 Fields(request,"renderer","slot","material","rect","includeImage","includeBindings");
@@ -116,7 +121,7 @@ namespace SceneReplay.Unity.Editor
                 Fields(request,"edits","review","maxDisplacement","compact","motionCheck","retargetArms");
                 ClearPreview();
             }
-            else throw new ArgumentException("shape.character.action: expected analyze, texture, selectRoot, preview, repair, edit, apply or save on an existing character.");
+            else throw new ArgumentException("shape.character.action: expected analyze, locate, texture, selectRoot, preview, repair, edit, apply or save on an existing character.");
             if (request["compact"]!=null && request["compact"].Type!=JTokenType.Boolean)
                 throw new ArgumentException("shape.character.compact: use a boolean compact.");
             bool compact=(bool?)request["compact"]==true;

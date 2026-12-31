@@ -43,7 +43,48 @@ namespace SceneReplay.Unity.Editor
 
         private static ArgumentException Limit()=>new("shape.character.surfaces: narrow the selection to one character.");
 
-        private JObject Run()
+        // Only unambiguous, direct dominant bone assignments qualify. Helpers and boundary faces stay protected.
+        internal static bool Matches(Bone role,string region)=>role!=Bone.LastBone && (region switch {
+            "feet"=>role is Bone.LeftFoot or Bone.RightFoot or Bone.LeftToes or Bone.RightToes,
+            "hands"=>role is Bone.LeftHand or Bone.RightHand ||
+                role>=Bone.LeftThumbProximal && role<=Bone.RightLittleDistal,
+            _=>Region(role)==region
+        });
+
+        internal static string RequireRegion(JToken value)
+        {
+            if (value?.Type!=JTokenType.String || (string)value is not ("head" or "eyes" or "torso" or "arms" or "legs" or "hands" or "feet"))
+                throw UnityTextureRegion.Error("Use head, eyes, torso, arms, legs, hands or feet.");
+            return (string)value;
+        }
+
+        internal static Bone[] AtlasOwners(GameObject root,SkinnedMeshRenderer skin)
+        {
+            var scan=new UnityCharacterSurfaces(root);
+            var weights=new Weights(scan,skin,skin.sharedMesh);
+            if (weights.Issue!=null) throw UnityTextureRegion.Error(weights.Issue);
+            return weights.Owners;
+        }
+
+        internal static JObject Locate(GameObject root,JToken requested)
+        {
+            string region=RequireRegion(requested);
+            var scan=new UnityCharacterSurfaces(root).Run(region);
+            var candidates=new JArray();
+            foreach (var row in scan["surfaces"].Where(r=>(int?)r["matchingTriangles"]>0)
+                         .OrderByDescending(r=>(int)r["matchingTriangles"]))
+                candidates.Add(new JObject {
+                    ["renderer"]=row["path"],["slot"]=row["slot"],["material"]=row["material"],
+                    ["matchingTriangles"]=row["matchingTriangles"],["totalTriangles"]=row["triangles"],
+                    ["hints"]=row["candidates"],["issues"]=row["issues"]
+                });
+            return new JObject { ["mode"]="character",["action"]="locate",["applied"]=false,
+                ["region"]=region,["candidates"]=candidates,["issues"]=scan["issues"],
+                ["status"]=candidates.Count==0 ? "none" : candidates.Count==1 ? "single" : "ambiguous",
+                ["scope"]="Bone evidence for textured slots. Inspect UV coverage before choosing a patch." };
+        }
+
+        private JObject Run(string query=null)
         {
             string Path(Transform t)=>t==root ? "." : AnimationUtility.CalculateTransformPath(t,root);
             var paths=root.GetComponentsInChildren<Transform>(true).GroupBy(Path,StringComparer.Ordinal)
@@ -132,6 +173,16 @@ namespace SceneReplay.Unity.Editor
                         row["selector"]=new JObject { ["path"]=path,["submesh"]=i };
                     }
                     if (weights?.Issue!=null) continue;
+                    if (query!=null && (bool)row["selectable"] && row["texture"] is JObject &&
+                        slots.Length==mesh.subMeshCount && !r.HasPropertyBlock() &&
+                        mesh.HasVertexAttribute(VertexAttribute.TexCoord0))
+                    {
+                        int matches=0;
+                        for (int j=0;j<indices.Length;j+=3)
+                            if (Matches(weights.Owners[indices[j]],query) && Matches(weights.Owners[indices[j+1]],query)
+                                && Matches(weights.Owners[indices[j+2]],query)) matches++;
+                        row["matchingTriangles"]=matches;
+                    }
                     Describe(row,r,weights,indices,vertices,mesh.subMeshCount==1,mesh,ref positions);
                 }
             }
