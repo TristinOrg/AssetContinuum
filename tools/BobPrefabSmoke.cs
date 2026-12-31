@@ -61,6 +61,7 @@ public static class BobPrefabSmoke
         Check(File.Exists("bob-smoke.marker"),"Requires temporary test project");
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
         var model=Edit(null,.06f);
+        BenchLayout.Compare(model);
         var group=new GameObject("frame").transform;
         group.SetParent(model.transform,false);
         group.localScale=new Vector3(1.5f,1,.7f);

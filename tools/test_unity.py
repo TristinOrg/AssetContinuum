@@ -278,6 +278,7 @@ def main() -> None:
             editor_dir = project / "Assets/Editor"
             editor_dir.mkdir(exist_ok=True)
             shutil.copy2(ROOT / "tools/BobPrefabSmoke.cs", editor_dir)
+            shutil.copy2(ROOT / "tools/fixtures/BenchLayout.cs", editor_dir)
             shutil.copy2(ROOT / "tools/fixtures/GeneratedAttachment.cs", project / "Assets")
             (project / "bob-smoke.marker").touch()
             env = dict(os.environ, SCENEREPLAY_BOB=cli, SCENEREPLAY_BOB_RECIPES=str(ROOT / "Samples/bob"))
