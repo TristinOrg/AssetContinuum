@@ -132,13 +132,13 @@ namespace SceneReplay.Unity.Editor
             {
                 cancellation.ThrowIfCancellationRequested();
                 attempts++;
-                byte[] data=cli.Generate(source,parameters);
+                byte[] data=cli.Generate(source,parameters,out var literals);
                 var geometry=new BobGeometry(data,spec["colors"] as JObject);
                 if (defs.Properties().Any(p=>Scope(p.Name).Any(k=>!geometry.Objects.ContainsKey(k))))
                     throw new ArgumentException("A parameter points to a missing OBJ element.");
                 var revision=new JObject { ["backend"]="bob",["source"]=id,["version"]=cli.Version,
                     ["sourceHash"]=BobCli.Hash(source),["definitionHash"]=BobCli.Hash(meta),
-                    ["resultHash"]=BobCli.Hash(data),["values"]=parameters,["parameters"]=defs };
+                    ["resultHash"]=BobCli.Hash(data),["setLiterals"]=literals,["values"]=parameters,["parameters"]=defs };
                 return new BobAssembly(geometry,revision,baseline,scope,binding);
             }
 

@@ -60,6 +60,15 @@ namespace SceneReplay.Unity.Tests
             finally { Undo.RevertAllDownToGroup(group); }
         }
 
+        [Test]
+        public void ReplayLiteralsPreserveTheExactCliValue()
+        {
+            var parameters=new JObject {["offset"]=-.004f};
+            string literal=(string)BobCli.Literals(parameters)["offset"];
+            Assert.AreEqual((double)(-.004f),double.Parse(literal,System.Globalization.CultureInfo.InvariantCulture));
+            Assert.AreNotEqual("-0.004",literal);
+        }
+
         [TestCase(0)]
         [TestCase(121)]
         public void InvalidProcessBudgetFailsBeforeLaunch(int timeout)

@@ -78,7 +78,19 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
-        internal byte[] Generate(byte[] source,JObject values)
+        // Numeric JSON may round a float differently when replayed outside Unity.
+        internal static JObject Literals(JObject values)
+        {
+            var result=new JObject();
+            foreach (var p in values.Properties())
+            {
+                if (!Identifier(p.Name)) throw new ArgumentException("Invalid Bob parameter.");
+                result[p.Name]=((double)p.Value).ToString("R",CultureInfo.InvariantCulture);
+            }
+            return result;
+        }
+
+        internal byte[] Generate(byte[] source,JObject values,out JObject literals)
         {
             string dir=Path.Combine(Path.GetTempPath(),"sr-bob-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
@@ -86,11 +98,8 @@ namespace SceneReplay.Unity.Editor
             {
                 File.WriteAllBytes(Path.Combine(dir,"model.pipe"),source);
                 string args="eval model.pipe --scene --out mesh.obj";
-                foreach (var p in values.Properties())
-                {
-                    if (!Identifier(p.Name)) throw new ArgumentException("Invalid Bob parameter.");
-                    args+=" --set "+p.Name+"="+((double)p.Value).ToString("R",CultureInfo.InvariantCulture);
-                }
+                literals=Literals(values);
+                foreach (var p in literals.Properties()) args+=" --set "+p.Name+"="+(string)p.Value;
                 Run(args,dir);
                 var output=new FileInfo(Path.Combine(dir,"mesh.obj"));
                 if (!output.Exists || output.Length==0 || output.Length>64000000) throw new InvalidDataException("shape.bob.output: Invalid Bob output size.");
