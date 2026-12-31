@@ -20,7 +20,8 @@ namespace SceneReplay.Unity.Tests
             try
             {
                 Environment.SetEnvironmentVariable("SCENEREPLAY_BOB","Assets/bob.exe");
-                Assert.Throws<FileNotFoundException>(()=>UnityModelAgent.Run(null,"{\"mode\":\"bob\",\"action\":\"capabilities\"}"));
+                var error=Assert.Throws<FileNotFoundException>(()=>UnityModelAgent.Run(null,"{\"mode\":\"bob\",\"action\":\"capabilities\"}"));
+                Assert.AreEqual("shape.bob.unavailable",SceneReplayAutomationBridge.DescribeFailure(error).Code);
                 Assert.Throws<ArgumentException>(()=>UnityBob.Run(null,new JObject {["action"]="inspect"}));
             }
             finally { Environment.SetEnvironmentVariable("SCENEREPLAY_BOB",prior); }
@@ -110,6 +111,23 @@ namespace SceneReplay.Unity.Tests
                 var fit=JObject.Parse("{'action':'preview','recipe':'unit','search':true,'holdout':'right','budget':7}");
                 fit["reference"]=target["reference"];
                 var original=f.sharedMesh;
+                var pending=JObject.Parse("{'action':'preview','values':{'width':1.1}}");
+                var oldTicket=UnityBob.Run(root,pending)["ticket"];
+                var cancel=new JObject {["action"]="cancel",["ticket"]=oldTicket};
+                Assert.IsTrue((bool)UnityBob.Run(root,cancel)["cancelled"]);
+                Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,cancel));
+                cancel["ticket"]=UnityBob.Run(root,pending)["ticket"];
+                Assert.Throws<ArgumentException>(()=>UnityEditPreview.Preview(root,"{}"));
+                Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,cancel));
+                pending["ticket"]=UnityBob.Run(root,pending)["ticket"];
+                pending["action"]="apply";
+                var paint=f.GetComponent<MeshRenderer>().sharedMaterial;
+                var priorColor=paint.color;
+                paint.color=Color.green;
+                Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,pending));
+                paint.color=priorColor;
+                Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,pending));
+                Assert.AreSame(original,f.sharedMesh);
                 r["action"]="preview";r["values"]=new JObject{["width"]=1.5f};
                 r["locked"]=new JArray("base");
                 Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,r));

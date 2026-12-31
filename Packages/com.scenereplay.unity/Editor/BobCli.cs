@@ -40,9 +40,9 @@ namespace SceneReplay.Unity.Editor
                     .Where(Path.IsPathFullyQualified).Select(d=>Path.Combine(d,file)).FirstOrDefault(File.Exists);
             }
             if (string.IsNullOrEmpty(executable) || !Path.IsPathFullyQualified(executable) || !File.Exists(executable))
-                throw new FileNotFoundException("Set SCENEREPLAY_BOB to the absolute Bob executable path.");
+                throw new FileNotFoundException("shape.bob.unavailable: Set SCENEREPLAY_BOB to the absolute Bob executable path.");
             Version=Run("--version",Path.GetTempPath()).Split('\n')[0].Trim();
-            if (Version!="bob 1.3.3") throw new NotSupportedException("Expected bob 1.3.3, got "+Version);
+            if (Version!="bob 1.3.3") throw new NotSupportedException("shape.bob.version: Expected bob 1.3.3, got "+Version);
         }
 
         string Run(string args,string directory)
@@ -63,12 +63,12 @@ namespace SceneReplay.Unity.Editor
                     if (!UnityEngine.Application.isBatchMode && watch.ElapsedMilliseconds>400 &&
                         EditorUtility.DisplayCancelableProgressBar("SceneReplay","Generating Bob candidate",
                             (float)watch.Elapsed.TotalSeconds/timeout)) throw new OperationCanceledException();
-                    if (watch.Elapsed.TotalSeconds>=timeout) throw new TimeoutException("Bob CLI timed out.");
+                    if (watch.Elapsed.TotalSeconds>=timeout) throw new TimeoutException("shape.bob.timeout: Bob CLI timed out.");
                 }
                 string output=stdout.GetAwaiter().GetResult();
                 string error=stderr.GetAwaiter().GetResult();
                 if (process.ExitCode!=0)
-                    throw new InvalidOperationException($"Bob exit {process.ExitCode}: "+new string((error+output).Take(1500).ToArray()));
+                    throw new InvalidOperationException($"shape.bob.process: Bob exit {process.ExitCode}: "+new string((error+output).Take(1500).ToArray()));
                 return output;
             }
             finally
@@ -93,7 +93,7 @@ namespace SceneReplay.Unity.Editor
                 }
                 Run(args,dir);
                 var output=new FileInfo(Path.Combine(dir,"mesh.obj"));
-                if (!output.Exists || output.Length==0 || output.Length>64000000) throw new InvalidDataException("Invalid Bob output size.");
+                if (!output.Exists || output.Length==0 || output.Length>64000000) throw new InvalidDataException("shape.bob.output: Invalid Bob output size.");
                 return File.ReadAllBytes(output.FullName);
             }
             finally { Directory.Delete(dir,true); }
@@ -103,10 +103,10 @@ namespace SceneReplay.Unity.Editor
         {
             string root=Environment.GetEnvironmentVariable("SCENEREPLAY_BOB_RECIPES");
             if (!Identifier(name) || string.IsNullOrEmpty(root) || !Path.IsPathFullyQualified(root))
-                throw new ArgumentException("Use an approved recipe ID and configure SCENEREPLAY_BOB_RECIPES.");
+                throw new ArgumentException("shape.bob.trust: Use an approved recipe ID and configure SCENEREPLAY_BOB_RECIPES.");
             var file=new FileInfo(Path.Combine(root,name+extension));
             if (!file.Exists || file.Length>16000000 || (file.Attributes & FileAttributes.ReparsePoint)!=0)
-                throw new InvalidDataException("Missing, linked or oversized recipe: "+file.Name);
+                throw new InvalidDataException("shape.bob.source: Missing, linked or oversized recipe: "+file.Name);
             return File.ReadAllBytes(file.FullName);
         }
     }

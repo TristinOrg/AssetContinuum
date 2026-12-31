@@ -16,6 +16,15 @@ namespace SceneReplay.Unity.Editor
     public static class UnityBob
     {
         static string ticket,stamp;
+        static long generation;
+
+        static void Consume(JObject request)
+        {
+            if (ticket==null || ticket!=(string)request["ticket"] || generation!=UnityEditPreview.Generation)
+                throw new InvalidOperationException("shape.preview.stale: preview the Bob recipe again.");
+            ticket=null;
+        }
+
         static int Integer(JToken t,int fallback,int min,int max)
         {
             if (t==null) return fallback;
@@ -36,6 +45,18 @@ namespace SceneReplay.Unity.Editor
                 BobAssembly.Guard(binding,revision);
                 return revision;
             }
+            if (action=="cancel")
+            {
+                Fields(request,"mode","action","ticket");
+                Consume(request);
+                return new JObject { ["cancelled"]=true };
+            }
+            if (action=="preview")
+            {
+                ticket=null;
+                UnityEditPreview.Clear();
+            }
+            if (action=="apply") Consume(request);
             var watch=Stopwatch.StartNew();
             int timeout=Integer(request["timeout"],20,1,120);
             if (action=="discover")
@@ -51,13 +72,13 @@ namespace SceneReplay.Unity.Editor
             }
             var cli=new BobCli(timeout,cancellation);
             if (action=="capabilities") return new JObject { ["version"]=cli.Version,["format"]="rigid scene OBJ",
-                ["parameters"]="numeric --set",["units"]="metres",["axes"]="X,Z,Y",["skinning"]=false,["views"]=new JArray("front","right","top","iso"),["additionalHoldout"]="back" };
-            if (action is not ("preview" or "apply")) throw new ArgumentException("Use capabilities, inspect, preview or apply.");
+                ["parameters"]="numeric --set",["units"]="metres",["axes"]="X,Z,Y",["skinning"]=false,["views"]=new JArray("front","right","top","iso"),["additionalHoldout"]="back",
+                ["edits"]="rigid scene and linked instance overrides",["detail"]="opaque base colors",
+                ["recipeDirectoryConfigured"]=System.IO.Directory.Exists(Environment.GetEnvironmentVariable("SCENEREPLAY_BOB_RECIPES")) };
+            if (action is not ("preview" or "apply")) throw new ArgumentException("Use capabilities, discover, inspect, preview, cancel or apply.");
             Fields(request,"mode","action","recipe","values","timeout","ticket","locked","reference","holdout","budget","resolution","review","search","region","target","change","detail");
             if (selection && !binding || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("Clear selection for creation or select a generated root in Edit Mode.");
-            if (action=="apply" && (ticket==null || ticket!=(string)request["ticket"]))
-                throw new InvalidOperationException("Missing or expired preview.");
             var previous=binding ? Parse(binding.revision):null;
             string guard=BobAssembly.Guard(binding,previous);
             string id=(string)request["recipe"]??(string)previous?["source"];
@@ -235,13 +256,15 @@ namespace SceneReplay.Unity.Editor
                 cancellation.ThrowIfCancellationRequested();
                 if (action=="preview")
                 {
+                    generation=UnityEditPreview.Generation;
                     stamp=token;
                     report["ticket"]=ticket=Guid.NewGuid().ToString("N");
                 }
                 else
                 {
-                    ticket=null;
-                    if (stamp!=token || guard!=BobAssembly.Guard(binding,previous)) throw new InvalidOperationException("Stale preview.");
+                    if (stamp!=token || generation!=UnityEditPreview.Generation || guard!=BobAssembly.Guard(binding,previous)
+                        || !source.SequenceEqual(BobCli.Source(id,".pipe")) || !meta.SequenceEqual(BobCli.Source(id,".json")))
+                        throw new InvalidOperationException("shape.preview.stale: model or source changed during generation.");
                     report["instanceId"]=best.Apply(binding).GetInstanceID();
                 }
                 return report;

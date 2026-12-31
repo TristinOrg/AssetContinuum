@@ -13,6 +13,8 @@ namespace SceneReplay.Unity.Editor
         private static Func<int> pending;
         private static GameObject selection;
         private static string ticket;
+        // External generators must also expire when an ordinary Unity preview supersedes them.
+        internal static long Generation { get; private set; }
         private static Action verifyContext;
 
         /// <summary>Returns the exact before and requested values. No scene changes are made.</summary>
@@ -87,6 +89,7 @@ namespace SceneReplay.Unity.Editor
         internal static string Stage(GameObject root, JArray changes, int affected, Func<int> apply, Action verify = null,
             JObject prefabEffects = null)
         {
+            Generation++;
             pending = apply;
             selection = root;
             verifyContext = verify;
@@ -111,6 +114,7 @@ namespace SceneReplay.Unity.Editor
 
         internal static void Clear()
         {
+            Generation++;
             pending = null;
             verifyContext = null;
             selection = null;
