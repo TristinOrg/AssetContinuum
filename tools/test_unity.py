@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from datetime import datetime
 import os
 from statistics import median
 from pathlib import Path
@@ -242,9 +243,71 @@ def verify_field(cases: list[dict]) -> dict[str, dict[str, int]]:
     return totals
 
 
+def maintenance_cost(project: Path) -> dict:
+    """Score a completed pair without printing private paths. A denied edit isn't author rework."""
+    arms = ("native", "checked")
+    result = {}
+    sources = set()
+    days = set()
+
+    def number(value):
+        if type(value) not in (int, float) or not (0 <= value < float("inf")):
+            raise ValueError("Expected a finite nonnegative duration")
+        return value
+
+    for arm in arms:
+        step = failures = vetoes = 0
+        elapsed = failed = 0.0
+        versions = set()
+        for line in (project / f"history-{arm}.jsonl").read_text(encoding="utf-8").splitlines():
+            event = json.loads(line)
+            if (event["arm"] != arm or event["step"] != step or step > 3 or event["retry"] != failures
+                    or type(event["ok"]) is not bool):
+                raise ValueError("Duplicate, skipped or incorrectly paired attempt")
+            days.add(datetime.fromisoformat(event["beganUtc"].replace("Z", "+00:00")).date())
+            ms = number(event["totalMs"])
+            elapsed += ms
+            if not event["ok"]:
+                failed += ms
+                failures += 1
+                continue
+            sources.add((event["source"], event["sourceDigest"]))
+            if step < 3:
+                versions.add(event["candidate"])
+            elif event.get("verified") != 3:
+                raise ValueError("Missing final reload")
+            if event["staleRejections"] != int(step == 1):
+                raise ValueError("Missing or unexpected conflict")
+            vetoes += event["staleRejections"]
+            step += 1
+        if step != 4 or len(versions) != 3 or len(sources) != 1:
+            raise ValueError("Incomplete or mismatched maintenance trial")
+        result[arm] = dict(totalMs=round(elapsed, 3), failedMs=round(failed, 3), failedAttempts=failures,
+                           injectedConflicts=vetoes, humanMinutes=None, reworkMinutes=None, reworks=None)
+
+    # Optional independent work records. Never infer labor time from process or calendar time.
+    work = project / "effort.jsonl"
+    if work.is_file():
+        records = [json.loads(line) for line in work.read_text(encoding="utf-8").splitlines()]
+        expected = {(arm, step) for arm in arms for step in range(4)}
+        if len(records) != len(expected) or {(r["arm"], r["step"]) for r in records} != expected:
+            raise ValueError("Effort requires both arms and all four steps, each exactly once")
+        for arm in arms:
+            rows = [r for r in records if r["arm"] == arm]
+            if any(type(r["reworks"]) is not int or r["reworks"] < 0 or
+                   (r["reworks"] == 0) != (r["reworkMinutes"] == 0) for r in rows):
+                raise ValueError("Inconsistent rework count and time")
+            result[arm].update(
+                humanMinutes=sum(number(r[k]) for r in rows for k in ("initialMinutes", "reviewMinutes", "reworkMinutes")),
+                reworkMinutes=sum(r["reworkMinutes"] for r in rows), reworks=sum(r["reworks"] for r in rows))
+    return dict(activeUtcDays=len(days), **result)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--editor", type=Path, required=True)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--editor", type=Path)
+    target.add_argument("--maintenance-results", type=Path, help="Summarize a local trial without starting Unity")
     parser.add_argument("--results", type=Path, default=ROOT / "Library/SceneReplayTests")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--agent-smoke", action="store_true", help="Also exercise two Editor sessions and exported GLB")
@@ -254,6 +317,11 @@ def main() -> None:
                         help="Directory of snapshots of one scene in filename order, tested without project scripts")
     parser.add_argument("--field-scene", type=Path, help="Compare delayed edits on a built-in Cube in a scene copy")
     args = parser.parse_args()
+    if args.maintenance_results is not None:
+        if args.agent_smoke or args.bob_prefab or args.field_scene or args.scene_history or args.graphics:
+            parser.error("Unity execution options require --editor")
+        print(json.dumps(maintenance_cost(args.maintenance_results), sort_keys=True))
+        return
     args.results.mkdir(exist_ok=True, parents=True)
     run = Path(tempfile.mkdtemp(dir=args.results.resolve(), prefix="run-"))
     print(f"Results: {run}", flush=True)

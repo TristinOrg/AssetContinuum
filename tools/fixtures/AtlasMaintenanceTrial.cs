@@ -22,14 +22,20 @@ public static class AtlasMaintenanceTrial
         AssetDatabase.ImportAsset(key,ImportAssetOptions.ForceUpdate);
         bool reverse=(bool?)row["reverse"]??false;
         int failures=0;
+        string Log(bool agent)=>agent ? "history-checked.jsonl" : "history-native.jsonl";
+        var journals=new[]{false,true}.ToDictionary(a=>a,a=>File.Exists(Log(a))
+            ? File.ReadLines(Log(a)).Select(JObject.Parse).ToArray() : Array.Empty<JObject>());
+        int next=journals.Values.Min(rows=>rows.Count(e=>(bool)e["ok"]));
+        Require(next<=3,"Both arms have completed verification. Use another disposable copy.");
         foreach (bool agent in new[]{reverse,!reverse})
         {
             string arm=agent ? "checked":"native";
             var time=Timer.StartNew();
-            string log="history-"+arm+".jsonl";
-            var events=File.Exists(log) ? File.ReadLines(log).Select(JObject.Parse).ToArray() : Array.Empty<JObject>();
+            string log=Log(agent);
+            var events=journals[agent];
             var history=events.Where(e=>(bool)e["ok"]).ToArray();
             int step=history.Length;
+            if (step!=next) { Debug.Log("MAINT already completed "+arm+" step="+next); continue; }
             var record=new JObject { ["beganUtc"]=DateTime.UtcNow.ToString("O"),["arm"]=arm,["step"]=step,
                 ["ok"]=false,["retry"]=events.Length-history.Length,["staleRejections"]=0 };
             try

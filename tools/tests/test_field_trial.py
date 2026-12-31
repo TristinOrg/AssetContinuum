@@ -1,6 +1,9 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
-from tools.test_unity import verify_field
+from tools.test_unity import maintenance_cost, verify_field
 
 
 class FieldTrialTests(unittest.TestCase):
@@ -30,3 +33,46 @@ class FieldTrialTests(unittest.TestCase):
         for change in (dict(decision="review"), dict(error="failed undo"), dict(ms=float("nan")), dict(ms=True)):
             with self.assertRaises(ValueError):
                 verify_field([dict(self.rows[0], **change)] + self.rows[1:])
+
+
+class MaintenanceCostTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.p = Path(temp.name)
+        for arm in ("native", "checked"):
+            rows = [dict(arm=arm, step=i, retry=0, ok=True, source="private", sourceDigest="same",
+                         candidate=str(i), staleRejections=int(i == 1), verified=3, totalMs=3,
+                         beganUtc=f"2026-01-0{i+1}T01:00:00Z") for i in range(4)]
+            self.write("history-" + arm, rows)
+        self.rows = rows
+
+    def write(self, name, rows):
+        (self.p / (name + ".jsonl")).write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def test_failed_time_counts_without_inventing_labor(self):
+        self.write("history-checked", [dict(self.rows[0], ok=False)] + [dict(r, retry=1) for r in self.rows])
+        result = maintenance_cost(self.p)
+        self.assertNotIn("private", str(result))
+        self.assertEqual(4, result["activeUtcDays"])
+        self.assertEqual(15, result["checked"]["totalMs"])
+        self.assertEqual(3, result["checked"]["failedMs"])
+        self.assertIsNone(result["native"]["humanMinutes"])
+
+    def test_incomplete_duplicate_or_changed_source_is_not_comparable(self):
+        for rows in (self.rows[:-1], self.rows + self.rows[-1:],
+                     self.rows[:-1] + [dict(self.rows[-1], sourceDigest="changed")]):
+            self.write("history-checked", rows)
+            with self.assertRaises(ValueError):
+                maintenance_cost(self.p)
+
+    def test_review_and_rework_count_once_and_need_matched_logs(self):
+        rows = [dict(arm=arm, step=i, initialMinutes=5, reviewMinutes=1, reworkMinutes=i, reworks=int(i > 0))
+                for arm in ("native", "checked") for i in range(4)]
+        self.write("effort", rows)
+        result = maintenance_cost(self.p)["checked"]
+        self.assertEqual((30, 6, 3), (result["humanMinutes"], result["reworkMinutes"], result["reworks"]))
+        for wrong in (rows[:-1], rows + rows[:1], rows[:-1]+[dict(rows[-1], initialMinutes=-1)]):
+            self.write("effort", wrong)
+            with self.assertRaises(ValueError):
+                maintenance_cost(self.p)
