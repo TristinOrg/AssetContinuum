@@ -17,7 +17,9 @@ namespace SceneReplay.Unity.Editor
             if (audit) UnityCharacterAgent.Fields(request,"candidate");
             else if (appearance) UnityCharacterAgent.Fields(request,"candidate","includeImage",
                 "baselineHair","candidateHair","baselineEyes","candidateEyes");
-            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage");
+            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage","viewLimits");
+            if (request["viewLimits"]!=null && (request["viewLimits"] is not JObject spec || spec.Count==0))
+                throw UnityTextureRegion.Error("Expected at least one guarded comparison view.");
             if (request["candidate"]?.Type!=JTokenType.String ||
                 request["view"] is JToken view && view.Type!=JTokenType.String ||
                 request["includeImage"] is JToken image && image.Type!=JTokenType.Boolean)
@@ -35,7 +37,7 @@ namespace SceneReplay.Unity.Editor
                 return report;
             }
             return Capture(source,candidate,appearance ? "portrait" : (string)request["view"]??"turnaround",
-                (bool?)request["includeImage"]??false,appearance ? new UnityCharacterLayers(request) : null);
+                (bool?)request["includeImage"]??false,appearance ? new UnityCharacterLayers(request) : null,(JObject)request["viewLimits"]);
         }
 
         internal static string AssetPath(JToken token)
@@ -60,7 +62,7 @@ namespace SceneReplay.Unity.Editor
         }
 
         private static JObject Capture(GameObject baseline,GameObject candidate,string view,bool includeImage,
-            UnityCharacterLayers layers)
+            UnityCharacterLayers layers,JObject limits=null)
         {
             if (view is not ("turnaround" or "portrait"))
                 throw new ArgumentException("shape.character.compare: expected turnaround or portrait.");
@@ -76,8 +78,17 @@ namespace SceneReplay.Unity.Editor
                         throw new ArgumentException("shape.character.compare: expected a top-level prefab or model.");
                     return (GameObject)PrefabUtility.InstantiatePrefab(value,scene);
                 }
-                return UnityCharacterReview.Capture(Resolve(baseline),view,candidate:Resolve(candidate),
-                    includeImage:includeImage,layers:layers);
+                var source=Resolve(baseline);
+                var report=UnityCharacterReview.Capture(source,view,candidate:Resolve(candidate),
+                    includeImage:includeImage,layers:layers,limits:limits);
+                if (limits==null) return report;
+                // An A/A pair measures noise. Never subtract it from the raw difference or relax the caller's budget.
+                var control=UnityCharacterReview.Capture(source,view,candidate:Resolve(baseline),includeImage:false,limits:limits);
+                report["controlMetrics"]=control["metrics"];
+                bool stable=control["metrics"].All(m=>limits[(string)m["view"]]==null || (int)m["changedPixels"]==0);
+                report["controlStable"]=stable;
+                report["verified"]=stable && (bool)report["passed"];
+                return report;
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }

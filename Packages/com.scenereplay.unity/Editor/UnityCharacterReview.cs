@@ -50,7 +50,7 @@ namespace SceneReplay.Unity.Editor
 
         internal static JObject Capture(GameObject root,string view,Transform[] joints=null,
             Pose[] before=null,Pose[] after=null,GameObject candidate=null,bool includeImage=true,
-            UnityCharacterLayers layers=null,PaintCheck paint=null)
+            UnityCharacterLayers layers=null,PaintCheck paint=null,JObject limits=null)
         {
             var rig=UnityCharacterRig.Resolve(root);
             Transform Joint(Bone key)=>rig.TryGetValue(key,out var t) ? t : null;
@@ -235,7 +235,10 @@ namespace SceneReplay.Unity.Editor
                 LightAt(new Vector3(.58f,-.56f,1),new Color(1,.974f,.947f),.84f);
                 LightAt(new Vector3(-.85f,-.08f,.6f),new Color(.85f,.89f,1),.14f);
                 LightAt(new Vector3(-.3f,-.75f,-1),new Color(.88f,.937f,1),.22f);
-                rt=RenderTexture.GetTemporary(Size,Size,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,4);
+                // Use the same pixel centers for both subjects, patch validation and the unchanged control.
+                // Multisampled edges were unstable across otherwise identical draws on the graphics test rig.
+                bool guarded=paint!=null || limits!=null;
+                rt=RenderTexture.GetTemporary(Size,Size,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,guarded ? 1 : 4);
                 cam.targetTexture=rt;
                 // Share one scale across projections and one frame across both animation samples.
                 var views=candidate && view=="portrait" ? new JArray("front","yaw45","yaw90","yaw270") :
@@ -286,7 +289,8 @@ namespace SceneReplay.Unity.Editor
                 }
                 if (candidate)
                 {
-                    var result=UnityCharacterComparison.Measure(pixels,data,views,span,includeImage,paint?.Limits);
+                    var result=UnityCharacterComparison.Measure(pixels,data,views,span,includeImage,paint?.Limits??limits);
+                    if (guarded) result["sampling"]="pixel-center";
                     if (layers!=null)
                     {
                         result["action"]="appearance";

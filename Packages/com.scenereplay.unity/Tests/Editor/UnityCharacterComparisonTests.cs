@@ -22,6 +22,32 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void ReopenedComparisonChecksUnmodifiedControlAndNeverRelaxesLimits()
+        {
+            var root=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            string path=UnityEditor.AssetDatabase.GenerateUniqueAssetPath("Assets/AtlasCompare.prefab");
+            try
+            {
+                UnityEditor.PrefabUtility.SaveAsPrefabAsset(root,path);
+                Newtonsoft.Json.Linq.JObject Compare(string limits)=>UnityModelAgent.Run(root,
+                    "{'mode':'character','action':'compare','candidate':'"+path+"','viewLimits':"+limits+"}");
+                Assert.Throws<ArgumentException>(()=>Compare("{}"));
+                if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
+                var identical=Compare("{'front':{}}");
+                Assert.AreEqual("pixel-center",(string)identical["sampling"]);
+                Assert.IsTrue((bool)identical["controlStable"]);
+                Assert.IsTrue((bool)identical["verified"]);
+                root.transform.localScale=Vector3.one*2;
+                var smaller=Compare("{'front':{}}");
+                Assert.IsTrue((bool)smaller["controlStable"]);
+                Assert.IsFalse((bool)smaller["passed"]);
+                Assert.IsFalse((bool)smaller["verified"]);
+                Assert.Greater((int)smaller["metrics"][0]["outside"],0);
+            }
+            finally { Object.DestroyImmediate(root); UnityEditor.AssetDatabase.DeleteAsset(path); }
+        }
+
+        [Test]
         public void ExcludesShadowProxiesAndRejectsUnresolvedDisplayGeometry()
         {
             if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");

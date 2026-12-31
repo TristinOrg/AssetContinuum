@@ -124,10 +124,17 @@ public static class AtlasVariantTrial
                     (string)current["digest"]!=(string)item["after"] ||
                     (string)original["digest"]!=(string)item["before"])
                     throw new Exception("Lost variant or changed original");
-                var report=Call(source,new JObject { ["action"]="compare",["candidate"]=path,["includeImage"]=true });
+                var request=new JObject { ["action"]="compare",["candidate"]=path,["includeImage"]=true };
+                if (item["compareLimits"]!=null) request["viewLimits"]=item["compareLimits"];
+                var report=Call(source,request);
+                if (report["verified"]!=null)
+                    Debug.Log($"CHECK {i} verified={report["verified"]} outside="+
+                        string.Join(",",report["metrics"].Select(v=>v["outside"]))+" control="+
+                        string.Join(",",report["controlMetrics"].Select(v=>v["changedPixels"])));
                 File.WriteAllBytes($"comparison-{i}.png",Convert.FromBase64String((string)report["imageBase64"]));
                 var counts=report["metrics"].Select(v=>(int)v["changedPixels"]).ToArray();
                 Debug.Log($"VARIANT RESTORED {i} changed="+string.Join(",",counts));
+                if ((bool?)report["verified"]==false) throw new Exception("Review visual limits or unstable control");
                 if (!counts.Any(c=>c>0)) throw new Exception("No visible change");
             }
             catch (Exception e) { Debug.Log("VARIANT ERROR "+i+" "+e); failures++; }
