@@ -79,9 +79,13 @@ class SceneReplay:
         return summary, images
 
     async def _inventory_pages(self, limit, filters):
-        allowed = {"name", "exactName", "underId", "kind", "role", "active", "evidence", "spatial", "visibleFrom"}
+        allowed = {"name", "exactName", "underId", "kind", "role", "active", "evidence", "spatial",
+                   "visibleFrom", "materialId", "centerBox", "expectedCount"}
         if set(filters) - allowed or type(limit) is not int or not 1 <= limit <= 200:
             raise ValueError("Expected inventory filters and a page size from 1 to 200")
+        if "expectedCount" in filters and (type(filters["expectedCount"]) is not int
+                                           or not 0 <= filters["expectedCount"] <= 50000):
+            raise ValueError("Expected an integer target count from 0 to 50000")
         query = deepcopy(filters)
         seen = set()
         total = None
@@ -91,6 +95,8 @@ class SceneReplay:
             if (not isinstance(rows, list) or len(rows) > limit or not isinstance(revision, str)
                     or not revision.strip() or type(matched) is not int or not 0 <= matched <= 50000):
                 raise SceneReplayError("Malformed inventory page")
+            if "expectedCount" in query and matched != query["expectedCount"]:
+                raise SceneReplayError("Inventory does not match the expected target count")
             if total is not None and (total != matched or query["revision"] != revision):
                 raise SceneReplayError("Scene changed during iteration")
             query["revision"] = revision
@@ -109,7 +115,7 @@ class SceneReplay:
                 seen.add(key)
             skipped = page.get("skippedCount", 0)
             if type(skipped) is not int or not 0 <= skipped <= 50000:
-                raise SceneReplayError("Invalid skipped assembly count")
+                raise SceneReplayError("Invalid skipped geometry count")
             yield dict(query=query, matched=matched, rows=rows, skippedCount=skipped,
                        skipped=page.get("skipped", []))
             if following is None:
@@ -139,7 +145,7 @@ class SceneReplay:
             raise ValueError("Layout requires static or assembly targets")
         async for page in self._inventory_pages(128, dict(filters, kind=kind)):
             if page["skippedCount"]:
-                raise SceneReplayError(f"Incomplete assembly selection ({page['skippedCount']} skipped): {page['skipped']}")
+                raise SceneReplayError(f"Incomplete geometry selection ({page['skippedCount']} skipped): {page['skipped']}")
             if not minimum <= page["matched"] <= 128 or page["matched"] != len(page["rows"]):
                 raise SceneReplayError(f"Select {minimum} to 128 targets in one complete inventory page")
             return page

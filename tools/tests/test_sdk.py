@@ -98,6 +98,26 @@ class SdkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(self.call.call_args.args[1]["json"]),
                          dict(mode="scene", action="inventory", kind="static", offset=1, limit=1, revision="v"))
 
+    async def test_layout_pins_asset_and_world_box_across_preview(self):
+        rows = [{"id": "a"}, {"id": "b"}]
+        self.call.side_effect = [dict(revision="r", matched=2, rows=rows, next=None),
+                                 {"ticket": "t", "changes": [{"id": "b"}], "fixedIds": ["a"], "obstacles": []}]
+        bounds = [[0, 0, -1], [5, 4, 1]]
+        snapshot = await self.sdk.layout_snapshot(materialId="m", centerBox=bounds, expectedCount=2)
+        bounds[0][0] = 42
+        await self.sdk.preview_layout(snapshot, axis="x", gap=.1)
+        self.assertEqual(json.loads(self.call.call_args.args[1]["json"])["query"],
+                         dict(kind="static", materialId="m", expectedCount=2,
+                              centerBox=[[0, 0, -1], [5, 4, 1]], revision="r"))
+
+    async def test_expected_count_cannot_be_ignored_by_the_transport(self):
+        self.call.return_value = dict(revision="r", matched=2, rows=[{"id": "a"}, {"id": "b"}], next=None)
+        with self.assertRaises(ValueError):
+            await self.sdk.layout_snapshot(expectedCount=True)
+        with self.assertRaises(SceneReplayError):
+            await self.sdk.layout_snapshot(expectedCount=4)
+        self.call.assert_awaited_once()
+
     async def test_inventory_spatial(self):
         self.call.return_value = dict(revision="v", rows=[], next=None, matched=0)
         filters = dict(active=True, evidence="name", spatial=dict(referenceId="unity:7", direction="left"))
