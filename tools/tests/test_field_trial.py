@@ -59,6 +59,23 @@ class MaintenanceCostTests(unittest.TestCase):
         self.assertEqual(3, result["checked"]["failedMs"])
         self.assertIsNone(result["native"]["humanMinutes"])
 
+    def test_retry_execution_includes_successful_repeat_and_resets_on_the_next_step(self):
+        rows = [dict(self.rows[0], ok=False, totalMs=7), dict(self.rows[0], retry=1, ok=False, totalMs=11)]
+        rows += [dict(row, retry=2) for row in self.rows]
+        self.write("history-checked", rows)
+        result = maintenance_cost(self.p)
+        arm = result["checked"]
+        self.assertEqual((18, 14, 16, 30), (arm["failedMs"], arm["retryMs"], arm["firstAttemptMs"], arm["totalMs"]))
+        self.assertEqual(0, result["native"]["retryMs"])
+        self.assertIsNone(arm["reviewMinutes"])
+        self.assertIsNone(arm["initialMinutes"])
+
+    def test_failed_attempt_cannot_mix_a_different_identified_source_into_the_total(self):
+        self.write("history-checked", [dict(self.rows[0], ok=False, sourceDigest="another")] +
+                   [dict(row, retry=1) for row in self.rows])
+        with self.assertRaises(ValueError):
+            maintenance_cost(self.p)
+
     def test_incomplete_duplicate_or_changed_source_is_not_comparable(self):
         for rows in (self.rows[:-1], self.rows + self.rows[-1:],
                      self.rows[:-1] + [dict(self.rows[-1], sourceDigest="changed")]):
@@ -71,6 +88,7 @@ class MaintenanceCostTests(unittest.TestCase):
                 for arm in ("native", "checked") for i in range(4)]
         self.write("effort", rows)
         result = maintenance_cost(self.p)["checked"]
+        self.assertEqual((20, 4), (result["initialMinutes"], result["reviewMinutes"]))
         self.assertEqual((30, 6, 3), (result["humanMinutes"], result["reworkMinutes"], result["reworks"]))
         for wrong in (rows[:-1], rows + rows[:1], rows[:-1]+[dict(rows[-1], initialMinutes=-1)]):
             self.write("effort", wrong)

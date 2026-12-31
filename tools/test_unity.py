@@ -257,7 +257,8 @@ def maintenance_cost(project: Path) -> dict:
 
     for arm in arms:
         step = failures = vetoes = 0
-        elapsed = failed = 0.0
+        elapsed = failed = retry_ms = first_ms = 0.0
+        repeating = False
         versions = set()
         for line in (project / f"history-{arm}.jsonl").read_text(encoding="utf-8").splitlines():
             event = json.loads(line)
@@ -267,11 +268,23 @@ def maintenance_cost(project: Path) -> dict:
             days.add(datetime.fromisoformat(event["beganUtc"].replace("Z", "+00:00")).date())
             ms = number(event["totalMs"])
             elapsed += ms
+            # The fixture's retry counter is cumulative across steps. Only an earlier
+            # failure of this step makes the current attempt a retry, even if it succeeds.
+            if repeating:
+                retry_ms += ms
+            else:
+                first_ms += ms
+            if event["ok"] or "source" in event or "sourceDigest" in event:
+                identity = (event.get("source"), event.get("sourceDigest"))
+                if not all(isinstance(part, str) and part.strip() for part in identity):
+                    raise ValueError("Missing maintenance source identity")
+                sources.add(identity)
             if not event["ok"]:
                 failed += ms
                 failures += 1
+                repeating = True
                 continue
-            sources.add((event["source"], event["sourceDigest"]))
+            repeating = False
             if step < 3:
                 versions.add(event["candidate"])
             elif event.get("verified") != 3:
@@ -283,7 +296,9 @@ def maintenance_cost(project: Path) -> dict:
         if step != 4 or len(versions) != 3 or len(sources) != 1:
             raise ValueError("Incomplete or mismatched maintenance trial")
         result[arm] = dict(totalMs=round(elapsed, 3), failedMs=round(failed, 3), failedAttempts=failures,
-                           injectedConflicts=vetoes, humanMinutes=None, reworkMinutes=None, reworks=None)
+                           firstAttemptMs=round(first_ms, 3), retryMs=round(retry_ms, 3),
+                           injectedConflicts=vetoes, humanMinutes=None, initialMinutes=None,
+                           reviewMinutes=None, reworkMinutes=None, reworks=None)
 
     # Optional independent work records. Never infer labor time from process or calendar time.
     work = project / "effort.jsonl"
@@ -297,9 +312,10 @@ def maintenance_cost(project: Path) -> dict:
             if any(type(r["reworks"]) is not int or r["reworks"] < 0 or
                    (r["reworks"] == 0) != (r["reworkMinutes"] == 0) for r in rows):
                 raise ValueError("Inconsistent rework count and time")
-            result[arm].update(
-                humanMinutes=sum(number(r[k]) for r in rows for k in ("initialMinutes", "reviewMinutes", "reworkMinutes")),
-                reworkMinutes=sum(r["reworkMinutes"] for r in rows), reworks=sum(r["reworks"] for r in rows))
+            minutes = {k: sum(number(r[k]) for r in rows)
+                       for k in ("initialMinutes", "reviewMinutes", "reworkMinutes")}
+            result[arm].update(**minutes, humanMinutes=sum(minutes.values()),
+                               reworks=sum(r["reworks"] for r in rows))
     return dict(activeUtcDays=len(days), **result)
 
 
