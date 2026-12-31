@@ -29,10 +29,12 @@ namespace SceneReplay.Unity.Editor
         private static InvalidOperationException Error(string reason) =>
             new("shape.character.review: "+reason);
 
-        // Retain the pre-edit material, never duplicate or rewind the live character.
+        // Substitute the original material or pigments only on the baseline preview surfaces.
         internal sealed class PaintCheck
         {
-            internal readonly SkinnedMeshRenderer Target;
+            internal readonly Renderer Target;
+            internal readonly Mesh OriginalMesh;
+            internal readonly string FrontAxis="auto";
             internal readonly int Slot;
             internal readonly Material Original;
             internal readonly JObject Limits;
@@ -42,9 +44,27 @@ namespace SceneReplay.Unity.Editor
                 Target=target;
                 Slot=slot;
                 Original=target.sharedMaterials[slot];
+                Limits=ReadLimits(limits);
+            }
+
+            internal PaintCheck(Renderer target,Mesh original,JToken limits,JToken axis)
+            {
+                Target=target;
+                OriginalMesh=original;
+                Limits=ReadLimits(limits);
+                if (axis!=null)
+                {
+                    if (axis.Type!=JTokenType.String || (string)axis is not ("auto" or "+x" or "-x" or "+z" or "-z"))
+                        throw new ArgumentException("shape.character.palette: expected auto or a local X/Z facing axis.");
+                    FrontAxis=(string)axis;
+                }
+            }
+
+            private static JObject ReadLimits(JToken limits)
+            {
                 if (limits is not JObject spec || spec.Count==0)
                     throw UnityTextureRegion.Error("Specify at least one guarded view.");
-                Limits=spec;
+                return spec;
             }
         }
 
@@ -148,8 +168,8 @@ namespace SceneReplay.Unity.Editor
                         remaining-=mesh.vertexCount;
                         if (remaining<0 || --limit<0) throw Error("select at most 1M vertices across 256 renderers.");
                         var materials=source.sharedMaterials;
-                        if (paint!=null && row==0 && source==paint.Target)
-                            materials[paint.Slot]=paint.Original;
+                        bool baseline=paint!=null && row==0 && source==paint.Target;
+                        if (baseline && !paint.OriginalMesh) materials[paint.Slot]=paint.Original;
                         if (materials.Length==0 || materials.Any(m=>!m || !m.shader || !m.shader.isSupported))
                             throw Error("missing or unsupported material on "+source.name);
                         if (skin)
@@ -172,6 +192,12 @@ namespace SceneReplay.Unity.Editor
                             baked.Add(mesh);
                             skin.BakeMesh(mesh,true);
                             mesh.RecalculateBounds();
+                        }
+                        if (baseline && paint.OriginalMesh)
+                        {
+                            // BakeMesh supplied a temporary posed copy. Rigid surfaces can reuse the source.
+                            if (skin) mesh.colors32=paint.OriginalMesh.colors32;
+                            else mesh=paint.OriginalMesh;
                         }
                         var go=New("Posed surface");
                         go.transform.SetParent(Proxy(source.transform),false);

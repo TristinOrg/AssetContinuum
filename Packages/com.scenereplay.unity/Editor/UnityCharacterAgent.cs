@@ -199,6 +199,7 @@ namespace SceneReplay.Unity.Editor
                     {
                         var tint=(JObject)edits[0];
                         var palette=new UnityCharacterPigments(root,tint["renderer"]);
+                        paint=palette.Review(tint);
                         BeforeWrite();
                         result["changes"]=new JArray(palette.Apply(tint,geometry));
                     }
@@ -209,11 +210,15 @@ namespace SceneReplay.Unity.Editor
                     if (paint!=null)
                     {
                         var comparison=UnityCharacterReview.Capture(root,"turnaround",candidate:root,
-                            includeImage:trial && request["review"]?.Type==JTokenType.Boolean && (bool)request["review"],paint:paint);
+                            includeImage:trial && request["review"]?.Type==JTokenType.Boolean && (bool)request["review"],paint:paint,
+                            frontAxis:paint.FrontAxis);
+                        if (pigment) comparison["frontAxis"]=paint.FrontAxis;
                         result["patchReview"]=comparison;
                         if (!(bool)comparison["passed"])
                         {
-                            if (!trial) throw new InvalidOperationException("shape.character.texture: visible change outside approved limits.");
+                            if (!trial) throw new InvalidOperationException(pigment
+                                ? "shape.character.palette: rendered changes failed the approved view limits."
+                                : "shape.character.texture: visible change outside approved limits.");
                             result["ready"]=false;
                         }
                     }

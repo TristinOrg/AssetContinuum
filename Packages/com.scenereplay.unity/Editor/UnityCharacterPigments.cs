@@ -50,9 +50,17 @@ namespace SceneReplay.Unity.Editor
                     ["rgb"]="#"+g.Key.ToString("X6"), ["count"]=g.Count() })) };
         }
 
+        internal UnityCharacterReview.PaintCheck Review(JObject edit)
+        {
+            if (edit["viewLimits"]!=null)
+                return new UnityCharacterReview.PaintCheck(target,mesh,edit["viewLimits"],edit["frontAxis"]);
+            if (edit["frontAxis"]!=null) throw Error("frontAxis requires viewLimits.");
+            return null;
+        }
+
         internal JObject Apply(JObject edit,UnityCharacterGeometry geometry)
         {
-            if (edit.Properties().Any(p=>p.Name is not ("kind" or "renderer" or "revision" or "from" or "to" or "expectedCount")))
+            if (edit.Properties().Any(p=>p.Name is not ("kind" or "renderer" or "revision" or "from" or "to" or "expectedCount" or "viewLimits" or "frontAxis")))
                 throw Error("unexpected vertexTint field.");
             if (edit["revision"]?.Type!=JTokenType.String || (string)edit["revision"]!=revision)
                 throw new InvalidOperationException("shape.character.palette: surface changed. Review the current palette.");

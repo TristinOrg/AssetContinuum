@@ -88,6 +88,45 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void VisualFailureRestoresTheSourceAndIssuesNoTicket()
+        {
+            if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");
+            var material=new Material(Shader.Find("SceneReplay/Character study"));
+            try
+            {
+                root.GetComponent<Renderer>().sharedMaterial=material;
+                material.SetFloat("_Detail",1);
+                var request=Preview();
+                var edit=(JObject)request["edits"][0];
+                edit["expectedCount"]=original.vertexCount;
+                original.colors32=Enumerable.Repeat(colors[0],original.vertexCount).ToArray();
+                edit["revision"]=Palette()["revision"];
+                edit["frontAxis"]="+x";
+                edit["viewLimits"]=JObject.Parse("{'front':{}}");
+                var denied=Run(request);
+                Assert.IsFalse((bool)denied["ready"]);
+                Assert.IsNull(denied["ticket"]);
+                Assert.Greater((int)denied["patchReview"]["metrics"][0]["outside"],0);
+                Assert.AreSame(original,slot.sharedMesh);
+                edit["viewLimits"]=JObject.Parse("{'front':{'rect':[0,0,512,512],'minChanged':10}}");
+                var allowed=Run(request);
+                Assert.IsTrue((bool)allowed["patchReview"]["passed"]);
+                Assert.IsNotNull(allowed["ticket"]);
+                Assert.AreSame(original,slot.sharedMesh);
+                // A late application veto after geometry and image checks must revert the copy too.
+                var trial=UnityCharacterAgent.Run(root,request,(_,report)=>
+                {
+                    if ((string)report["action"]=="apply" && report["patchReview"]!=null)
+                        throw new InvalidOperationException("late veto");
+                });
+                StringAssert.Contains("late veto",Assert.Throws<InvalidOperationException>(()=>Apply(trial)).Message);
+                Assert.AreSame(original,slot.sharedMesh);
+                Assert.Throws<InvalidOperationException>(()=>Apply(trial));
+            }
+            finally { Object.DestroyImmediate(material); }
+        }
+
+        [Test]
         public void RejectsUnreviewedOrLossyReplacements()
         {
             var request=Preview();
