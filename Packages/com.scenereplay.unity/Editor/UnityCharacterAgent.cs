@@ -202,6 +202,14 @@ namespace SceneReplay.Unity.Editor
                         paint=palette.Review(tint);
                         BeforeWrite();
                         result["changes"]=new JArray(palette.Apply(tint,geometry));
+                        // A procedural driver may still own the previous Mesh and its color array.
+                        result["meshReplacement"]=new JObject {
+                            ["scope"]="sceneInstance", ["checkCachedReferences"]=true,
+                            ["survivesRebuild"]=false, ["runtimeVerified"]=false
+                        };
+                        // Reuse only the original preview request. Never transfer approval or
+                        // silently drop a caller's non-serializable postcondition.
+                        if (!trial && guard==null) result["intent"]=request.DeepClone();
                     }
                     else result["changes"]=UnityCharacterEdits.Apply(root,edits,BeforeWrite);
                     if (retarget)

@@ -48,6 +48,40 @@ namespace SceneReplay.Unity.Tests
             ["action"]="apply",["ticket"]=trial["ticket"] });
 
         [Test]
+        public void AppliedIntentRepreviewsOnRebuiltInstanceButCannotAuthorizeIt()
+        {
+            var request=Preview();
+            var trial=Run(request);
+            Assert.AreEqual("sceneInstance",(string)trial["meshReplacement"]["scope"]);
+            Assert.IsTrue((bool)trial["meshReplacement"]["checkCachedReferences"]);
+            var result=Apply(trial);
+            var intent=(JObject)result["intent"];
+            Assert.IsTrue(JToken.DeepEquals(request,intent));
+            Assert.IsNull(intent["ticket"]);
+            var rebuilt=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var fresh=Object.Instantiate(original);
+            var filter=rebuilt.GetComponent<MeshFilter>();
+            filter.sharedMesh=fresh;
+            try
+            {
+                var next=UnityCharacterAgent.Run(rebuilt,intent);
+                Assert.AreNotEqual((string)trial["ticket"],(string)next["ticket"]);
+                Assert.AreSame(fresh,filter.sharedMesh);
+                var points=fresh.vertices;
+                points[0]+=Vector3.up;
+                fresh.vertices=points;
+                Assert.Throws<InvalidOperationException>(()=>UnityCharacterAgent.Run(rebuilt,intent));
+                Assert.AreSame(fresh,filter.sharedMesh);
+            }
+            finally
+            {
+                Undo.PerformUndo();
+                Object.DestroyImmediate(rebuilt);
+                Object.DestroyImmediate(fresh);
+            }
+        }
+
+        [Test]
         public void CopiesJustTheSelectedMeshAndReplaysFinishedColors()
         {
             var peer=Object.Instantiate(root);
