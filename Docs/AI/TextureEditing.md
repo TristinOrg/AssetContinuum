@@ -105,6 +105,35 @@ The supported target is a resident sRGB 2D base map at full resolution up to 409
 
 To check a saved result, supply the approved `viewLimits` on `action:"compare"` with the original selected. Guarded previews and comparisons use fixed pixel centers. Ordinary display captures retain 4× MSAA, so their counts need separate baselines. `passed` reports raw window budgets. `controlMetrics` measures the unchanged baseline against itself. `verified` requires both passing budgets and zero control changes at the threshold in every guarded view. No noise is subtracted. A shader or pose can vary between frames even when both texture digests match. Investigate changes outside the window before approving. Never widen a window solely to make a test pass.
 
+## Compare poses and lighting
+
+Select the original character. Use one request per approved time and lighting setup. Keep the same windows across light changes for that pose. Four turnaround views are rendered. Only the views named in `viewLimits` gate approval.
+
+```json
+{
+  "mode": "character",
+  "action": "compare",
+  "candidate": "Assets/Variants/Candidate.prefab",
+  "pose": {"clip": {"path": "Assets/Animations/Walk.fbx", "name": "Walk"}, "seconds": 0.3},
+  "frontAxis": "+z",
+  "lighting": "warm",
+  "requireLightResponse": true,
+  "viewLimits": {
+    "front": {"rect": [0, 256, 512, 256], "minChanged": 8, "maxOutside": 0},
+    "yaw90": {"rect": [0, 256, 512, 256], "minChanged": 8, "maxOutside": 0},
+    "back": {"rect": [0, 256, 512, 256], "minChanged": 8, "maxOutside": 0},
+    "yaw270": {"rect": [0, 256, 512, 256], "minChanged": 8, "maxOutside": 0}
+  },
+  "includeImage": true
+}
+```
+
+- `pose` requires turnaround, one enabled Animator per subject, and a skeletal clip that binds to both. Use the exact name for multi-clip assets. Sample within the clip duration. The isolated graph ignores root travel, IK and events. Clips with material, visibility, object reference or BlendShape tracks are rejected. Each sample gets its own shared frame. Full controller playback and contact evaluation remain separate checks.
+- `frontAxis` defaults to `auto`. If the rig lacks reliable shoulder or foot mappings, specify the authored local `+x`, `-x`, `+z` or `-z` once for both rows and the control. Confirm the front view before approving budgets.
+- `lighting` accepts `studio` (default), `warm` and `cool`. A guarded request can require a second, contrasting light rig with `requireLightResponse`. The probe checks the same baked geometry. For each guarded view, `baselineLightPixels` and `candidateLightPixels` count pixels where any RGB channel moved by at least 8 of 255 inside the rectangle, or across the view if no rectangle was supplied. Each count must be positive for `lightResponsive`. Without response, `passed` can still be true but `verified` will be false. A response somewhere in a window cannot certify a specific shader channel. For custom lighting, set the project's own conditions explicitly and compare each condition separately.
+- For two procedural objects already posed by trusted project code in Edit Mode, call `UnityCharacterComparison.CompareGuarded(original, candidate, limits, lighting: "warm", includeImage: true, requireLightResponse: true, frontAxis: "+x")`. This read-only overload requires neither a generated prefab nor a controller.
+- To repeat the matrix in an isolated project after `AtlasVariantTrial.Save`, copy `tools/fixtures/AtlasLightingTrial.cs` into `Assets/Editor`. Put an array in `lighting-cases.json` at the project root. Each item has `index` into `atlas-results.json`, `limits` containing the view budgets above, optional `requireLightResponse`, and `samples` containing objects with `pose` as above, optional per-sample `limits` and boolean `image`. Run `-executeMethod AtlasLightingTrial.Run` with graphics enabled. Inspect `lighting-results.json` and any requested PNGs locally. Save the evidence before repeating.
+
 ## Reproduce the paired trial
 
 Use a disposable Unity 2022.3 project with the SceneReplay packages, Newtonsoft JSON and a graphics device. Import authorized source models with their materials and importers. Copy the four scripts from `tools/fixtures` named NativeAtlas, CheckedAtlas, AtlasTrial and AtlasVariantTrial to the disposable project's `Assets/Editor`. Create a private `atlas-cases.json` beside its Assets directory.

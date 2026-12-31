@@ -8,6 +8,10 @@
 
 **[后续方向](ROADMAP.md#product-direction)** 让创作者继续使用熟悉的建模工具，让 AI 在 Unity 中局部更新资产，并验证原有 Prefab 在重导入后仍能正常使用。
 
+**[动作与光照复核](Docs/AI/TextureEditing.md#compare-poses-and-lighting)** · 同帧比较已保存的变体或项目脚本摆好姿势的两版角色，检查指定区域是否越界、着色器是否真的响应灯光。
+
+**[维护场景里的同一排物件](Docs/AI/NativeMCP.zh-CN.md#重开场景后定位同一排物件)** · 按材质资产、包围盒中心和预期数量选择，应用前复查周边与缺失网格。[两工程对照](ROADMAP.md#场景持续维护与工时)记录直接脚本和接入版各自的执行与返工成本。
+
 **[可选 Bob 1.3.3 工作流](Docs/AI/Bob.md)** · 从[长椅配方](Samples/bob/bench.pipe)按作者标签找到腿宽，试改一条腿。重开场景后能在嵌套 Prefab 实例上续改，保留脚本引用和材质覆盖。分开检查多视角轮廓与局部纯色细节。仅适用于已绑定的刚性分件。
 
 **[角色贴图局部编辑](Docs/AI/NativeMCP.zh-CN.md#角色贴图局部编辑)** · 用 `{"mode":"character","action":"locate","region":"feet"}` 按骨骼定位候选槽，核对 UV 蒙版，联动主色、阴影或指定 PBR 通道。重开后用原件对照复核四机位。[两份工程的三轮续改实测](ROADMAP.md#两个工程中的独立维护成本)已记录运行成本，长期人工工时待验证。

@@ -166,6 +166,23 @@ async def preview_assembly(sdk, reference):
 
 `scope` 也可限定为 `parts` 或 `geometry`。分步执行时把 `run` 改为 `start`，若 `done=false`，发送 `{"mode":"autoFit","action":"step","job":"返回的任务ID"}`。可用 `finish` 提前评选或 `cancel` 取消。选择或场景变化后重新开始。查看 `attempts` 与 `before`、`after`，仅在 `ready=true` 且收到票据后提交。纠错要求综合得分改善、每个参考视图都不退化、无新增隐藏部件或裁切，提交复测失败会回滚。
 
+### 重开场景后定位同一排物件
+
+选中要维护的父节点。先读取 `{"mode":"scene","action":"inventory","kind":"static","name":"Pillar"}`。核对 `rows[].materialIds`，它按材质槽列出 Unity 持久标识。没有持久标识的槽不能用作跨重启依据。材质只用来筛选物件，布局移动整件物体。
+
+```python
+selection = await sdk.layout_snapshot(
+    kind="static", name="Pillar", materialId=reviewed_material_id,
+    centerBox=[[25, -8, 38.025], [49, 16, 39.475]], expectedCount=4,
+)
+obstacles = await sdk.obstacle_snapshot(kind="static", exactName="KeepClear", expectedCount=1)
+plan = await sdk.preview_layout(selection, axis="x", gap=2.4, obstacles=obstacles, clearance=0.2)
+```
+
+- `materialId` 仅用于 static，任一槽命中就会选入。`centerBox` 支持 static 和 assembly，按世界轴对齐包围盒中心判断，两个角按最小值、最大值排列，包含边界。它筛选当前位置。另用 `maxDistance`、`avoidQuery` 和 `clearance` 保护移动范围与邻居。
+- `expectedCount` 约束完整匹配数。数量一致仍可能换了对象，确认 `rows`、`changes` 和保护对象后才能 `await sdk.apply(plan)`。跨重启重新取快照。返回 `missingMesh` 时核对导入和网格生成状态，禁止按零尺寸继续排列。无网格就无法判定空间归属，先缩小层级或人工核对。
+- 原生 JSON 传法是在 `inventory` 中加相同过滤条件，随后把条件与返回的 `revision` 一起放入 `layout.query` 和 `avoidQuery`。不要带上 `action`、`mode`、`offset` 和 `limit`。
+
 ### 场景、装配与预算
 
 在已保存且无未保存修改的场景中，用 inventory 的静态网格 ID 请求 `{"mode":"scene","action":"bookmark","nodeId":"unity:123"}`。调用方保存返回的 bookmark 对象。下次选中同一场景根，把书签原样传给 `mode=scene, action=resolve, bookmark=…`。只有 resolved 为 true 才使用返回的当前 nodeId 重新预览。若对象删除、根不符、网格内容或相对位置变化，返回原因与最多八个候选。书签没有写入权限，也不能续用旧票据。
@@ -347,6 +364,8 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 - 保存后对原件调用 `character/compare` 并附上相同 viewLimits。原始预算见 passed，原件与自身重绘见 controlMetrics。仅预算通过且控制组在指定机位稳定时 verified 为真。限定窗口的预览与复核使用固定像素中心，普通展示仍用 4× MSAA，两种采样的计数分开比较。
 
 ### 角色材质、动作与版本比较
+
+**动作和灯光复核**　`compare` 可指定 `pose.clip.path`、`pose.clip.name`、`pose.seconds` 及 `lighting`（studio、warm、cool）。按模型本地方向设置 `frontAxis`。使用 `viewLimits` 时可开 `requireLightResponse`，检查换灯后两版在每个验收区域是否都有可见响应。自定义着色器可能只响应游戏自己的环境参数，`passed` 仅表示变化预算通过。批准应看 `verified`，并按项目实际光照再复测。[完整示例与已摆姿势的角色](TextureEditing.md#compare-poses-and-lighting)。
 
 **两版角色的材质对照**　选中基线，在 `scenereplay_agent` 传 `{"mode":"character","action":"compare","candidate":"Assets/Edited.prefab","view":"portrait","includeImage":true}`。默认 `turnaround` 为全身四面，`portrait` 为正面、45° 和两侧，需要基线头骨。默认只返回各视角平均 RGB 绝对差、通道差至少 8/255 的像素数及左上为原点的 `boundsXYWH`。开启图片后，PNG 三行依次为基线、候选和最大通道差放大四倍。需图形设备和相同姿势。忽略根平移、旋转，保留比例差异。渲染噪声不代表模型变化。
 
