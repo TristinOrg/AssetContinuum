@@ -7,6 +7,11 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Portable modeling intent. Selection identities, continuation tokens and preview data stay local.</summary>
     internal static class UnityModelRecipe
     {
+        // Reusable numeric intent only. No approval, paths, image data or source text.
+        internal static JObject Generated(string backend,string id,JObject values)=>new JObject {
+            ["mode"]=backend,["action"]="preview",["recipe"]=id,["values"]=values.DeepClone()
+        };
+
         internal static JObject Export(JObject request)
         {
             var recipe=new JObject { ["version"]=1 };

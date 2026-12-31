@@ -1,0 +1,251 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Diagnostics;
+using System.Threading;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEditor;
+using UnityEngine;
+using static SceneReplay.Unity.Editor.UnityVisualReference;
+
+namespace SceneReplay.Unity.Editor
+{
+    /// <summary>Explicit, local-only rigid generation. The only mutable scene operation is a reviewed apply.</summary>
+    public static class UnityBob
+    {
+        static string ticket,stamp;
+        static int Integer(JToken t,int fallback,int min,int max)
+        {
+            if (t==null) return fallback;
+            if (t.Type!=JTokenType.Integer || (int)t<min || (int)t>max) throw new ArgumentException("Integer outside budget.");
+            return (int)t;
+        }
+        static JObject Parse(string text)=>JObject.Parse(text,new JsonLoadSettings {
+            DuplicatePropertyNameHandling=DuplicatePropertyNameHandling.Error });
+
+        public static JObject Run(GameObject selection,JObject request,CancellationToken cancellation=default)
+        {
+            string action=(string)request["action"];
+            var binding=selection ? selection.GetComponent<GeneratedModelBinding>() : null;
+            if (action=="inspect")
+            {
+                if (!binding) throw new ArgumentException("Select a generated assembly.");
+                var revision=Parse(binding.revision);
+                BobAssembly.Guard(binding,revision);
+                return revision;
+            }
+            var watch=Stopwatch.StartNew();
+            int timeout=Integer(request["timeout"],20,1,120);
+            var cli=new BobCli(timeout,cancellation);
+            if (action=="capabilities") return new JObject { ["version"]=cli.Version,["format"]="rigid scene OBJ",
+                ["parameters"]="numeric --set",["units"]="metres",["axes"]="X,Z,Y",["skinning"]=false,["views"]=new JArray("front","right","top","iso"),["additionalHoldout"]="back" };
+            if (action is not ("preview" or "apply")) throw new ArgumentException("Use capabilities, inspect, preview or apply.");
+            Fields(request,"mode","action","recipe","values","timeout","ticket","locked","reference","holdout","budget","resolution","review","search","region");
+            if (selection && !binding || EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Clear selection for creation or select a generated root in Edit Mode.");
+            if (action=="apply" && (ticket==null || ticket!=(string)request["ticket"]))
+                throw new InvalidOperationException("Missing or expired preview.");
+            var previous=binding ? Parse(binding.revision):null;
+            string guard=BobAssembly.Guard(binding,previous);
+            string id=(string)request["recipe"]??(string)previous?["source"];
+            if (previous!=null && id!=(string)previous["source"]) throw new ArgumentException("Different recipe.");
+            byte[] source=BobCli.Source(id,".pipe"), meta=BobCli.Source(id,".json");
+            var spec=Parse(Encoding.UTF8.GetString(meta).TrimStart('\uFEFF'));
+            Fields(spec,"parameters","colors","additions");
+            var defs=(JObject)spec["parameters"]??throw new ArgumentException("Missing parameters.");
+            var values=new JObject();
+            var edits=(JObject)request["values"]??new JObject();
+            var locked=new HashSet<string>(((JArray)request["locked"]??new JArray()).Values<string>());
+            var allowed=new HashSet<string>();
+            if (previous==null && locked.Count!=0) throw new ArgumentException("Locks require a prior revision.");
+            if (previous!=null && locked.Any(idOrKey=>!((JObject)previous["objects"]).Properties().Any(
+                p=>p.Name==idOrKey || BobGeometry.Part(p.Name)==idOrKey)))
+                throw new ArgumentException("Unknown locked ID.");
+            if (edits.Properties().Any(p=>defs[p.Name]==null)) throw new ArgumentException("Unknown override.");
+            string[] Scope(string key)=>((JArray)defs[key]["objects"]).Values<string>().ToArray();
+            if (defs.Count>128) throw new ArgumentException("At most 128 controls per recipe.");
+            foreach (var p in defs.Properties())
+            {
+                var def=(JObject)p.Value;
+                Fields(def,"min","max","default","objects","step","description");
+                if (!BobCli.Identifier(p.Name) || Scope(p.Name).Length==0) throw new ArgumentException("Invalid control.");
+                float low=Number(def["min"],-100000,100000), high=Number(def["max"],low,100000);
+                Number(def["default"],low,high);
+                var old=previous?["values"]?[p.Name]??def["default"];
+                float value=Number(edits[p.Name]??old,low,high);
+                values[p.Name]=value;
+                if (value!=(float)old)
+                {
+                    if (Scope(p.Name).Any(Locked)) throw new InvalidOperationException("Locked parameter: "+p.Name);
+                    allowed.UnionWith(Scope(p.Name));
+                }
+            }
+            if (spec["additions"] is JArray additions)
+                allowed.UnionWith(additions.Values<string>().Where(k=>previous?["objects"]?[k]==null));
+            bool Locked(string key)=>locked.Contains(key)||locked.Contains(BobGeometry.Part(key));
+            allowed.RemoveWhere(Locked);
+            int resolution=Integer(request["resolution"],Size,128,512);
+            int budget=Integer(request["budget"],6,1,24);
+            if (request["search"]!=null && request["search"].Type!=JTokenType.Boolean)
+                throw new ArgumentException("search must be boolean.");
+            bool search=(bool?)request["search"]??false;
+            if (search && edits.Count!=0) throw new ArgumentException("Search starts from current or default values. Preview explicit edits separately.");
+            if (request["region"]!=null && request["region"] is not JObject) throw new ArgumentException("Invalid region.");
+            if ((search || request["region"]!=null || request["holdout"]!=null) && request["reference"]==null) throw new ArgumentException("Missing reference.");
+            var trials=new JArray();
+            int attempts=0;
+            BobAssembly Generate(JObject parameters,HashSet<string> scope,JObject baseline)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                attempts++;
+                byte[] data=cli.Generate(source,parameters);
+                var geometry=new BobGeometry(data,spec["colors"] as JObject);
+                if (defs.Properties().Any(p=>Scope(p.Name).Any(k=>!geometry.Objects.ContainsKey(k))))
+                    throw new ArgumentException("A parameter points to a missing OBJ element.");
+                var revision=new JObject { ["backend"]="bob",["source"]=id,["version"]=cli.Version,
+                    ["sourceHash"]=BobCli.Hash(source),["definitionHash"]=BobCli.Hash(meta),
+                    ["resultHash"]=BobCli.Hash(data),["values"]=parameters,["parameters"]=defs };
+                return new BobAssembly(geometry,revision,baseline,scope);
+            }
+
+            var best=Generate(values,allowed,previous);
+            try
+            {
+                var report=new JObject();
+                if (request["reference"]!=null)
+                {
+                    var scoring=(JObject)request.DeepClone();
+                    var back=BobRegion.BackEvaluator(scoring,resolution);
+                    var beforeBack=back?.Invoke(best.Root);
+                    var validation=new UnityVisualLoop.Validation(best.Root,scoring,0,resolution);
+                    var frame=validation.Training;
+                    Evaluation Score(BobAssembly c)=>frame.Evaluate(new UnityReviewRender(c.Root,resolution,true));
+                    var measured=Score(best);
+                    var baseline=best.Revision;
+                    if ((bool)measured.Report["clipped"]) throw new InvalidOperationException("Clipped candidate.");
+                    report["initial"]=measured.Report;
+                    float Quality(Evaluation value)=>BobRegion.Measure(frame,value,request["region"] as JObject);
+                    float quality=Quality(measured);
+                    var visited=new HashSet<string>{values.ToString(Formatting.None)};
+                    while (search && attempts<budget && measured.Score<1)
+                    {
+                        var residual=UnityVisualPlanner.Residual(frame,measured);
+                        float Priority(string key)=>Scope(key).Select(BobGeometry.Part).Distinct()
+                            .Sum(part=>best.Parts.TryGetValue(part,out var f)?residual(f.sharedMesh.bounds):0);
+                        var keys=defs.Properties().Where(p=>p.Value["step"]!=null && !Scope(p.Name).Any(Locked))
+                            .Select(p=>p.Name).OrderByDescending(Priority).ToArray();
+                        bool improved=false;
+                        foreach (string key in keys)
+                        {
+                            var def=defs[key];
+                            float step=Number(def["step"],1e-7f,100000);
+                            float start=(float)best.Revision["values"][key];
+                            foreach (float value in new[]{start-step,start+step,(float)def["default"]}.Distinct())
+                            {
+                                if (attempts>=budget || value<(float)def["min"] || value>(float)def["max"]) continue;
+                                var trial=(JObject)best.Revision["values"].DeepClone();
+                                trial[key]=value;
+                                if (!visited.Add(trial.ToString(Formatting.None))) continue;
+                                var candidate=Generate(trial,new HashSet<string>(Scope(key)),best.Revision);
+                                try
+                                {
+                                    var next=Score(candidate);
+                                    float score=Quality(next);
+                                    bool accept=score>quality && next.Score>=measured.Score && !(bool)next.Report["clipped"] &&
+                                        next.Render.Hidden.IsSubsetOf(measured.Render.Hidden) &&
+                                        PreservesVolume(candidate.Revision,baseline) &&
+                                        candidate.Parts.All(p=>Solid(p.Value.sharedMesh,best.Parts[p.Key].sharedMesh));
+                                    trials.Add(new JObject { ["key"]=key,["value"]=value,["score"]=next.Score,["accepted"]=accept });
+                                    if (!accept) continue;
+                                    best.Dispose();
+                                    best=candidate;
+                                    candidate=null;
+                                    quality=score;
+                                    measured=next;
+                                    improved=true;
+                                }
+                                finally { candidate?.Dispose(); }
+                            }
+                        }
+                        if (!improved) break;
+                    }
+                    var evidence=validation.Evaluate(measured);
+                    if (back!=null)
+                    {
+                        var after=back(best.Root);
+                        evidence=new JObject { ["view"]="back",["before"]=beforeBack,["after"]=after,
+                            ["passed"]=!(bool)beforeBack["clipped"] && !(bool)after["clipped"] &&
+                                (float)after["iou"]>=(float)beforeBack["iou"] };
+                    }
+                    if (evidence!=null && !(bool)evidence["passed"])
+                        throw new InvalidOperationException("Held-out view regressed, no changes applied.");
+                    report["holdout"]=evidence;
+                    report["trials"]=trials;
+                    report["evaluations"]=attempts;
+                    report["elapsedMs"]=watch.ElapsedMilliseconds;
+                    report["training"]=measured.Report;
+                    if ((bool?)request["review"]==true) report["review"]=frame.Review(measured);
+                }
+                // Rebase the winning delta on the live assembly, not on the previous trial.
+                best.Rebase(previous);
+                report["revision"]=best.Revision;
+                report["intent"]=UnityModelRecipe.Generated("bob",id,(JObject)best.Revision["values"]);
+                report["changed"]=best.Changes;
+                report["parts"]=new JArray(best.Parts.Keys);
+                var bounds=new Bounds();
+                bool first=true;
+                foreach (var f in best.Parts.Values)
+                {
+                    if (first) bounds=f.sharedMesh.bounds; else bounds.Encapsulate(f.sharedMesh.bounds);
+                    first=false;
+                }
+                report["size"]=Vec(bounds.size);
+                if ((bool?)request["review"]==true && request["reference"]==null)
+                    report["imageBase64"]=Convert.ToBase64String(new UnityReviewRender(best.Root,resolution).Png());
+                var intent=(JObject)request.DeepClone();
+                intent.Remove("ticket"); intent.Remove("action");
+                string token=BobCli.Hash(guard+UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle+
+                    intent.ToString(Formatting.None)+best.Revision.ToString(Formatting.None));
+                cancellation.ThrowIfCancellationRequested();
+                if (action=="preview")
+                {
+                    stamp=token;
+                    report["ticket"]=ticket=Guid.NewGuid().ToString("N");
+                }
+                else
+                {
+                    ticket=null;
+                    if (stamp!=token || guard!=BobAssembly.Guard(binding,previous)) throw new InvalidOperationException("Stale preview.");
+                    report["instanceId"]=best.Apply(binding).GetInstanceID();
+                }
+                return report;
+            }
+            finally { best.Dispose(); }
+        }
+
+        // Check every changed element against the initial model so many small steps cannot flatten a part.
+        static bool PreservesVolume(JObject candidate,JObject baseline)
+        {
+            var start=(JObject)baseline["signedVolumes"];
+            var end=(JObject)candidate["signedVolumes"];
+            if (start.Count!=end.Count) return false;
+            foreach (var entry in start.Properties())
+            {
+                if (end[entry.Name]==null) return false;
+                if ((string)baseline["objects"][entry.Name]==(string)candidate["objects"][entry.Name]) continue;
+                double ratio=(double)end[entry.Name]/(double)entry.Value;
+                if (!(ratio>=0.5 && ratio<=2)) return false;
+            }
+            return true;
+        }
+
+        static bool Solid(Mesh mesh,Mesh prior)
+        {
+            var a=mesh.bounds.size;var b=prior.bounds.size;
+            for (int i=0;i<3;i++) if (a[i]<=1e-6f || a[i]<b[i]*0.5f || a[i]>b[i]*2f) return false;
+            return true;
+        }
+    }
+}
