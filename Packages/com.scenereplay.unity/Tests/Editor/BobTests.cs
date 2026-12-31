@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Text;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SceneReplay.Unity.Editor;
@@ -25,6 +27,37 @@ namespace SceneReplay.Unity.Tests
                 Assert.Throws<ArgumentException>(()=>UnityBob.Run(null,new JObject {["action"]="inspect"}));
             }
             finally { Environment.SetEnvironmentVariable("SCENEREPLAY_BOB",prior); }
+        }
+
+        [Test]
+        public void PostWriteFailureRestoresOriginalReferencesAndRevision()
+        {
+            BobGeometry Pair(int width)=>new BobGeometry(Encoding.ASCII.GetBytes(
+                $"o left\nv 0 0 0\nv {width} 0 0\nv 0 1 0\nf 1 2 3\n"+
+                $"o right\nv 0 0 1\nv {width} 0 1\nv 0 1 1\nf 4 5 6\n"),null);
+            var allowed=new HashSet<string>{"left","right"};
+            Undo.IncrementCurrentGroup();
+            int group=Undo.GetCurrentGroup();
+            try
+            {
+                using var source=new BobAssembly(Pair(1),new JObject {["source"]="pair"},null,allowed,null);
+                source.Rebase(null);
+                var root=source.Apply(null);
+                var binding=root.GetComponent<GeneratedModelBinding>();
+                string revision=binding.revision;
+                var original=binding.parts.Select(f=>f.sharedMesh).ToArray();
+                var before=BobAssembly.Guard(binding,source.Revision);
+                using var next=new BobAssembly(Pair(2),new JObject {["source"]="pair"},source.Revision,allowed,binding);
+                next.Rebase(source.Revision);
+                Assert.AreEqual(2,next.Changes.Count);
+                // Fail the final guard, after both mesh references and the serialized revision were written.
+                next.Revision["meshes"]["right"]="unexpected";
+                Assert.Throws<InvalidOperationException>(()=>next.Apply(binding));
+                Assert.AreEqual(revision,binding.revision);
+                CollectionAssert.AreEqual(original,binding.parts.Select(f=>f.sharedMesh));
+                Assert.AreEqual(before,BobAssembly.Guard(binding,source.Revision));
+            }
+            finally { Undo.RevertAllDownToGroup(group); }
         }
 
         [TestCase(0)]

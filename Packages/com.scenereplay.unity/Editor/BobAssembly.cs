@@ -8,6 +8,8 @@ using UnityEditor;
 using UnityEngine;
 using Object=UnityEngine.Object;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("SceneReplay.Unity.Tests.Editor")]
+
 namespace SceneReplay.Unity.Editor
 {
     internal sealed class BobAssembly : IDisposable
