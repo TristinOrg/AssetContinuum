@@ -50,6 +50,13 @@ namespace SceneReplay.Unity.Tests
                 Assert.AreEqual(stamp,UnitySelectionStamp.Capture(sample.Root));
                 sample.Mesh.SetTriangles(new[]{3,4,5},0);
                 Assert.AreEqual("ambiguous",(string)Locate("head")["status"]);
+                sample.Mesh.SetTriangles(new[]{0,1,2,3,4,5},0);
+                var focused=UnityModelAgent.Run(sample.Root,"{'mode':'character','action':'locate','region':'head','minFraction':0.9}");
+                Assert.AreEqual(2,(int)focused["unfilteredCount"]);
+                Assert.AreEqual("single",(string)focused["status"]);
+                Assert.AreEqual(1,(int)focused["candidates"][0]["slot"]);
+                Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(sample.Root,
+                    "{'mode':'character','action':'locate','region':'head','minFraction':1.1}"));
                 sample.Mesh.SetTriangles(new[]{0,1,5},0);
                 Assert.AreEqual("single",(string)Locate("head")["status"]);
                 var block=new MaterialPropertyBlock();

@@ -75,8 +75,8 @@ namespace SceneReplay.Unity.Editor
             string action=(string)request["action"] ?? "analyze";
             if (action=="locate")
             {
-                Fields(request,"region");
-                return UnityCharacterSurfaces.Locate(source,request["region"]);
+                Fields(request,"region","minFraction");
+                return UnityCharacterSurfaces.Locate(source,request["region"],request["minFraction"]);
             }
             if (action=="texture")
             {

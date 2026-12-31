@@ -66,19 +66,30 @@ namespace SceneReplay.Unity.Editor
             return weights.Owners;
         }
 
-        internal static JObject Locate(GameObject root,JToken requested)
+        internal static JObject Locate(GameObject root,JToken requested,JToken minimum)
         {
             string region=RequireRegion(requested);
+            if (minimum!=null && (minimum.Type is not (JTokenType.Float or JTokenType.Integer) ||
+                !((double)minimum>=0 && (double)minimum<=1)))
+                throw UnityTextureRegion.Error("Use minFraction from zero to one.");
+            double floor=(double?)minimum??0;
             var scan=new UnityCharacterSurfaces(root).Run(region);
             var candidates=new JArray();
+            int available=0;
             foreach (var row in scan["surfaces"].Where(r=>(int?)r["matchingTriangles"]>0)
                          .OrderByDescending(r=>(int)r["matchingTriangles"]))
+            {
+                available++;
+                double fraction=(int)row["matchingTriangles"]/(double)(int)row["triangles"];
+                if (fraction<floor) continue;
                 candidates.Add(new JObject {
-                    ["renderer"]=row["path"],["slot"]=row["slot"],["material"]=row["material"],
+                    ["fraction"]=fraction,["renderer"]=row["path"],["slot"]=row["slot"],["material"]=row["material"],
                     ["matchingTriangles"]=row["matchingTriangles"],["totalTriangles"]=row["triangles"],
                     ["hints"]=row["candidates"],["issues"]=row["issues"]
                 });
+            }
             return new JObject { ["mode"]="character",["action"]="locate",["applied"]=false,
+                ["unfilteredCount"]=available,["minFraction"]=floor,
                 ["region"]=region,["candidates"]=candidates,["issues"]=scan["issues"],
                 ["status"]=candidates.Count==0 ? "none" : candidates.Count==1 ? "single" : "ambiguous",
                 ["scope"]="Bone evidence for textured slots. Inspect UV coverage before choosing a patch." };
