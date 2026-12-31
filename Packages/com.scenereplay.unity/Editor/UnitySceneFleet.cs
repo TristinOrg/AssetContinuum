@@ -450,7 +450,7 @@ namespace SceneReplay.Unity.Editor
         }
 
         // Clothing renderers can live on siblings of the bones they reference.
-        private static List<GameObject> LoadedTrees(GameObject root)
+        internal static List<GameObject> LoadedTrees(GameObject root)
         {
             // Bindings are live object references. An additive scene may drive this selection
             // even when the references cannot be serialized across scene files.

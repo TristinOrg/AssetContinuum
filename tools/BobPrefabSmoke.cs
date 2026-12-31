@@ -141,6 +141,32 @@ public static class BobPrefabSmoke
         Verify(.08f);
         Undo.PerformUndo();
         Verify(.1f);
+        // An inactive script may cache the old mesh directly instead of referring to its filter.
+        // A new external dependency between preview and apply must also block the write.
+        var probe=new GameObject("inactive consumer");
+        probe.SetActive(false);
+        var script=probe.AddComponent<GeneratedAttachment>();
+        var mesh=Leg(selected).sharedMesh;
+        var pending=JObject.Parse("{'action':'preview','values':{'legWidth':0.09}}");
+        pending["ticket"]=UnityBob.Run(selected,pending)["ticket"];
+        pending["action"]="apply";
+        script.cachedMeshes=new[]{null,mesh};
+        void Blocked(Action action,string dependency)
+        {
+            try { action(); }
+            catch (InvalidOperationException ex) when (ex.Message.Contains(dependency))
+            {
+                Check(Leg(selected).sharedMesh==mesh,"Blocked update replaced mesh");
+                Verify(.1f);
+                return;
+            }
+            throw new Exception("Failed to guard "+dependency);
+        }
+        Blocked(()=>UnityBob.Run(selected,pending),"cachedMeshes");
+        script.cachedMeshes=null;
+        probe.AddComponent<MeshCollider>().sharedMesh=mesh;
+        Blocked(()=>Edit(selected,.09f),"collider");
+        Object.DestroyImmediate(probe);
         Leg(selected).gameObject.AddComponent<BoxCollider>();
         try { Edit(selected,.09f); }
         catch (InvalidOperationException ex) when (ex.Message.Contains("protected collider"))

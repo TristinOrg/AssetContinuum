@@ -9,6 +9,22 @@ namespace SceneReplay.Unity.Editor
     /// <summary>Check that prefab serialization kept the working hierarchy's asset and rig references.</summary>
     internal static class UnityPrefabBindings
     {
+        // The iterator is valid only until the next MoveNext. Do not retain the property.
+        internal static IEnumerable<SerializedProperty> ObjectReferences(Component component)
+        {
+            using var serialized=new SerializedObject(component);
+            using var property=serialized.GetIterator();
+            var visited=new HashSet<long>();
+            bool enter=true;
+            while (property.Next(enter))
+            {
+                enter=property.propertyType==SerializedPropertyType.Generic ||
+                    property.propertyType==SerializedPropertyType.ManagedReference && visited.Add(property.managedReferenceId);
+                if (property.propertyType!=SerializedPropertyType.ObjectReference) continue;
+                yield return property;
+            }
+        }
+
         // Prefabs cannot retain scene objects outside their root. Inspect serialized fields
         // (including inactive scripts and constraints), without following referenced assets.
         internal static void CheckSceneLinks(GameObject root)
@@ -17,15 +33,8 @@ namespace SceneReplay.Unity.Editor
             {
                 if (!component) throw new ArgumentException("shape.prefab.script: resolve missing scripts before saving.");
                 if (component is Transform) continue; // The root's scene parent is intentionally detached.
-                using var serialized=new SerializedObject(component);
-                using var property=serialized.GetIterator();
-                var visited=new HashSet<long>();
-                bool enter=true;
-                while (property.Next(enter))
+                foreach (var property in ObjectReferences(component))
                 {
-                    enter=property.propertyType==SerializedPropertyType.Generic ||
-                        property.propertyType==SerializedPropertyType.ManagedReference && visited.Add(property.managedReferenceId);
-                    if (property.propertyType!=SerializedPropertyType.ObjectReference) continue;
                     var value=property.objectReferenceValue;
                     if (!value)
                     {

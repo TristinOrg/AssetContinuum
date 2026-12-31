@@ -6,4 +6,5 @@ public sealed class GeneratedAttachment : MonoBehaviour
     public MeshFilter part;
     public Transform socket;
     public int overrideValue;
+    public Mesh[] cachedMeshes;
 }

@@ -191,7 +191,7 @@ namespace SceneReplay.Unity.Editor
         {
             if (!binding) return;
             var map=Map(binding);
-            var colliders=binding.GetComponentsInChildren<MeshCollider>(true);
+            var replaced=new HashSet<Mesh>();
             foreach (string id in changed)
             {
                 if (!map.TryGetValue(id,out var f))
@@ -200,8 +200,25 @@ namespace SceneReplay.Unity.Editor
                         throw new InvalidOperationException("Prefab instance edits cannot add parts.");
                     continue;
                 }
-                if (f.GetComponent<Collider>() || colliders.Any(c=>c.sharedMesh==f.sharedMesh))
+                if (f.GetComponent<Collider>())
                     throw new InvalidOperationException("Changed mesh drives a protected collider: "+id);
+                replaced.Add(f.sharedMesh);
+            }
+            if (replaced.Count==0) return;
+            // Filter references survive the override. Direct mesh consumers would keep stale geometry.
+            // Recheck on apply as these dependencies can change outside the selected hierarchy.
+            foreach (var tree in UnitySceneFleet.LoadedTrees(binding.gameObject))
+            {
+                foreach (var collider in tree.GetComponentsInChildren<MeshCollider>(true))
+                    if (replaced.Contains(collider.sharedMesh))
+                        throw new InvalidOperationException("Changed mesh drives a protected collider: "+collider.name);
+                foreach (var script in tree.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (!script || script is GeneratedModelBinding) continue;
+                    foreach (var property in UnityPrefabBindings.ObjectReferences(script))
+                        if (property.objectReferenceValue is Mesh mesh && replaced.Contains(mesh))
+                            throw new InvalidOperationException($"Protected mesh reference: {script.name} {script.GetType().Name}.{property.propertyPath}");
+                }
             }
         }
 
