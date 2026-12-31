@@ -131,8 +131,21 @@ namespace SceneReplay.Unity.Editor
                 Undo.RegisterCreatedObjectUndo(image,"Create private albedo");
                 image.name=map.name+" (SceneReplay)";
                 copy.SetTexture(key,image);
+                copy.SetOverrideTag(PatchTag,digest);
                 if (Digest(image,image.GetPixels32())!=digest) throw Error("Texture readback mismatch.");
             };
+        }
+
+        const string PatchTag="SceneReplayAlbedoDigest";
+
+        // Only the reviewed base map may cross the normal transient-asset save guard.
+        internal static bool IsPatch(Material material,int property,Texture texture)
+        {
+            string digest=material.GetTag(PatchTag,false,"");
+            return digest.Length>0 && texture is Texture2D image && image.isReadable &&
+                image.format==TextureFormat.RGBA32 && image.isDataSRGB && image.width<=4096 && image.height<=4096 &&
+                UnityCharacterSurfaces.MainTexture(material) is string key && Shader.PropertyToID(key)==property &&
+                Digest(image,image.GetPixels32())==digest;
         }
 
         static string Thumbnail(Color32[] pixels,int stride,RectInt rect)

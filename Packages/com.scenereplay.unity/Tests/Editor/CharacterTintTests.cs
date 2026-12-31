@@ -324,6 +324,47 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void PatchedAtlasIsSavedPrivatelyAndTamperingBlocksSave()
+        {
+            sourceFolder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","PatchFixture"));
+            AssetDatabase.CreateAsset(sample.Mesh,sourceFolder+"/Weighted.asset");
+            var source=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            source.SetPixels(new[]{Color.red,Color.green,Color.blue,Color.white}); source.Apply();
+            AssetDatabase.CreateAsset(source,sourceFolder+"/Atlas.asset");
+            Assert.IsTrue(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(source,out string guid,out long fileId));
+            cloth.mainTexture=source;
+            AssetDatabase.CreateAsset(cloth,sourceFolder+"/Cloth.mat");
+            var prefab=PrefabUtility.SaveAsPrefabAsset(sample.Root,sourceFolder+"/Original.prefab");
+            var data=UnityModelAgent.Run(prefab,TextureRequest().ToString());
+            var edit=Tint(1,"#FFFFFF");
+            edit.Remove("color");
+            edit["patch"]=new JObject { ["multiply"]="#80FFFF",["rect"]=data["rect"],
+                ["maxPixels"]=1,["digest"]=data["digest"] };
+            Run(prefab,"edit",edit);
+            instance=Selection.activeGameObject;
+            var image=(Texture2D)instance.GetComponent<SkinnedMeshRenderer>().sharedMaterials[1].mainTexture;
+            try
+            {
+                var saved=UnityModelAgent.Run(instance,"{'mode':'character','action':'save'}");
+                string path=(string)saved["prefab"];
+                variantFolder=Path.GetDirectoryName(path).Replace((char)92,'/');
+                AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);
+                var mats=AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponent<SkinnedMeshRenderer>().sharedMaterials;
+                // Reimport can recreate wrappers. Compare the serialized asset reference.
+                Assert.IsTrue(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(mats[0].mainTexture,out string other,out long id));
+                Assert.AreEqual(guid,other);
+                Assert.AreEqual(fileId,id);
+                Assert.AreNotSame(image,mats[1].mainTexture);
+                Assert.AreEqual((string)saved["materialAsset"],AssetDatabase.GetAssetPath(mats[1].mainTexture));
+                CollectionAssert.AreEqual(image.GetPixels32(),((Texture2D)mats[1].mainTexture).GetPixels32());
+                Assert.AreEqual(Color.red,((Texture2D)mats[0].mainTexture).GetPixel(0,0));
+                image.SetPixel(0,0,Color.white); image.Apply();
+                Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(instance,"{'mode':'character','action':'save'}"));
+            }
+            finally { Object.DestroyImmediate(image); }
+        }
+
+        [Test]
         public void TwoSlotVariantReloadsWithIndependentColorsAndOriginalTexture()
         {
             sourceFolder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets","TintFixture"));
