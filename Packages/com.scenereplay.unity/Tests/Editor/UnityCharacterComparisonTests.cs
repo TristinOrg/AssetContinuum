@@ -104,6 +104,82 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void ShaderStatesNeedTwoRealResponsesAndKeepSourceOverridesAndGlobals()
+        {
+            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");
+            var a=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var b=Object.Instantiate(a);
+            var material=new Material(Shader.Find("Standard"));
+            var limits=Newtonsoft.Json.Linq.JObject.Parse("{'front':{},'back':{}}");
+            float global=Shader.GetGlobalFloat("_Metallic");
+            try
+            {
+                var block=new MaterialPropertyBlock();
+                block.SetColor("_Color",Color.red);
+                block.SetFloat("_Metallic",.25f);
+                var left=a.GetComponent<Renderer>();
+                var right=b.GetComponent<Renderer>();
+                left.sharedMaterial=right.sharedMaterial=material;
+                left.SetPropertyBlock(block);
+                right.SetPropertyBlock(block,0);
+                var report=UnityCharacterComparison.CompareShaderStates(a,b,limits,"_Metallic",0,1);
+                Assert.IsTrue((bool)report["verified"]);
+                Assert.IsTrue((bool)report["shaderResponsive"]);
+                Assert.IsNull(report["lightResponsive"]);
+                Assert.IsTrue((bool)report["alternate"]["passed"]);
+                Assert.Greater((int)report["metrics"][0]["candidateResponsePixels"],0);
+                Assert.AreEqual(0,(int)report["alternate"]["controlMetrics"][0]["changedPixels"]);
+                Assert.AreEqual(global,Shader.GetGlobalFloat("_Metallic"));
+                Assert.AreEqual(0,material.GetFloat("_Metallic"));
+                left.GetPropertyBlock(block);
+                Assert.AreEqual(.25f,block.GetFloat("_Metallic"));
+                right.GetPropertyBlock(block,0);
+                Assert.AreEqual(.25f,block.GetFloat("_Metallic"));
+                Assert.AreEqual(Color.red,block.GetColor("_Color"));
+                var ignored=UnityCharacterComparison.CompareShaderStates(a,b,limits,"_UnusedParameter",0,1);
+                Assert.IsTrue((bool)ignored["passed"]);
+                Assert.IsFalse((bool)ignored["shaderResponsive"]);
+                Assert.IsFalse((bool)ignored["verified"]);
+                Assert.Throws<ArgumentException>(()=>UnityCharacterComparison.CompareShaderStates(a,b,limits,"_Scale",1,1));
+                Assert.Throws<ArgumentException>(()=>UnityCharacterComparison.CompareShaderStates(a,b,limits,"_Scale",0,float.NaN));
+                Assert.Throws<ArgumentException>(()=>UnityCharacterComparison.CompareShaderStates(a,b,limits,"",0,1));
+            }
+            finally { Object.DestroyImmediate(a); Object.DestroyImmediate(b); Object.DestroyImmediate(material); }
+        }
+
+        [Test]
+        public void AlternateStateCanExposeAChangeHiddenByTheFirstState()
+        {
+            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");
+            var a=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var b=Object.Instantiate(a);
+            var material=new Material(Shader.Find("SceneReplay/Character study"));
+            var left=Object.Instantiate(a.GetComponent<MeshFilter>().sharedMesh);
+            a.GetComponent<MeshFilter>().sharedMesh=left;
+            var right=Object.Instantiate(b.GetComponent<MeshFilter>().sharedMesh);
+            b.GetComponent<MeshFilter>().sharedMesh=right;
+            try
+            {
+                left.colors=Enumerable.Repeat(Color.red,left.vertexCount).ToArray();
+                right.colors=Enumerable.Repeat(Color.blue,right.vertexCount).ToArray();
+                a.GetComponent<Renderer>().sharedMaterial=b.GetComponent<Renderer>().sharedMaterial=material;
+                var limits=Newtonsoft.Json.Linq.JObject.Parse("{'front':{}}");
+                var report=UnityCharacterComparison.CompareShaderStates(a,b,limits,"_Detail",0,1);
+                Assert.IsTrue((bool)report["controlStable"]);
+                Assert.IsTrue((bool)report["shaderResponsive"]);
+                Assert.IsTrue((bool)report["passed"]);
+                Assert.IsFalse((bool)report["alternate"]["passed"]);
+                Assert.Greater((int)report["alternate"]["metrics"][0]["outside"],0);
+                Assert.IsFalse((bool)report["verified"]);
+            }
+            finally
+            {
+                Object.DestroyImmediate(a); Object.DestroyImmediate(b); Object.DestroyImmediate(material);
+                Object.DestroyImmediate(left); Object.DestroyImmediate(right);
+            }
+        }
+
+        [Test]
         public void LocalFacingAxisRotatesBothRowsAndControlTogether()
         {
             var a=GameObject.CreatePrimitive(PrimitiveType.Cube);

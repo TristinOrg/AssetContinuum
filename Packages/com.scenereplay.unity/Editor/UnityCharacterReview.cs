@@ -51,7 +51,8 @@ namespace SceneReplay.Unity.Editor
         internal static JObject Capture(GameObject root,string view,Transform[] joints=null,
             Pose[] before=null,Pose[] after=null,GameObject candidate=null,bool includeImage=true,
             UnityCharacterLayers layers=null,PaintCheck paint=null,JObject limits=null,string lighting="studio",
-            AnimationClip clip=null,float seconds=0,bool probeLighting=false,string frontAxis="auto")
+            AnimationClip clip=null,float seconds=0,bool probeLighting=false,string frontAxis="auto",
+            (string property,float first,float second)? shaderStates=null)
         {
             var rig=UnityCharacterRig.Resolve(root);
             Transform Joint(Bone key)=>rig.TryGetValue(key,out var t) ? t : null;
@@ -299,10 +300,37 @@ namespace SceneReplay.Unity.Editor
                     pixels.Apply(false,false);
                     return pixels.GetPixels32();
                 }
+                // Only touch the baked copies. A per-slot override takes precedence over the
+                // renderer block, so patch existing slot blocks but never create a masking one.
+                void SetState(string property,float value)
+                {
+                    var block=new MaterialPropertyBlock();
+                    foreach (var group in groups)
+                    foreach (var renderer in group.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        renderer.GetPropertyBlock(block);
+                        block.SetFloat(property,value);
+                        renderer.SetPropertyBlock(block);
+                        int count=renderer.sharedMaterials.Length;
+                        for (int slot=0;slot<count;slot++)
+                        {
+                            renderer.GetPropertyBlock(block,slot);
+                            if (block.isEmpty) continue;
+                            block.SetFloat(property,value);
+                            renderer.SetPropertyBlock(block,slot);
+                        }
+                    }
+                }
+                if (shaderStates is { } initial) SetState(initial.property,initial.first);
                 var data=RenderPass();
                 Color32[] clear=null,relit=null;
                 string alternate=lighting=="cool" ? "warm" : "cool";
-                if (probeLighting)
+                if (shaderStates is { } next)
+                {
+                    SetState(next.property,next.second);
+                    relit=RenderPass();
+                }
+                else if (probeLighting)
                 {
                     // Use the exact same baked geometry and camera frame. Custom shaders may
                     // ignore all directional lights, making three successful comparisons identical.
@@ -316,23 +344,37 @@ namespace SceneReplay.Unity.Editor
                     clear=RenderPass();
                 }
                 cam.targetTexture=null;
-                for (int row=0;row<rows;row++)
-                for (int pane=0;pane<views.Count;pane++)
+                void CheckVisible(Color32[] pass)
                 {
-                    int first=pane*Size+(candidate ? (2-row)*Size*pixels.width : 0);
-                    bool visible=false;
-                    for (int y=0;y<Size && !visible;y++)
-                    for (int x=0;x<Size;x++)
-                        if (!data[y*pixels.width+first+x].Equals(data[first]))
-                        {
-                            visible=true;
-                            break;
-                        }
-                    if (!visible) throw Error("empty material view: "+views[pane]);
+                    for (int row=0;row<rows;row++)
+                    for (int pane=0;pane<views.Count;pane++)
+                    {
+                        int first=pane*Size+(candidate ? (2-row)*Size*pixels.width : 0);
+                        bool visible=false;
+                        for (int y=0;y<Size && !visible;y++)
+                        for (int x=0;x<Size;x++)
+                            if (!pass[y*pixels.width+first+x].Equals(pass[first]))
+                            {
+                                visible=true;
+                                break;
+                            }
+                        if (!visible) throw Error("empty material view: "+views[pane]);
+                    }
                 }
+                CheckVisible(data);
+                if (shaderStates.HasValue) CheckVisible(relit);
                 if (candidate)
                 {
-                    var result=UnityCharacterComparison.Measure(pixels,data,views,span,includeImage,paint?.Limits??limits,relit);
+                    var result=UnityCharacterComparison.Measure(pixels,data,views,span,includeImage,
+                        paint?.Limits??limits,relit,shaderStates.HasValue);
+                    if (shaderStates is { } state)
+                    {
+                        result["shaderProperty"]=state.property;
+                        result["value"]=state.first;
+                        var other=UnityCharacterComparison.Measure(pixels,relit,views,span,includeImage,limits);
+                        other["value"]=state.second;
+                        result["alternate"]=other;
+                    }
                     if (probeLighting) result["probeLighting"]=alternate;
                     if (guarded) result["sampling"]="pixel-center";
                     if (layers!=null)

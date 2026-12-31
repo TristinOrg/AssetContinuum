@@ -65,9 +65,27 @@ namespace SceneReplay.Unity.Editor
         public static JObject CompareGuarded(GameObject baseline,GameObject candidate,JObject viewLimits,
             string lighting="studio",bool includeImage=false,bool requireLightResponse=false,string frontAxis="auto")
         {
+            CheckBudgets(viewLimits,lighting);
+            return Capture(baseline,candidate,"turnaround",includeImage,null,viewLimits,lighting,null,requireLightResponse,frontAxis);
+        }
+
+        /// <summary>Compare two values of a project-defined scalar on isolated preview renderers.</summary>
+        public static JObject CompareShaderStates(GameObject baseline,GameObject candidate,JObject viewLimits,
+            string property,float first,float second,string lighting="studio",bool includeImage=false,string frontAxis="auto")
+        {
+            CheckBudgets(viewLimits,lighting);
+            if (string.IsNullOrEmpty(property) || property.Length>128 || property[0]!='_' ||
+                property.Any(c=>c!='_' && !char.IsLetterOrDigit(c)) ||
+                !float.IsFinite(first) || !float.IsFinite(second) || first==second)
+                throw new ArgumentException("Expected a shader identifier starting with _ and two distinct finite values.");
+            return Capture(baseline,candidate,"turnaround",includeImage,null,viewLimits,lighting,
+                frontAxis:frontAxis,shaderStates:(property,first,second));
+        }
+
+        private static void CheckBudgets(JObject viewLimits,string lighting)
+        {
             if (viewLimits==null || viewLimits.Count==0 || lighting is not ("studio" or "warm" or "cool"))
                 throw new ArgumentException("Expected view budgets and studio, warm or cool lighting.");
-            return Capture(baseline,candidate,"turnaround",includeImage,null,viewLimits,lighting,null,requireLightResponse,frontAxis);
         }
 
         /// <summary>Render material portraits with optional, explicit hair and eye surface selectors per subject.</summary>
@@ -80,7 +98,8 @@ namespace SceneReplay.Unity.Editor
         }
 
         private static JObject Capture(GameObject baseline,GameObject candidate,string view,bool includeImage,
-            UnityCharacterLayers layers,JObject limits=null,string lighting="studio",JToken pose=null,bool requireLightResponse=false,string frontAxis="auto")
+            UnityCharacterLayers layers,JObject limits=null,string lighting="studio",JToken pose=null,bool requireLightResponse=false,string frontAxis="auto",
+            (string property,float first,float second)? shaderStates=null)
         {
             if (view is not ("turnaround" or "portrait"))
                 throw new ArgumentException("shape.character.compare: expected turnaround or portrait.");
@@ -116,7 +135,7 @@ namespace SceneReplay.Unity.Editor
                 var source=Resolve(baseline);
                 var report=UnityCharacterReview.Capture(source,view,candidate:Resolve(candidate),
                     includeImage:includeImage,layers:layers,limits:limits,lighting:lighting,clip:clip,seconds:seconds,
-                    probeLighting:requireLightResponse,frontAxis:frontAxis);
+                    probeLighting:requireLightResponse,frontAxis:frontAxis,shaderStates:shaderStates);
                 if (layers==null) report["frontAxis"]=frontAxis;
                 if (clip) report["pose"]=new JObject { ["path"]=AssetDatabase.GetAssetPath(clip),
                     ["name"]=clip.name,["seconds"]=seconds,["humanoid"]=clip.humanMotion };
@@ -124,19 +143,31 @@ namespace SceneReplay.Unity.Editor
                 if (limits==null) return report;
                 // An A/A pair measures noise. Never subtract it from the raw difference or relax the caller's budget.
                 var control=UnityCharacterReview.Capture(source,view,candidate:Resolve(baseline),
-                    includeImage:false,limits:limits,lighting:lighting,clip:clip,seconds:seconds,frontAxis:frontAxis);
-                report["controlMetrics"]=control["metrics"];
-                bool stable=control["metrics"].All(m=>limits[(string)m["view"]]==null || (int)m["changedPixels"]==0);
+                    includeImage:false,limits:limits,lighting:lighting,clip:clip,seconds:seconds,frontAxis:frontAxis,
+                    shaderStates:shaderStates);
+                bool CheckControl(JToken target,JToken sample)
+                {
+                    target["controlMetrics"]=sample["metrics"];
+                    return sample["metrics"].All(m=>limits[(string)m["view"]]==null || (int)m["changedPixels"]==0);
+                }
+                bool stable=CheckControl(report,control);
+                if (shaderStates.HasValue)
+                {
+                    stable&=CheckControl(report["alternate"],control["alternate"]);
+                    report["controlResponsive"]=control["shaderResponsive"];
+                }
                 report["controlStable"]=stable;
                 report["verified"]=stable && (bool)report["passed"] &&
-                    (!requireLightResponse || (bool)report["lightResponsive"]);
+                    (!requireLightResponse || (bool)report["lightResponsive"]) &&
+                    (!shaderStates.HasValue || ((bool)report["shaderResponsive"] && (bool)report["controlResponsive"] &&
+                        (bool)report["alternate"]["passed"]));
                 return report;
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
 
         internal static JObject Measure(Texture2D sheet,Color32[] data,JArray views,float span,bool includeImage,JObject limits=null,
-            Color32[] relit=null)
+            Color32[] relit=null,bool shaderProbe=false)
         {
             var metrics=new JArray();
             int size=sheet.height/3,stride=sheet.width*size;
@@ -200,8 +231,8 @@ namespace SceneReplay.Unity.Editor
                 {
                     if (relit!=null)
                     {
-                        metric["baselineLightPixels"]=baseLit;
-                        metric["candidateLightPixels"]=candidateLit;
+                        metric[shaderProbe?"baselineResponsePixels":"baselineLightPixels"]=baseLit;
+                        metric[shaderProbe?"candidateResponsePixels":"candidateLightPixels"]=candidateLit;
                         responsive&=baseLit>0 && candidateLit>0;
                     }
                     metric["inside"]=inside;
@@ -216,7 +247,7 @@ namespace SceneReplay.Unity.Editor
                 ["views"]=views,["span"]=span,["channelThreshold"]=threshold,["metrics"]=metrics,
                 ["width"]=sheet.width,["height"]=sheet.height,["rows"]=new JArray("baseline","candidate","difference") };
             if (limits!=null) result["passed"]=passed;
-            if (relit!=null) result["lightResponsive"]=responsive;
+            if (relit!=null) result[shaderProbe?"shaderResponsive":"lightResponsive"]=responsive;
             if (includeImage)
             {
                 sheet.SetPixels32(data);
