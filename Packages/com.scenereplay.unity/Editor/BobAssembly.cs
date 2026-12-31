@@ -42,27 +42,72 @@ namespace SceneReplay.Unity.Editor
             return BobCli.Hash(stream.ToArray());
         }
 
+        static Dictionary<string,MeshFilter> Map(GeneratedModelBinding binding)
+        {
+            var ids=binding.partIds;
+            // Legacy bindings only supported flat, uniquely named children.
+            if (ids==null || ids.Length==0) ids=binding.parts.Select(f=>f.name).ToArray();
+            if (ids.Length!=binding.parts.Length || binding.parts.Distinct().Count()!=ids.Length)
+                throw new InvalidOperationException("Broken assembly references.");
+            return ids.Select((id,i)=>(id,part:binding.parts[i])).ToDictionary(pair=>pair.id,pair=>pair.part);
+        }
+
+        static void RecordOverride(Object target)
+        {
+            if (PrefabUtility.IsPartOfPrefabInstance(target))
+                PrefabUtility.RecordPrefabInstancePropertyModifications(target);
+        }
+
+        // Mirror only transform paths, never user scripts, into the temporary render hierarchy.
+        void Mirror(GeneratedModelBinding binding)
+        {
+            var nodes=new Dictionary<Transform,Transform>{{binding.transform,Root.transform}};
+            Transform Parent(Transform source)
+            {
+                if (nodes.TryGetValue(source,out var result)) return result;
+                result=new GameObject(source.name).transform;
+                Place(source,result);
+                nodes.Add(source,result);
+                return result;
+            }
+            void Place(Transform source,Transform target)
+            {
+                target.SetParent(Parent(source.parent),false);
+                target.SetLocalPositionAndRotation(source.localPosition,source.localRotation);
+                target.localScale=source.localScale;
+            }
+            var map=Map(binding);
+            foreach (var pair in map) nodes.Add(pair.Value.transform,Parts[pair.Key].transform);
+            foreach (var pair in map)
+            {
+                var target=Parts[pair.Key];
+                Place(pair.Value.transform,target.transform);
+                target.GetComponent<MeshRenderer>().sharedMaterials=pair.Value.GetComponent<MeshRenderer>().sharedMaterials;
+            }
+        }
+
         internal static string Guard(GeneratedModelBinding binding,JObject previous)
         {
             if (!binding) return "new";
             var root=binding.gameObject;
             UnityModelEdit.RequireScene(root);
-            if (root.transform.childCount!=binding.parts.Length || PrefabUtility.IsPartOfPrefabInstance(root) || root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length!=0 ||
-                root.GetComponentsInChildren<Animator>(true).Length!=0 || root.GetComponentsInChildren<Collider>(true).Length!=0 ||
+            if (PrefabUtility.IsPartOfPrefabAsset(root) || UnityEditor.SceneManagement.PrefabStageUtility.GetPrefabStage(root)!=null || root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length!=0 ||
+                root.GetComponentsInChildren<Animator>(true).Length!=0 || root.GetComponentsInChildren<GeneratedModelBinding>(true).Length!=1 ||
                 root.GetComponentsInChildren<MeshFilter>(true).Length!=binding.parts.Length ||
                 root.GetComponentsInChildren<Renderer>(true).Length!=binding.parts.Length ||
                 binding.parts.Length!=((JObject)previous["meshes"]).Count)
                 throw new InvalidOperationException("Only isolated rigid generated scene assemblies can be updated.");
             var state=new JArray(binding.revision,root.GetInstanceID(),root.scene.handle,UnitySelectionStamp.Capture(root));
-            foreach (var f in binding.parts)
+            foreach (var pair in Map(binding))
             {
-                if (!f || f.transform.childCount!=0 || !f.transform.IsChildOf(root.transform) || !f.gameObject.activeInHierarchy ||
-                    f.transform.localPosition!=Vector3.zero || f.transform.localRotation!=Quaternion.identity ||
-                    f.transform.localScale!=Vector3.one || f.transform.parent!=root.transform ||
-                    Fingerprint(f.sharedMesh)!=(string)previous["meshes"][f.name])
+                var f=pair.Value;
+                state.Add(pair.Key);
+                if (!f || f.transform==root.transform || !f.transform.IsChildOf(root.transform) || !f.gameObject.activeInHierarchy ||
+                    !(f.transform.localToWorldMatrix.determinant>1e-9f) ||
+                    Fingerprint(f.sharedMesh)!=(string)previous["meshes"][pair.Key])
                     throw new InvalidOperationException("Assembly geometry, hierarchy or IDs changed.");
                 var r=f.GetComponent<MeshRenderer>();
-                if (!r || !r.enabled || r.additionalVertexStreams || r.sharedMaterials.Length!=f.sharedMesh.subMeshCount)
+                if (!r || !UnityReviewRender.VisibleSurface(r) || r.HasPropertyBlock() || r.additionalVertexStreams || r.sharedMaterials.Length!=f.sharedMesh.subMeshCount)
                     throw new InvalidOperationException("Renderer or material slots changed.");
                 state.Add(f.GetInstanceID()); state.Add(f.sharedMesh.GetInstanceID());
                 foreach (var m in r.sharedMaterials) state.Add(m ? m.GetInstanceID():0);
@@ -70,7 +115,7 @@ namespace SceneReplay.Unity.Editor
             return BobCli.Hash(state.ToString(Formatting.None));
         }
 
-        internal BobAssembly(BobGeometry geometry,JObject revision,JObject previous,HashSet<string> allowed)
+        internal BobAssembly(BobGeometry geometry,JObject revision,JObject previous,HashSet<string> allowed,GeneratedModelBinding binding)
         {
             Revision=revision;
             var meshes=new JObject();
@@ -121,6 +166,7 @@ namespace SceneReplay.Unity.Editor
                     meshes[id]=Fingerprint(mesh);
                     child.AddComponent<MeshRenderer>().sharedMaterials=palette.Values<string>().Select(Paint).ToArray();
                 }
+                if (binding) Mirror(binding);
             }
             catch { Dispose(); throw; }
         }
@@ -137,6 +183,24 @@ namespace SceneReplay.Unity.Editor
                 }
         }
 
+        internal void CheckTargets(GeneratedModelBinding binding)
+        {
+            if (!binding) return;
+            var map=Map(binding);
+            var colliders=binding.GetComponentsInChildren<MeshCollider>(true);
+            foreach (string id in changed)
+            {
+                if (!map.TryGetValue(id,out var f))
+                {
+                    if (PrefabUtility.IsPartOfPrefabInstance(binding))
+                        throw new InvalidOperationException("Prefab instance edits cannot add parts.");
+                    continue;
+                }
+                if (f.GetComponent<Collider>() || colliders.Any(c=>c.sharedMesh==f.sharedMesh))
+                    throw new InvalidOperationException("Changed mesh drives a protected collider: "+id);
+            }
+        }
+
         internal GameObject Apply(GeneratedModelBinding binding)
         {
             Undo.IncrementCurrentGroup();
@@ -151,7 +215,7 @@ namespace SceneReplay.Unity.Editor
                     binding=Undo.AddComponent<GeneratedModelBinding>(root);
                     binding.parts=Array.Empty<MeshFilter>();
                 }
-                var map=binding.parts.ToDictionary(f=>f.name);
+                var map=Map(binding);
                 foreach (var id in changed)
                 {
                     var src=Parts[id];
@@ -177,10 +241,13 @@ namespace SceneReplay.Unity.Editor
                     Undo.RegisterCreatedObjectUndo(mesh,"Create geometry");
                     Undo.RegisterCompleteObjectUndo(f,"Replace part geometry");
                     f.sharedMesh=mesh;
+                    RecordOverride(f);
                 }
                 Undo.RegisterCompleteObjectUndo(binding,"Store generation revision");
-                binding.parts=Parts.Keys.Select(id=>map[id]).ToArray();
+                binding.partIds=Parts.Keys.ToArray();
+                binding.parts=binding.partIds.Select(id=>map[id]).ToArray();
                 binding.revision=Revision.ToString(Formatting.None);
+                RecordOverride(binding);
                 Guard(binding,Revision);
                 Undo.FlushUndoRecordObjects();
                 Undo.CollapseUndoOperations(group);

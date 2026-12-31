@@ -248,6 +248,7 @@ def main() -> None:
     parser.add_argument("--results", type=Path, default=ROOT / "Library/SceneReplayTests")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--agent-smoke", action="store_true", help="Also exercise two Editor sessions and exported GLB")
+    parser.add_argument("--bob-prefab", action="store_true", help="Exercise nested Bob prefab overrides across two Unity processes")
     parser.add_argument("--graphics", action="store_true", help="Enable graphics for EditMode and agent smoke; requires a GPU session")
     parser.add_argument("--scene-history", type=Path,
                         help="Directory of snapshots of one scene in filename order, tested without project scripts")
@@ -270,6 +271,23 @@ def main() -> None:
         process.check_returncode()
         if args.agent_smoke:
             exercise_agent(project, run, args.editor, args.timeout, args.graphics)
+        if args.bob_prefab:
+            cli = os.environ.get("SCENEREPLAY_TEST_BOB")
+            if not cli or not Path(cli).is_absolute() or not Path(cli).is_file():
+                raise SystemExit("Set SCENEREPLAY_TEST_BOB to the absolute Bob executable")
+            editor_dir = project / "Assets/Editor"
+            editor_dir.mkdir(exist_ok=True)
+            shutil.copy2(ROOT / "tools/BobPrefabSmoke.cs", editor_dir)
+            (project / "bob-smoke.marker").touch()
+            env = dict(os.environ, SCENEREPLAY_BOB=cli, SCENEREPLAY_BOB_RECIPES=str(ROOT / "Samples/bob"))
+            for step in ("Save", "Restore"):
+                log = run / f"bob-{step}.log"
+                subprocess.run([str(args.editor.resolve()), "-batchmode", "-quit", "-projectPath", str(project),
+                                "-executeMethod", f"BobPrefabSmoke.{step}", "-logFile", str(log)],
+                               check=True, env=env, timeout=args.timeout)
+                if f"Bob prefab {step.lower()}d" not in log.read_text(encoding="utf-8", errors="replace"):
+                    raise SystemExit(f"Missing confirmation in {log}")
+            print("Bob nested Prefab and override round trip passed")
         if args.scene_history:
             exercise_history(project, run, args.editor, args.timeout, args.scene_history)
         if args.field_scene:

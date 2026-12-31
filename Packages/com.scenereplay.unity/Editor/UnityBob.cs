@@ -107,7 +107,7 @@ namespace SceneReplay.Unity.Editor
                 var revision=new JObject { ["backend"]="bob",["source"]=id,["version"]=cli.Version,
                     ["sourceHash"]=BobCli.Hash(source),["definitionHash"]=BobCli.Hash(meta),
                     ["resultHash"]=BobCli.Hash(data),["values"]=parameters,["parameters"]=defs };
-                return new BobAssembly(geometry,revision,baseline,scope);
+                return new BobAssembly(geometry,revision,baseline,scope,binding);
             }
 
             var best=Generate(values,allowed,previous);
@@ -133,7 +133,7 @@ namespace SceneReplay.Unity.Editor
                     {
                         var residual=UnityVisualPlanner.Residual(frame,measured);
                         float Priority(string key)=>Scope(key).Select(BobGeometry.Part).Distinct()
-                            .Sum(part=>best.Parts.TryGetValue(part,out var f)?residual(f.sharedMesh.bounds):0);
+                            .Sum(part=>best.Parts.TryGetValue(part,out var f)?residual(f.GetComponent<MeshRenderer>().bounds):0);
                         var keys=defs.Properties().Where(p=>p.Value["step"]!=null && !Scope(p.Name).Any(Locked))
                             .Select(p=>p.Name).OrderByDescending(Priority).ToArray();
                         bool improved=false;
@@ -190,6 +190,7 @@ namespace SceneReplay.Unity.Editor
                 }
                 // Rebase the winning delta on the live assembly, not on the previous trial.
                 best.Rebase(previous);
+                best.CheckTargets(binding);
                 report["revision"]=best.Revision;
                 report["intent"]=UnityModelRecipe.Generated("bob",id,(JObject)best.Revision["values"]);
                 report["changed"]=best.Changes;
@@ -198,7 +199,7 @@ namespace SceneReplay.Unity.Editor
                 bool first=true;
                 foreach (var f in best.Parts.Values)
                 {
-                    if (first) bounds=f.sharedMesh.bounds; else bounds.Encapsulate(f.sharedMesh.bounds);
+                    if (first) bounds=f.GetComponent<MeshRenderer>().bounds; else bounds.Encapsulate(f.GetComponent<MeshRenderer>().bounds);
                     first=false;
                 }
                 report["size"]=Vec(bounds.size);
