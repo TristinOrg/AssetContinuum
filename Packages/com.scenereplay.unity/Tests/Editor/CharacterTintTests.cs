@@ -31,6 +31,35 @@ namespace SceneReplay.Unity.Tests
             Selection.activeGameObject=sample.Root;
         }
 
+        private JObject TextureRequest()=>new JObject { ["mode"]="character", ["action"]="texture",
+            ["renderer"]=".", ["slot"]=1, ["material"]="Cloth", ["rect"]=new JArray(0,0,2,1) };
+
+        [Test]
+        public void TextureInspectionBindsToTheWholeAtlasAndReadsBottomUpWithoutWriting()
+        {
+            var tex=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            try
+            {
+                cloth.mainTexture=tex;
+                tex.SetPixels(new[]{Color.red,Color.clear,Color.blue,Color.green});
+                tex.Apply();
+                string stamp=UnitySelectionStamp.Capture(sample.Root);
+                var request=TextureRequest();
+                request["includeImage"]=true;
+                var report=UnityModelAgent.Run(sample.Root,request.ToString());
+                Assert.AreEqual(1,(int)report["visibleTexels"]);
+                Assert.AreEqual(255,(int)report["meanRgb"][0]);
+                Assert.IsNotEmpty((string)report["imageBase64"]);
+                Assert.AreEqual(stamp,UnitySelectionStamp.Capture(sample.Root));
+                tex.SetPixel(0,1,Color.white);
+                tex.Apply();
+                Assert.AreNotEqual((string)report["digest"],(string)UnityModelAgent.Run(sample.Root,request.ToString())["digest"]);
+                request["rect"]=new JArray(1,0,2,2);
+                Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(sample.Root,request.ToString()));
+            }
+            finally { cloth.mainTexture=null; Object.DestroyImmediate(tex); }
+        }
+
         [Test]
         public void InspectPersistentAlbedoPreservesSignatureAndReleasesTemporaryMaterials()
         {

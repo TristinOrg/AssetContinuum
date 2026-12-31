@@ -169,12 +169,7 @@ namespace SceneReplay.Unity.Editor
                 var entry=new JObject { ["material"]=source.name,["shader"]=m.shader.name,["renderType"]=type,
                     ["renderQueue"]=m.renderQueue,["alphaMode"]=mode,["alphaEvidence"]=evidence,["texture"]=null };
                 if (cut && m.HasFloat("_Cutoff") && float.IsFinite(m.GetFloat("_Cutoff"))) entry["cutoff"]=m.GetFloat("_Cutoff");
-                string key=null;
-                for (int i=0;i<m.shader.GetPropertyCount();i++)
-                    if (m.shader.GetPropertyType(i)==ShaderPropertyType.Texture &&
-                        (m.shader.GetPropertyFlags(i)&ShaderPropertyFlags.MainTexture)!=0)
-                    { key=m.shader.GetPropertyName(i); break; }
-                key??=new[]{"_BaseMap","_MainTex","_BaseColorMap"}.FirstOrDefault(m.HasTexture);
+                string key=MainTexture(m);
                 var texture=key!=null ? m.GetTexture(key) : null;
                 if (texture)
                     entry["texture"]=new JObject {
@@ -186,6 +181,17 @@ namespace SceneReplay.Unity.Editor
                 return entry;
             }
             finally { UnityEngine.Object.DestroyImmediate(m); }
+        }
+
+        internal static string MainTexture(Material m)
+        {
+            string key=null;
+            for (int i=0;i<m.shader.GetPropertyCount();i++)
+                if (m.shader.GetPropertyType(i)==ShaderPropertyType.Texture &&
+                    (m.shader.GetPropertyFlags(i)&ShaderPropertyFlags.MainTexture)!=0)
+                { key=m.shader.GetPropertyName(i); break; }
+            key??=new[]{"_BaseMap","_MainTex","_BaseColorMap"}.FirstOrDefault(m.HasTexture);
+            return key;
         }
 
         // Associate helper joints with their closest mapped ancestor without promoting them
