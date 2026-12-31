@@ -15,6 +15,15 @@ namespace SceneReplay.Unity.Tests
 {
     public sealed class BobTests
     {
+        private static GameObject Created(JToken id)
+        {
+#if UNITY_6000_5_OR_NEWER
+            return (GameObject)EditorUtility.EntityIdToObject(EntityId.FromULong((ulong)id));
+#else
+            return (GameObject)EditorUtility.InstanceIDToObject((int)id);
+#endif
+        }
+
         [Test]
         public void UnavailableToolNeverFallsBackToAProjectExecutable()
         {
@@ -99,7 +108,7 @@ namespace SceneReplay.Unity.Tests
             var request=JObject.Parse("{'action':'preview','recipe':'panel','values':{'shift':0.1}}");
             request["ticket"]=UnityBob.Run(null,request)["ticket"];
             request["action"]="apply";
-            var panel=(GameObject)EditorUtility.InstanceIDToObject((int)UnityBob.Run(null,request)["instanceId"]);
+            var panel=Created(UnityBob.Run(null,request)["instanceId"]);
             var reference=UnityVisualReference.Run(panel,new JObject { ["action"]="capture" })["reference"];
             var image=new Texture2D(160,160,TextureFormat.RGB24,false);
             try
@@ -156,7 +165,7 @@ namespace SceneReplay.Unity.Tests
                 var p=UnityBob.Run(null,r);
                 Assert.AreEqual(24,(int)p["revision"]["triangles"]);
                 r["ticket"]=p["ticket"];r["action"]="apply";
-                root=(GameObject)EditorUtility.InstanceIDToObject((int)UnityBob.Run(null,r)["instanceId"]);
+                root=Created(UnityBob.Run(null,r)["instanceId"]);
                 var f=root.transform.Find("base").GetComponent<MeshFilter>();
                 Assert.AreEqual(new Vector3(1,3,2),f.sharedMesh.bounds.size);
                 Assert.AreEqual(new Color32(255,0,0,255),f.sharedMesh.colors32[0]);

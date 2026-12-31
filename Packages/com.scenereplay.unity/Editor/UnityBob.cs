@@ -275,7 +275,7 @@ namespace SceneReplay.Unity.Editor
                     if (stamp!=token || generation!=UnityEditPreview.Generation || guard!=BobAssembly.Guard(binding,previous)
                         || !source.SequenceEqual(BobCli.Source(id,".pipe")) || !meta.SequenceEqual(BobCli.Source(id,".json")))
                         throw new InvalidOperationException("shape.preview.stale: model or source changed during generation.");
-                    report["instanceId"]=best.Apply(binding).GetInstanceID();
+                    report["instanceId"]=UnitySessionId.Of(best.Apply(binding));
                 }
                 return report;
             }

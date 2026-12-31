@@ -100,7 +100,7 @@ namespace SceneReplay.Unity.Editor
                 root.GetComponentsInChildren<Renderer>(true).Length!=binding.parts.Length ||
                 binding.parts.Length!=((JObject)previous["meshes"]).Count)
                 throw new InvalidOperationException("Only isolated rigid generated scene assemblies can be updated.");
-            var state=new JArray(binding.revision,root.GetInstanceID(),root.scene.handle,UnitySelectionStamp.Capture(root));
+            var state=new JArray(binding.revision,UnitySessionId.Of(root),root.scene.handle,UnitySelectionStamp.Capture(root));
             foreach (var pair in Map(binding))
             {
                 var f=pair.Value;
@@ -112,8 +112,8 @@ namespace SceneReplay.Unity.Editor
                 var r=f.GetComponent<MeshRenderer>();
                 if (!r || !UnityReviewRender.VisibleSurface(r) || r.HasPropertyBlock() || r.additionalVertexStreams || r.sharedMaterials.Length!=f.sharedMesh.subMeshCount)
                     throw new InvalidOperationException("Renderer or material slots changed.");
-                state.Add(f.GetInstanceID()); state.Add(f.sharedMesh.GetInstanceID());
-                foreach (var m in r.sharedMaterials) state.Add(m ? m.GetInstanceID():0);
+                state.Add(UnitySessionId.Of(f)); state.Add(UnitySessionId.Of(f.sharedMesh));
+                foreach (var m in r.sharedMaterials) state.Add(UnitySessionId.Of(m));
             }
             return BobCli.Hash(state.ToString(Formatting.None));
         }
