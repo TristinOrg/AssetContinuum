@@ -117,12 +117,16 @@ namespace SceneReplay.Unity.Editor
             if (spec["additions"] is JArray additions)
                 allowed.UnionWith(additions.Values<string>().Where(k=>previous?["objects"]?[k]==null));
             bool Locked(string key)=>locked.Contains(key)||locked.Contains(BobGeometry.Part(key));
-            allowed.RemoveWhere(Locked);
-            int resolution=Integer(request["resolution"],Size,128,512);
-            int budget=Integer(request["budget"],6,1,24);
             if (request["search"]!=null && request["search"].Type!=JTokenType.Boolean)
                 throw new ArgumentException("search must be boolean.");
             bool search=(bool?)request["search"]??false;
+            // Adding a source element is a separate operation from a scoped edit or a fit.
+            // A revised sidecar can list the addition in both "objects" and "additions".
+            if (previous!=null && (request["target"]!=null || search))
+                allowed.RemoveWhere(k=>previous["objects"][k]==null);
+            allowed.RemoveWhere(Locked);
+            int resolution=Integer(request["resolution"],Size,128,512);
+            int budget=Integer(request["budget"],6,1,24);
             if (search && edits.Count!=0) throw new ArgumentException("Search starts from current or default values. Preview explicit edits separately.");
             if (request["region"]!=null && request["region"] is not JObject) throw new ArgumentException("Invalid region.");
             if ((search || request["detail"]!=null || request["region"]!=null || request["holdout"]!=null) && request["reference"]==null) throw new ArgumentException("Missing reference.");

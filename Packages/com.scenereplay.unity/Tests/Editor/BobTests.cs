@@ -211,6 +211,26 @@ namespace SceneReplay.Unity.Tests
                 Undo.PerformUndo();
                 Assert.AreSame(original,f.sharedMesh);
                 CheckInterior(dir);
+                // The upstream author reordered existing elements and later added a new part.
+                // A local width request may update its own element but must not import the addition.
+                string reordered="width = 1.0\ncap = box(1,2,0.1,at=(0,0,1.6))\nbase__ff0000__1 = box(width,2,3)\n";
+                File.WriteAllText(pipe,reordered);
+                var local=JObject.Parse("{'action':'preview','target':'base','change':{'amount':5,'unit':'%'}}");
+                var delta=UnityBob.Run(root,local);
+                CollectionAssert.AreEqual(new[]{"base__ff0000__1"},delta["changed"].Values<string>());
+                var defPath=Path.Combine(dir,"unit.json");
+                var def=JObject.Parse(File.ReadAllText(defPath));
+                def["additions"]=new JArray("rail");
+                File.WriteAllText(defPath,def.ToString());
+                File.AppendAllText(pipe,"rail = box(0.2,0.2,1,at=(2,0,0))\n");
+                var conflict=Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,local));
+                StringAssert.Contains("rail",conflict.Message);
+                var refresh=UnityBob.Run(root,new JObject {["action"]="preview"});
+                CollectionAssert.AreEqual(new[]{"rail"},refresh["changed"].Values<string>());
+                File.WriteAllText(pipe,"width = 1.0\nbase__ff0000__1 = box(width,2,3)\n");
+                Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,local));
+                Assert.AreSame(original,f.sharedMesh);
+                Assert.AreEqual(2,root.transform.childCount);
                 original.uv=new Vector2[original.vertexCount];
                 Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,new JObject{["action"]="inspect"}));
             }
