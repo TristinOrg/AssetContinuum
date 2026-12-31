@@ -54,6 +54,44 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<System.ArgumentException>(()=>UnitySceneFleet.Run(root,query));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ShotCoverageDoesNotNarrowTheSelectionOrAuthorizeLayout(bool orthographic)
+        {
+            var eye=new GameObject("Shot").AddComponent<Camera>();
+            try
+            {
+                eye.enabled=false;
+                eye.transform.position=Vector3.back*6;
+                eye.aspect=1;
+                eye.orthographic=orthographic;
+                eye.orthographicSize=3;
+                eye.cullingMask=~(1<<9);
+                a.position=Vector3.zero;
+                b.position=Vector3.right*20;
+                c.gameObject.layer=9;
+                var query=JObject.Parse("{'action':'inventory','kind':'static','expectedCount':3}");
+                var plain=UnitySceneFleet.Run(root,query);
+                var page=UnitySceneFleet.InspectFrame(root,query,eye);
+                Assert.AreEqual((string)plain["revision"],(string)page["revision"]);
+                Assert.IsNull(plain["rows"][0]["framing"]);
+                CollectionAssert.AreEqual(new[]{"intersectsFrustum","outsideFrustum","layerExcluded"},
+                    page["rows"].Select(r=>(string)r["framing"]));
+                eye.transform.position+=Vector3.right*20;
+                query["revision"]=page["revision"];
+                var moved=UnitySceneFleet.InspectFrame(root,query,eye);
+                Assert.AreEqual("outsideFrustum",(string)moved["rows"][0]["framing"]);
+                Assert.AreEqual("intersectsFrustum",(string)moved["rows"][1]["framing"]);
+                query.Remove("revision");
+                b.gameObject.SetActive(false);
+                Assert.AreEqual("unavailable",(string)UnitySceneFleet.InspectFrame(root,query,eye)["rows"][1]["framing"]);
+                Assert.Throws<ArgumentException>(()=>UnitySceneFleet.InspectFrame(root,query,null));
+                query["action"]="layout";
+                Assert.Throws<ArgumentException>(()=>UnitySceneFleet.InspectFrame(root,query,eye));
+            }
+            finally { Object.DestroyImmediate(eye.gameObject); }
+        }
+
         [Test]
         public void StaticQueryDistinguishesGeneratedTextFromBrokenMeshRenderers()
         {

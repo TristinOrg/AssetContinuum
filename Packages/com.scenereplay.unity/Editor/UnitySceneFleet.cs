@@ -228,8 +228,23 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
-        private static JObject Inventory(GameObject root,JObject request)
+        /// <summary>Annotate a static inventory page for the current shot without filtering its edit targets.</summary>
+        public static JObject InspectFrame(GameObject root,JObject request,Camera camera)
         {
+            UnityModelEdit.RequireScene(root);
+            if (!camera || EditorUtility.IsPersistent(camera) || camera.gameObject.scene!=root.scene ||
+                (camera.scene.IsValid() && camera.scene!=root.scene))
+                throw new ArgumentException("shape.scene.frame: supply a camera in the same loaded scene.");
+            if (request==null || (string)request["action"]!="inventory" || (string)request["kind"]!="static")
+                throw new ArgumentException("shape.scene.frame: use a static inventory request.");
+            return Inventory(root,request,camera);
+        }
+
+        private static JObject Inventory(GameObject root,JObject request,Camera camera=null)
+        {
+            // Framing is evidence for this shot only. Never narrow a layout query or stamp
+            // a selection with camera state. A bounds intersection does not prove visibility.
+            var planes=camera ? GeometryUtility.CalculateFrustumPlanes(camera) : null;
             UnityMeshEdit.Fields(request,"action","name","exactName","underId","role","kind","offset","limit","revision","active","evidence","visibleFrom","spatial","materialId","expectedCount","centerBox");
             int offset=Integer(request,"offset",0,0,50000), limit=Integer(request,"limit",50,1,200);
             foreach (var field in new[]{"name","exactName","underId","role","kind","revision","evidence"})
@@ -349,7 +364,11 @@ namespace SceneReplay.Unity.Editor
                     {
                         row["boundsMin"]=UnityMeshRegions.Vec(bounds.min);
                         row["boundsMax"]=UnityMeshRegions.Vec(bounds.max);
+                        if (planes!=null)
+                            row["framing"]=(camera.cullingMask & (1<<node.gameObject.layer))==0 ? "layerExcluded" :
+                                GeometryUtility.TestPlanesAABB(planes,bounds) ? "intersectsFrustum" : "outsideFrustum";
                     }
+                    else if (planes!=null) row["framing"]="unavailable";
                 }
                 if (assemblies!=null)
                 {
