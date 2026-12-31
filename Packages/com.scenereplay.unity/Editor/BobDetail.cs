@@ -32,6 +32,18 @@ namespace SceneReplay.Unity.Editor
                 target[x+y*n]=image[Sample(x,width,n)+width*Sample(y,width,n)];
         }
 
+        // A better average cannot justify worse color fidelity or worse edge contrast.
+        internal static string Regression(JObject before,JObject after)
+        {
+            if (before["detail"]==null) return null;
+            var a=before["detail"];
+            var b=after["detail"];
+            if ((double)b["rgbMae255"]>(double)a["rgbMae255"]) return "color";
+            if ((double)b["edgeContrastMae"]>(double)a["edgeContrastMae"]) return "contrast";
+            if ((double)b["score"]<(double)a["score"]) return "coverage";
+            return null;
+        }
+
         static float Distance(Color32 a,Color32 b)=>
             (Math.Abs(a.r-b.r)+Math.Abs(a.g-b.g)+Math.Abs(a.b-b.b))/765f;
 

@@ -194,13 +194,19 @@ namespace SceneReplay.Unity.Editor
                                 {
                                     var next=Score(candidate);
                                     float score=Quality(next);
-                                    bool accept=score>quality && next.Score>=measured.Score &&
-                                        (detail==null || (double)next.Report["detail"]["score"]>=(double)measured.Report["detail"]["score"]) && !(bool)next.Report["clipped"] &&
-                                        next.Render.Hidden.IsSubsetOf(measured.Render.Hidden) &&
-                                        PreservesVolume(candidate.Revision,baseline) &&
-                                        candidate.Parts.All(p=>Solid(p.Value.sharedMesh,best.Parts[p.Key].sharedMesh));
-                                    trials.Add(new JObject { ["key"]=key,["value"]=value,["score"]=next.Score,["quality"]=score,["accepted"]=accept });
-                                    if (!accept) continue;
+                                    string reason=BobDetail.Regression(measured.Report,next.Report);
+                                    if (reason==null && (bool)next.Report["clipped"]) reason="clipped";
+                                    if (reason==null && !next.Render.Hidden.IsSubsetOf(measured.Render.Hidden)) reason="occlusion";
+                                    if (reason==null && ((float?)next.Report["regionIoU"]<(float?)measured.Report["regionIoU"] ||
+                                        next.IoU.Where((iou,i)=>frame.Masks[i]!=null && iou<measured.IoU[i]).Any()))
+                                        reason="silhouette";
+                                    if (reason==null && !(score>quality)) reason="no gain";
+                                    if (reason==null && (!PreservesVolume(candidate.Revision,baseline) ||
+                                        candidate.Parts.Any(p=>!Solid(p.Value.sharedMesh,best.Parts[p.Key].sharedMesh))))
+                                        reason="geometry";
+                                    trials.Add(new JObject { ["key"]=key,["value"]=value,["score"]=next.Score,
+                                        ["quality"]=score,["accepted"]=reason==null,["reason"]=reason });
+                                    if (reason!=null) continue;
                                     best.Dispose();
                                     best=candidate;
                                     candidate=null;
@@ -222,7 +228,7 @@ namespace SceneReplay.Unity.Editor
                                 (float)after["iou"]>=(float)beforeBack["iou"] };
                     }
                     if (evidence!=null && !(bool)evidence["passed"])
-                        throw new InvalidOperationException("Held-out view regressed, no changes applied.");
+                        throw new InvalidOperationException("shape.bob.holdout: held-out view regressed, no changes applied.");
                     report["holdout"]=evidence;
                     report["trials"]=trials;
                     report["evaluations"]=attempts;

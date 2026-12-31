@@ -69,6 +69,18 @@ namespace SceneReplay.Unity.Tests
             Assert.AreNotEqual("-0.004",literal);
         }
 
+        [TestCase(11,0.01,"color")]
+        [TestCase(8,0.05,"contrast")]
+        [TestCase(8,0.01,null)]
+        public void BetterAverageCannotConcealDetailLoss(double rgb,double edge,string reason)
+        {
+            var before=JObject.Parse("{'detail':{'rgbMae255':10,'edgeContrastMae':0.03,'score':0.8}}");
+            var after=JObject.Parse("{'detail':{'score':0.9}}");
+            after["detail"]["rgbMae255"]=rgb;
+            after["detail"]["edgeContrastMae"]=edge;
+            Assert.AreEqual(reason,BobDetail.Regression(before,after));
+        }
+
         [TestCase(0)]
         [TestCase(121)]
         public void InvalidProcessBudgetFailsBeforeLaunch(int timeout)
