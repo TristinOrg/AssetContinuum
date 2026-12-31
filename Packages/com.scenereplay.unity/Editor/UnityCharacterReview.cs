@@ -29,9 +29,28 @@ namespace SceneReplay.Unity.Editor
         private static InvalidOperationException Error(string reason) =>
             new("shape.character.review: "+reason);
 
+        // Retain the pre-edit material, never duplicate or rewind the live character.
+        internal sealed class PaintCheck
+        {
+            internal readonly SkinnedMeshRenderer Target;
+            internal readonly int Slot;
+            internal readonly Material Original;
+            internal readonly JObject Limits;
+
+            internal PaintCheck(SkinnedMeshRenderer target,int slot,JToken limits)
+            {
+                Target=target;
+                Slot=slot;
+                Original=target.sharedMaterials[slot];
+                if (limits is not JObject spec || spec.Count==0)
+                    throw UnityTextureRegion.Error("Specify at least one guarded view.");
+                Limits=spec;
+            }
+        }
+
         internal static JObject Capture(GameObject root,string view,Transform[] joints=null,
             Pose[] before=null,Pose[] after=null,GameObject candidate=null,bool includeImage=true,
-            UnityCharacterLayers layers=null)
+            UnityCharacterLayers layers=null,PaintCheck paint=null)
         {
             var rig=UnityCharacterRig.Resolve(root);
             Transform Joint(Bone key)=>rig.TryGetValue(key,out var t) ? t : null;
@@ -112,6 +131,8 @@ namespace SceneReplay.Unity.Editor
                         remaining-=mesh.vertexCount;
                         if (remaining<0 || --limit<0) throw Error("select at most 1M vertices across 256 renderers.");
                         var materials=source.sharedMaterials;
+                        if (paint!=null && row==0 && source==paint.Target)
+                            materials[paint.Slot]=paint.Original;
                         if (materials.Length==0 || materials.Any(m=>!m || !m.shader || !m.shader.isSupported))
                             throw Error("missing or unsupported material on "+source.name);
                         if (skin)
@@ -265,7 +286,7 @@ namespace SceneReplay.Unity.Editor
                 }
                 if (candidate)
                 {
-                    var result=UnityCharacterComparison.Measure(pixels,data,views,span,includeImage);
+                    var result=UnityCharacterComparison.Measure(pixels,data,views,span,includeImage,paint?.Limits);
                     if (layers!=null)
                     {
                         result["action"]="appearance";

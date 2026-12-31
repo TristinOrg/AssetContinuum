@@ -82,13 +82,35 @@ namespace SceneReplay.Unity.Editor
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
 
-        internal static JObject Measure(Texture2D sheet,Color32[] data,JArray views,float span,bool includeImage)
+        internal static JObject Measure(Texture2D sheet,Color32[] data,JArray views,float span,bool includeImage,JObject limits=null)
         {
             var metrics=new JArray();
             int size=sheet.height/3,stride=sheet.width*size;
             const int threshold=8;
+            bool passed=true;
+            if (limits!=null) UnityVisualReference.Fields(limits,views.Values<string>().ToArray());
+            int Budget(JToken token)
+            {
+                if (token==null) return 0;
+                if (token.Type!=JTokenType.Integer || (double)token<0 || (double)token>size*size)
+                    throw UnityTextureRegion.Error("Invalid view pixel budget.");
+                return (int)token;
+            }
             for (int pane=0;pane<views.Count;pane++)
             {
+                int inside=0,minimum=0,maximum=0;
+                RectInt window=default;
+                var limit=limits?[(string)views[pane]];
+                if (limit!=null)
+                {
+                    if (limit is not JObject spec) throw UnityTextureRegion.Error("Expected a view limit object.");
+                    UnityVisualReference.Fields(spec,"rect","minChanged","maxOutside");
+                    // A view without an allowed rectangle is protected in its entirety.
+                    if (spec["rect"]!=null) window=UnityTextureRegion.Rectangle(size,size,spec["rect"]);
+                    minimum=Budget(spec["minChanged"]);
+                    maximum=Budget(spec["maxOutside"]);
+                    if (minimum>window.width*window.height) throw UnityTextureRegion.Error("minChanged exceeds view region.");
+                }
                 long error=0;
                 int changed=0,minX=size,minY=size,maxX=-1,maxY=-1;
                 for (int y=0;y<size;y++)
@@ -104,18 +126,29 @@ namespace SceneReplay.Unity.Editor
                     data[i]=new Color32(heat,heat,heat,255);
                     if (diff<threshold) continue;
                     changed++;
+                    if (limit!=null && window.Contains(new Vector2Int(x,size-y-1))) inside++;
                     minX=Math.Min(x,minX);
                     maxX=Math.Max(x,maxX);
                     minY=Math.Min(size-y-1,minY);
                     maxY=Math.Max(size-y-1,maxY);
                 }
-                metrics.Add(new JObject { ["view"]=views[pane],["changedPixels"]=changed,
+                var metric=new JObject { ["view"]=views[pane],["changedPixels"]=changed,
                     ["meanAbsoluteRgb"]=error/(765d*size*size),
-                    ["boundsXYWH"]=changed==0 ? null : new JArray(minX,minY,maxX-minX+1,maxY-minY+1) });
+                    ["boundsXYWH"]=changed==0 ? null : new JArray(minX,minY,maxX-minX+1,maxY-minY+1) };
+                if (limit!=null)
+                {
+                    metric["inside"]=inside;
+                    metric["outside"]=changed-inside;
+                    bool ok=inside>=minimum && changed-inside<=maximum;
+                    metric["passed"]=ok;
+                    passed&=ok;
+                }
+                metrics.Add(metric);
             }
             var result=new JObject { ["mode"]="character",["action"]="compare",["applied"]=false,
                 ["views"]=views,["span"]=span,["channelThreshold"]=threshold,["metrics"]=metrics,
                 ["width"]=sheet.width,["height"]=sheet.height,["rows"]=new JArray("baseline","candidate","difference") };
+            if (limits!=null) result["passed"]=passed;
             if (includeImage)
             {
                 sheet.SetPixels32(data);

@@ -14,6 +14,34 @@ namespace SceneReplay.Unity.Tests
     public sealed class CharacterReviewTests
     {
         [Test]
+        public void ViewLimitsCountTopLeftPixelsAndProtectTheEntireOppositeView()
+        {
+            // Two 8x8 views, RGB comparison rows plus heat map, stored bottom-up.
+            var sheet=new Texture2D(16,24,TextureFormat.RGB24,false);
+            try
+            {
+                var data=new Color32[16*24];
+                var views=new JArray("front","back");
+                var limits=JObject.Parse("{'front':{'rect':[3,1,2,2],'minChanged':1},'back':{}}");
+                JObject Measure()=>UnityCharacterComparison.Measure(sheet,data,views,1,false,limits);
+                Assert.IsFalse((bool)Measure()["passed"]);
+                data[(8+6)*16+3]=new Color32(8,0,0,255);
+                data[(8+6)*16+5]=new Color32(7,0,0,255);
+                Assert.IsTrue((bool)Measure()["passed"]);
+                data[(8+6)*16+5]=new Color32(8,0,0,255);
+                Assert.AreEqual(1,(int)Measure()["metrics"][0]["outside"]);
+                Assert.IsFalse((bool)Measure()["passed"]);
+                limits["front"]["maxOutside"]=1;
+                Assert.IsTrue((bool)Measure()["passed"]);
+                data[8*16+8]=new Color32(0,255,0,255);
+                Assert.IsFalse((bool)Measure()["passed"]);
+                limits["side"]=new JObject();
+                Assert.Throws<ArgumentException>(()=>Measure());
+            }
+            finally { Object.DestroyImmediate(sheet); }
+        }
+
+        [Test]
         public void BooleanReviewKeepsTheFourGeometryViewsAndUnknownModesAreRejected()
         {
             using var sample=new SkinnedSample();

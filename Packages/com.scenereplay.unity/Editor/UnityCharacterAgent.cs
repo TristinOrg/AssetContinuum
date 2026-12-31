@@ -171,6 +171,13 @@ namespace SceneReplay.Unity.Editor
                         throw new ArgumentException("shape.character.rig: resolve conflicting or missing bone mappings first.");
                     var geometry=new UnityCharacterGeometry(root);
                     var check=request["motionCheck"] is JToken options ? UnityCharacterMotion.Prepare(root,options,edits,retarget) : null;
+                    UnityCharacterReview.PaintCheck paint=null;
+                    if (edits.Count==1 && edits[0] is JObject change &&
+                        (string)change["kind"]=="tint" && change["patch"] is JObject patch && patch["viewLimits"]!=null)
+                    {
+                        var (target,slot)=UnityCharacterEdits.ResolveSlot(root,change);
+                        paint=new UnityCharacterReview.PaintCheck(target,slot,patch["viewLimits"]);
+                    }
                     result["changes"]=UnityCharacterEdits.Apply(root,edits,()=>
                     {
                         if (!asset) pose=new UnityCharacterPoseState(root,trial,retarget);
@@ -178,6 +185,17 @@ namespace SceneReplay.Unity.Editor
                     if (retarget)
                         result["retargetArms"]=UnityCharacterArms.Apply(root,(float)edits[0]["factor"]);
                     result["verification"]=geometry.Verify(maximum,edits.All(e=>(string)e["kind"]=="tint"));
+                    if (paint!=null)
+                    {
+                        var comparison=UnityCharacterReview.Capture(root,"turnaround",candidate:root,
+                            includeImage:trial && request["review"]?.Type==JTokenType.Boolean && (bool)request["review"],paint:paint);
+                        result["patchReview"]=comparison;
+                        if (!(bool)comparison["passed"])
+                        {
+                            if (!trial) throw new InvalidOperationException("shape.character.texture: visible change outside approved limits.");
+                            result["ready"]=false;
+                        }
+                    }
                     if (analysis["animators"]!=null)
                         result["verification"]["animation"]="editorPoseOnly";
                     if (check!=null)
@@ -205,7 +223,8 @@ namespace SceneReplay.Unity.Editor
                     Compact(analysis);
                     if (result["after"] is JObject updated) Compact(updated);
                 }
-                UnityCharacterReview.Attach(root,request["review"],result);
+                if (result["patchReview"]==null || request["review"]?.Type!=JTokenType.Boolean)
+                    UnityCharacterReview.Attach(root,request["review"],result);
                 if (edit && !trial)
                 {
                     Undo.SetCurrentGroupName("SceneReplay character edit");

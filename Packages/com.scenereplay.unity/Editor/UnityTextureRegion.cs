@@ -50,14 +50,16 @@ namespace SceneReplay.Unity.Editor
             }
         }
 
-        internal static RectInt Region(Texture2D map,JToken token)
+        internal static RectInt Region(Texture2D map,JToken token)=>
+            token==null ? new RectInt(0,0,map.width,map.height) : Rectangle(map.width,map.height,token);
+
+        internal static RectInt Rectangle(int width,int height,JToken token)
         {
-            if (token==null) return new RectInt(0,0,map.width,map.height);
             if (token is not JArray r || r.Count!=4 ||
                 r.Any(v=>v.Type!=JTokenType.Integer || (double)v<0 || (double)v>4096))
-                throw Error("Use [left,bottom,width,height] in whole texels.");
+                throw Error("Use [x,y,width,height] in whole pixels.");
             var area=new RectInt((int)r[0],(int)r[1],(int)r[2],(int)r[3]);
-            if (area.width==0 || area.height==0 || area.xMax>map.width || area.yMax>map.height)
+            if (area.width==0 || area.height==0 || area.xMax>width || area.yMax>height)
                 throw Error("Empty or out-of-bounds rectangle.");
             return area;
         }
@@ -77,7 +79,7 @@ namespace SceneReplay.Unity.Editor
                 patch["maxPixels"]?.Type!=JTokenType.Integer || (double)patch["maxPixels"]<1 ||
                 (double)patch["maxPixels"]>16777216)
                 throw Error("Specify rect, digest and a positive maxPixels budget.");
-            UnityVisualReference.Fields(patch,"rect","digest","maxPixels","multiply","near","tolerance","includeZeroAlpha");
+            UnityVisualReference.Fields(patch,"rect","digest","maxPixels","multiply","near","tolerance","includeZeroAlpha","viewLimits");
             if (patch["includeZeroAlpha"]!=null && patch["includeZeroAlpha"].Type!=JTokenType.Boolean)
                 throw Error("includeZeroAlpha must be a boolean.");
             // Some opaque and cutout shaders pack emission or smoothness in the albedo alpha.
