@@ -230,7 +230,7 @@ namespace SceneReplay.Unity.Editor
 
         private static JObject Inventory(GameObject root,JObject request)
         {
-            UnityMeshEdit.Fields(request,"action","name","exactName","underId","role","kind","offset","limit","revision","active","evidence","visibleFrom","spatial");
+            UnityMeshEdit.Fields(request,"action","name","exactName","underId","role","kind","offset","limit","revision","active","evidence","visibleFrom","spatial","materialId","expectedCount");
             int offset=Integer(request,"offset",0,0,50000), limit=Integer(request,"limit",50,1,200);
             foreach (var field in new[]{"name","exactName","underId","role","kind","revision","evidence"})
                 if (request[field]!=null && (request[field].Type!=JTokenType.String || ((string)request[field]).Length>128))
@@ -238,6 +238,16 @@ namespace SceneReplay.Unity.Editor
             string name=(string)request["name"],role=(string)request["role"],kind=(string)request["kind"];
             if (kind is not (null or "static" or "skin" or "group" or "assembly"))
                 throw new ArgumentException("shape.scene.filter: invalid kind.");
+            int expected=Integer(request,"expectedCount",-1,0,50000);
+            Material material=null;
+            if (request["materialId"] is JToken selector)
+            {
+                if (kind!="static" || selector.Type!=JTokenType.String || ((string)selector).Length>128 ||
+                    !GlobalObjectId.TryParse((string)selector,out var key) ||
+                    !(material=GlobalObjectId.GlobalObjectIdentifierToObjectSlow(key) as Material) ||
+                    !EditorUtility.IsPersistent(material) || (string)selector!=GlobalObjectId.GetGlobalObjectIdSlow(material).ToString())
+                    throw new ArgumentException("shape.scene.material: use a persistent materialId with kind static.");
+            }
             string exact=(string)request["exactName"],under=(string)request["underId"];
             if (exact!=null && (name!=null || exact.Length==0))
                 throw new ArgumentException("shape.scene.filter: use either name or a nonempty exactName.");
@@ -249,6 +259,7 @@ namespace SceneReplay.Unity.Editor
             var revision=new Hash128();
             revision.Append(under??"");
             revision.Append(exact??"");
+            if (material) revision.Append((string)request["materialId"]);
             UnitySessionId.Append(ref revision,root.transform);
             revision.Append(name??"");
             revision.Append(role??"");
@@ -315,6 +326,9 @@ namespace SceneReplay.Unity.Editor
                 if (type=="static")
                 {
                     row["leaf"]=node.childCount==0;
+                    if (node.TryGetComponent<MeshRenderer>(out var renderer))
+                        row["materialIds"]=new JArray(renderer.sharedMaterials.Select(m=>
+                            m && EditorUtility.IsPersistent(m) ? GlobalObjectId.GetGlobalObjectIdSlow(m).ToString() : null));
                     if (Driver(node) is Transform driver) row["drivenBy"]=Id(driver);
                     if (Surface(node,out var bounds))
                     {
@@ -353,6 +367,8 @@ namespace SceneReplay.Unity.Editor
                 var mesh=skin!=null?skin.sharedMesh:filter!=null?filter.sharedMesh:null;
                 string type=assemblies!=null?"assembly":skin!=null?"skin":mesh!=null?"static":"group";
                 if (kind!=null && type!=kind) continue;
+                if (material && (!node.TryGetComponent<MeshRenderer>(out var renderer) ||
+                    !renderer.sharedMaterials.Contains(material))) continue;
                 UnityPartSemantics semantics=null;
                 meta?.TryGetValue(node,out semantics);
                 var match=UnityPartRecognition.Identify(node,semantics);
@@ -426,6 +442,8 @@ namespace SceneReplay.Unity.Editor
                 if (hits!=null) hits.Add((node,match,faces,distance));
                 else if (matched>offset && rows.Count<limit) rows.Add(Row(node,type,match,faces));
             }
+            if (expected>=0 && matched!=expected)
+                throw new InvalidOperationException($"shape.scene.count: expected {expected} matches, found {matched}. Inspect the selection.");
             if (request["revision"]!=null && (string)request["revision"]!=revision.ToString())
                 throw new InvalidOperationException("shape.scene.changed: restart paging with the current hierarchy.");
             if (hits!=null)
@@ -581,7 +599,7 @@ namespace SceneReplay.Unity.Editor
             if (request[idKey]!=null || selection is not JObject filters || filters["revision"]==null ||
                 filters["kind"]?.Type!=JTokenType.String || (string)filters["kind"] is not ("static" or "assembly"))
                 throw new ArgumentException("shape.scene.query: supply static or assembly filters and revision instead of "+idKey+".");
-            UnityMeshEdit.Fields(filters,"name","exactName","underId","role","kind","active","evidence","visibleFrom","spatial","revision");
+            UnityMeshEdit.Fields(filters,"name","exactName","underId","role","kind","active","evidence","visibleFrom","spatial","revision","materialId","expectedCount");
             query=(JObject)filters.DeepClone();
             query["limit"]=128;
             var page=Inventory(root,query);
