@@ -40,6 +40,11 @@ public static class BobPrefabSmoke
         var leg=Leg(selected);
         Check(Mathf.Abs(leg.sharedMesh.bounds.size.x-width)<1e-5f,"Selected geometry");
         Check(Mathf.Abs(Leg(other).sharedMesh.bounds.size.x-.06f)<1e-5f,"Sibling changed");
+        var attachment=selected.GetComponent<GeneratedAttachment>();
+        var sibling=other.GetComponent<GeneratedAttachment>();
+        Check(attachment.part==leg && attachment.socket.parent==leg.transform && attachment.overrideValue==7,"Script reference or override");
+        Check(sibling.part==Leg(other) && sibling.overrideValue==0,"Sibling component");
+        Check(GameObject.Find("external").GetComponent<GeneratedAttachment>().socket==attachment.socket,"Lost cross-root link");
         Check(leg.name==Leg(other).name && leg.name=="duplicate","Lost display names");
         Check(leg.transform.parent.localScale.x==1.5f,"Lost intermediate transform");
         Check(GameObject.Find("external").GetComponent<FixedJoint>().connectedBody==leg.GetComponent<Rigidbody>(),"External reference");
@@ -71,6 +76,10 @@ public static class BobPrefabSmoke
         }
         Leg(model).gameObject.AddComponent<Rigidbody>().isKinematic=true;
         group.gameObject.AddComponent<BoxCollider>().size=new Vector3(1,2,3);
+        var script=model.AddComponent<GeneratedAttachment>();
+        script.part=Leg(model);
+        script.socket=new GameObject("socket").transform;
+        script.socket.SetParent(script.part.transform,false);
         var prefab=PrefabUtility.SaveAsPrefabAsset(model,"Assets/Base.prefab");
         Object.DestroyImmediate(model);
         var first=(GameObject)PrefabUtility.InstantiatePrefab(prefab);
@@ -97,6 +106,10 @@ public static class BobPrefabSmoke
         renderer.sharedMaterial=material;
         PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
         new GameObject("external").AddComponent<FixedJoint>().connectedBody=leg.GetComponent<Rigidbody>();
+        var attachment=selected.GetComponent<GeneratedAttachment>();
+        attachment.overrideValue=7;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(attachment);
+        GameObject.Find("external").AddComponent<GeneratedAttachment>().socket=attachment.socket;
         Verify(.06f);
         Edit(selected,.1f);
         Verify(.1f);
