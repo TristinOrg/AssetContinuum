@@ -1,0 +1,117 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using SceneReplay.Unity.Editor;
+using UnityEditor;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace SceneReplay.Unity.Tests
+{
+    public sealed class BobTests
+    {
+        [Test]
+        public void UnavailableToolNeverFallsBackToAProjectExecutable()
+        {
+            string prior=Environment.GetEnvironmentVariable("SCENEREPLAY_BOB");
+            try
+            {
+                Environment.SetEnvironmentVariable("SCENEREPLAY_BOB","Assets/bob.exe");
+                Assert.Throws<FileNotFoundException>(()=>UnityModelAgent.Run(null,"{\"mode\":\"bob\",\"action\":\"capabilities\"}"));
+                Assert.Throws<ArgumentException>(()=>UnityBob.Run(null,new JObject {["action"]="inspect"}));
+            }
+            finally { Environment.SetEnvironmentVariable("SCENEREPLAY_BOB",prior); }
+        }
+
+        [TestCase(0)]
+        [TestCase(121)]
+        public void InvalidProcessBudgetFailsBeforeLaunch(int timeout)
+        {
+            Assert.Throws<ArgumentException>(()=>UnityBob.Run(null,new JObject{["timeout"]=timeout}));
+        }
+
+        // Explicit local opt-in; the default suite has no dependency on a CLI or sample directory.
+        [Test]
+        public void RecipeBoundaryAndOptionalLocalRoundTrip()
+        {
+            string cli=Environment.GetEnvironmentVariable("SCENEREPLAY_TEST_BOB");
+            if (string.IsNullOrEmpty(cli))
+            {
+                Assert.Throws<ArgumentException>(()=>UnityBob.Run(null,new JObject {["action"]="inspect"}));
+                return;
+            }
+            string prior=Environment.GetEnvironmentVariable("SCENEREPLAY_BOB");
+            string recipes=Environment.GetEnvironmentVariable("SCENEREPLAY_BOB_RECIPES");
+            string dir=Path.Combine(Path.GetTempPath(),"sr-test-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            GameObject root=null;
+            Undo.IncrementCurrentGroup();
+            int group=Undo.GetCurrentGroup();
+            try
+            {
+                Environment.SetEnvironmentVariable("SCENEREPLAY_BOB",cli);
+                Environment.SetEnvironmentVariable("SCENEREPLAY_BOB_RECIPES",dir);
+                string pipe=Path.Combine(dir,"unit.pipe");
+                File.WriteAllText(pipe,"width = 1.0\nbase__ff0000__1 = box(width,2,3)\ncap = box(1,2,0.1,at=(0,0,1.6))\n");
+                File.WriteAllText(Path.Combine(dir,"unit.json"),
+                    "{'parameters':{'width':{'min':0.5,'max':2,'step':0.25,'default':1,'objects':['base__ff0000__1']}}}");
+                var r=JObject.Parse("{'mode':'bob','action':'preview','recipe':'unit'}");
+                Assert.Throws<OperationCanceledException>(()=>UnityBob.Run(null,r,new CancellationToken(true)));
+                Assert.Throws<ArgumentException>(()=>UnityBob.Run(null,JObject.Parse("{'action':'preview','recipe':'../unit'}")));
+                var p=UnityBob.Run(null,r);
+                Assert.AreEqual(24,(int)p["revision"]["triangles"]);
+                r["ticket"]=p["ticket"];r["action"]="apply";
+                root=(GameObject)EditorUtility.InstanceIDToObject((int)UnityBob.Run(null,r)["instanceId"]);
+                var f=root.transform.Find("base").GetComponent<MeshFilter>();
+                Assert.AreEqual(new Vector3(1,3,2),f.sharedMesh.bounds.size);
+                Assert.AreEqual(new Color32(255,0,0,255),f.sharedMesh.colors32[0]);
+                Assert.Greater(Vector3.Dot(f.sharedMesh.vertices[0],f.sharedMesh.normals[0]),0);
+                var target=UnityVisualReference.Run(root,new JObject{["action"]="capture"});
+                var fit=JObject.Parse("{'action':'preview','recipe':'unit','search':true,'holdout':'right','budget':7}");
+                fit["reference"]=target["reference"];
+                var original=f.sharedMesh;
+                r["action"]="preview";r["values"]=new JObject{["width"]=1.5f};
+                r["locked"]=new JArray("base");
+                Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,r));
+                r.Remove("locked");
+                p=UnityBob.Run(root,r);
+                Assert.AreEqual(1,p["changed"].Count());
+                Assert.AreSame(original,f.sharedMesh);
+                r["ticket"]=p["ticket"];r["action"]="apply";
+                File.AppendAllText(pipe,"# stale\n");
+                Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,r));
+                Assert.AreSame(original,f.sharedMesh);
+                r["action"]="preview";
+                r["ticket"]=UnityBob.Run(root,r)["ticket"];r["action"]="apply";
+                UnityBob.Run(root,r);
+                Assert.AreEqual(1.5f,f.sharedMesh.bounds.size.x);
+                var search=UnityBob.Run(root,fit);
+                Assert.IsTrue((bool)search["holdout"]["passed"]);
+                Assert.Greater((float)search["training"]["score"],(float)search["initial"]["score"]);
+                var back=(JObject)fit.DeepClone();
+                back["holdout"]="back";
+                back["reference"]["views"]["back"]=back["reference"]["views"]["front"].DeepClone();
+                var fixedMasks=back.DeepClone();
+                Assert.IsTrue((bool)UnityBob.Run(root,back)["holdout"]["passed"]);
+                Assert.IsTrue(JToken.DeepEquals(fixedMasks,back));
+                Assert.AreEqual(1,(float)search["revision"]["values"]["width"]);
+                Assert.AreEqual(1.5f,f.sharedMesh.bounds.size.x);
+                Undo.PerformUndo();
+                Assert.AreSame(original,f.sharedMesh);
+                original.uv=new Vector2[original.vertexCount];
+                Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,new JObject{["action"]="inspect"}));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("SCENEREPLAY_BOB",prior);
+                Environment.SetEnvironmentVariable("SCENEREPLAY_BOB_RECIPES",recipes);
+                Undo.RevertAllDownToGroup(group);
+                if (root) Object.DestroyImmediate(root);
+                Directory.Delete(dir,true);
+            }
+        }
+    }
+}

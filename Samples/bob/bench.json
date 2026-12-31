@@ -1,0 +1,25 @@
+{
+  "parameters": {
+    "legWidth": {
+      "min": 0.04,
+      "max": 0.12,
+      "default": 0.06,
+      "step": 0.02,
+      "objects": [
+        "leftFront"
+      ]
+    },
+    "length": {
+      "min": 2.2,
+      "max": 3.2,
+      "default": 2.4,
+      "step": 0.2,
+      "objects": [
+        "seat"
+      ]
+    }
+  },
+  "colors": {
+    "seat": "af7542"
+  }
+}

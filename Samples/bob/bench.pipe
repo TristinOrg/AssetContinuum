@@ -1,0 +1,7 @@
+length = 2.4
+legWidth = 0.06
+seat = box(length,0.42,0.06,at=(0,0,0.45))
+leftFront = box(legWidth,0.06,0.42,at=(-1,-0.15,0.21))
+leftBack = box(0.06,0.06,0.42,at=(-1,0.15,0.21))
+rightFront = box(0.06,0.06,0.42,at=(1,-0.15,0.21))
+rightBack = box(0.06,0.06,0.42,at=(1,0.15,0.21))
