@@ -51,7 +51,7 @@ namespace SceneReplay.Unity.Editor
         internal static JObject Capture(GameObject root,string view,Transform[] joints=null,
             Pose[] before=null,Pose[] after=null,GameObject candidate=null,bool includeImage=true,
             UnityCharacterLayers layers=null,PaintCheck paint=null,JObject limits=null,string lighting="studio",
-            AnimationClip clip=null,float seconds=0,bool probeLighting=false)
+            AnimationClip clip=null,float seconds=0,bool probeLighting=false,string frontAxis="auto")
         {
             var rig=UnityCharacterRig.Resolve(root);
             Transform Joint(Bone key)=>rig.TryGetValue(key,out var t) ? t : null;
@@ -67,6 +67,13 @@ namespace SceneReplay.Unity.Editor
             var toe=Joint(Bone.RightToes);
             var heel=Joint(Bone.RightFoot);
             if (toe && heel && Vector3.Dot(toe.position-heel.position,forward)<0) forward=-forward;
+            // The authored forward direction is shared by both subjects, including the control.
+            forward=frontAxis switch
+            {
+                "+x"=>root.transform.right, "-x"=>-root.transform.right,
+                "+z"=>root.transform.forward, "-z"=>-root.transform.forward,
+                _=>forward
+            };
             var frame=Quaternion.LookRotation(-forward,up);
             var origin=root.transform.position;
             Vector3 InFrame(Vector3 point)=>Quaternion.Inverse(frame)*(point-origin);

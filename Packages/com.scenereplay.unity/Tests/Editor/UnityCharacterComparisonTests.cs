@@ -104,6 +104,28 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void LocalFacingAxisRotatesBothRowsAndControlTogether()
+        {
+            var a=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var b=Object.Instantiate(a);
+            try
+            {
+                var budgets=Newtonsoft.Json.Linq.JObject.Parse("{'front':{},'yaw90':{}}");
+                Assert.Throws<ArgumentException>(()=>UnityCharacterComparison.CompareGuarded(a,b,budgets,frontAxis:"+y"));
+                if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
+                a.transform.rotation=Quaternion.Euler(0,36,0);
+                b.transform.localScale=new Vector3(.5f,1,1);
+                var z=UnityCharacterComparison.CompareGuarded(a,b,budgets,frontAxis:"+z");
+                var x=UnityCharacterComparison.CompareGuarded(a,b,budgets,frontAxis:"+x");
+                Assert.IsTrue((bool)x["controlStable"]);
+                Assert.AreEqual("+x",(string)x["frontAxis"]);
+                Assert.Greater((int)z["metrics"][0]["changedPixels"],(int)z["metrics"][1]["changedPixels"]);
+                Assert.Greater((int)x["metrics"][1]["changedPixels"],(int)x["metrics"][0]["changedPixels"]);
+            }
+            finally { Object.DestroyImmediate(a); Object.DestroyImmediate(b); }
+        }
+
+        [Test]
         public void PoseSamplesBothCopiesWithoutWritingTheSourceAndRejectsUnboundTracks()
         {
             if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");

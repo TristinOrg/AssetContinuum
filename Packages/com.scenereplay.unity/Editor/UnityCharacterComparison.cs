@@ -17,7 +17,9 @@ namespace SceneReplay.Unity.Editor
             if (audit) UnityCharacterAgent.Fields(request,"candidate");
             else if (appearance) UnityCharacterAgent.Fields(request,"candidate","includeImage",
                 "baselineHair","candidateHair","baselineEyes","candidateEyes");
-            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage","viewLimits","lighting","pose","requireLightResponse");
+            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage","viewLimits","lighting","pose","requireLightResponse","frontAxis");
+            if (request["frontAxis"] is JToken axis && axis.Type!=JTokenType.String)
+                throw new ArgumentException("shape.character.compare: frontAxis must be a local axis.");
             if (request["requireLightResponse"] is JToken probe && probe.Type!=JTokenType.Boolean)
                 throw new ArgumentException("shape.character.compare: expected boolean requireLightResponse.");
             if (request["lighting"] is JToken rig && (rig.Type!=JTokenType.String ||
@@ -43,7 +45,8 @@ namespace SceneReplay.Unity.Editor
             }
             return Capture(source,candidate,appearance ? "portrait" : (string)request["view"]??"turnaround",
                 (bool?)request["includeImage"]??false,appearance ? new UnityCharacterLayers(request) : null,(JObject)request["viewLimits"],
-                (string)request["lighting"]??"studio",request["pose"],(bool?)request["requireLightResponse"]??false);
+                (string)request["lighting"]??"studio",request["pose"],(bool?)request["requireLightResponse"]??false,
+                (string)request["frontAxis"]??"auto");
         }
 
         internal static string AssetPath(JToken token)
@@ -60,11 +63,11 @@ namespace SceneReplay.Unity.Editor
 
         /// <summary>Check an already posed pair, including procedural actors with no persistent prefab.</summary>
         public static JObject CompareGuarded(GameObject baseline,GameObject candidate,JObject viewLimits,
-            string lighting="studio",bool includeImage=false,bool requireLightResponse=false)
+            string lighting="studio",bool includeImage=false,bool requireLightResponse=false,string frontAxis="auto")
         {
             if (viewLimits==null || viewLimits.Count==0 || lighting is not ("studio" or "warm" or "cool"))
                 throw new ArgumentException("Expected view budgets and studio, warm or cool lighting.");
-            return Capture(baseline,candidate,"turnaround",includeImage,null,viewLimits,lighting,null,requireLightResponse);
+            return Capture(baseline,candidate,"turnaround",includeImage,null,viewLimits,lighting,null,requireLightResponse,frontAxis);
         }
 
         /// <summary>Render material portraits with optional, explicit hair and eye surface selectors per subject.</summary>
@@ -77,12 +80,14 @@ namespace SceneReplay.Unity.Editor
         }
 
         private static JObject Capture(GameObject baseline,GameObject candidate,string view,bool includeImage,
-            UnityCharacterLayers layers,JObject limits=null,string lighting="studio",JToken pose=null,bool requireLightResponse=false)
+            UnityCharacterLayers layers,JObject limits=null,string lighting="studio",JToken pose=null,bool requireLightResponse=false,string frontAxis="auto")
         {
             if (view is not ("turnaround" or "portrait"))
                 throw new ArgumentException("shape.character.compare: expected turnaround or portrait.");
             if (!baseline || !candidate || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new ArgumentException("shape.character.compare: provide two characters in Edit Mode.");
+            if (frontAxis is not ("auto" or "+x" or "-x" or "+z" or "-z"))
+                throw new ArgumentException("shape.character.compare: expected auto, +x, -x, +z or -z.");
             if (requireLightResponse && limits==null)
                 throw new ArgumentException("shape.character.compare: requireLightResponse needs viewLimits.");
             AnimationClip clip=null;
@@ -111,14 +116,15 @@ namespace SceneReplay.Unity.Editor
                 var source=Resolve(baseline);
                 var report=UnityCharacterReview.Capture(source,view,candidate:Resolve(candidate),
                     includeImage:includeImage,layers:layers,limits:limits,lighting:lighting,clip:clip,seconds:seconds,
-                    probeLighting:requireLightResponse);
+                    probeLighting:requireLightResponse,frontAxis:frontAxis);
+                if (layers==null) report["frontAxis"]=frontAxis;
                 if (clip) report["pose"]=new JObject { ["path"]=AssetDatabase.GetAssetPath(clip),
                     ["name"]=clip.name,["seconds"]=seconds,["humanoid"]=clip.humanMotion };
                 if (layers==null) report["lighting"]=lighting;
                 if (limits==null) return report;
                 // An A/A pair measures noise. Never subtract it from the raw difference or relax the caller's budget.
                 var control=UnityCharacterReview.Capture(source,view,candidate:Resolve(baseline),
-                    includeImage:false,limits:limits,lighting:lighting,clip:clip,seconds:seconds);
+                    includeImage:false,limits:limits,lighting:lighting,clip:clip,seconds:seconds,frontAxis:frontAxis);
                 report["controlMetrics"]=control["metrics"];
                 bool stable=control["metrics"].All(m=>limits[(string)m["view"]]==null || (int)m["changedPixels"]==0);
                 report["controlStable"]=stable;
