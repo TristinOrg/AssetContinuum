@@ -176,6 +176,48 @@ namespace SceneReplay.Unity.Tests
             }
         }
 
+        [Test]
+        public void SmallerCompanionProtectsPartialFootprintsAndRejectsMismatchedAspect()
+        {
+            int group=Undo.GetCurrentGroup();
+            var image=new Texture2D(4,4,TextureFormat.RGBA32,false);
+            var packed=new Texture2D(2,2,TextureFormat.RGBA32,false,true);
+            var wide=new Texture2D(2,1,TextureFormat.RGBA32,false,true);
+            try
+            {
+                var white=new Color[16];
+                Array.Fill(white,Color.white);
+                image.SetPixels(white); image.Apply();
+                packed.SetPixels(new[]{Color.white,Color.white,Color.white,Color.white}); packed.Apply();
+                cloth.mainTexture=image;
+                cloth.SetTexture("_OcclusionMap",packed);
+                var inspect=TextureRequest();
+                inspect["linked"]=new JArray("_OcclusionMap");
+                var data=UnityModelAgent.Run(sample.Root,inspect.ToString());
+                var edit=Tint(1,"#FF0000"); edit.Remove("color");
+                edit["patch"]=new JObject { ["digest"]=data["digest"],["multiply"]="#FF0000",
+                    ["rect"]=new JArray(1,2,3,2),["maxPixels"]=6,
+                    ["linked"]=new JArray(new JObject { ["property"]="_OcclusionMap",["factor"]=0,
+                        ["channel"]="g",["digest"]=data["linked"]["_OcclusionMap"]["digest"] }) };
+                var change=Run(sample.Root,"edit",edit)["changes"][0]["patch"]["linked"]["_OcclusionMap"];
+                Assert.AreEqual(2,(int)change["texelScale"]);
+                Assert.AreEqual(1,(int)change["skippedPartial"]);
+                var result=(Texture2D)sample.Skin.sharedMaterials[1].GetTexture("_OcclusionMap");
+                CollectionAssert.AreEqual(new[]{Color.white,Color.white,Color.white,Color.magenta},result.GetPixels());
+                Undo.PerformUndo();
+                Assert.AreSame(packed,cloth.GetTexture("_OcclusionMap"));
+                edit["patch"]["rect"]=new JArray(1,1,2,2);
+                Assert.Throws<ArgumentException>(()=>Run(sample.Root,"preview",edit));
+                cloth.SetTexture("_OcclusionMap",wide);
+                Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(sample.Root,inspect.ToString()));
+            }
+            finally
+            {
+                Undo.RevertAllDownToGroup(group);
+                Object.DestroyImmediate(image); Object.DestroyImmediate(packed); Object.DestroyImmediate(wide);
+            }
+        }
+
         private JObject TextureRequest()=>new JObject { ["mode"]="character", ["action"]="texture",
             ["renderer"]=".", ["slot"]=1, ["material"]="Cloth", ["rect"]=new JArray(0,0,2,1) };
 

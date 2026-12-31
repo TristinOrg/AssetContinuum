@@ -12,7 +12,7 @@ namespace SceneReplay.Unity.Editor
         private static string Channels(string property)=>property switch {
             "_ShadeTex" or "_ShadeTexture" or "_ShadeMultiplyTexture" or "_EmissionMap" or "_EmissiveColorMap"=>"rgb",
             "_MetallicGlossMap" or "_MetallicSmooth"=>"ra",
-            "_OcclusionMap"=>"g", "_AO"=>"r", "_MaskMap"=>"rga",
+            "_OcclusionMap"=>"g", "_AO" or "_ShadingShiftTex"=>"r", "_MaskMap"=>"rga",
             "_SpecGlossMap"=>"a", _=>null
         };
 
@@ -26,11 +26,13 @@ namespace SceneReplay.Unity.Editor
         private static Texture2D Resolve(Material view,string key,Texture2D source,string main)
         {
             if (Channels(key)==null || key==main || !view.HasTexture(key) || view.GetTexture(key) is not Texture2D map ||
-                map.width!=source.width || map.height!=source.height || map.streamingMipmaps || map.activeMipmapLimit!=0 ||
+                source.width%map.width!=0 || source.height%map.height!=0 ||
+                source.width/map.width is not (1 or 2 or 4) || source.height/map.height!=source.width/map.width ||
+                map.streamingMipmaps || map.activeMipmapLimit!=0 ||
                 map.wrapModeU!=source.wrapModeU || map.wrapModeV!=source.wrapModeV ||
                 !view.GetTextureScale(key).Equals(view.GetTextureScale(main)) ||
                 !view.GetTextureOffset(key).Equals(view.GetTextureOffset(main)))
-                throw Error("Expected a supported companion map with matching resolution, UV transform and wrap: "+key);
+                throw Error("Expected a supported companion map at full, half or quarter resolution with matching UV transform and wrap: "+key);
             if (Channels(key)=="rgb" && !map.isDataSRGB)
                 throw Error("Color companion maps must be sRGB.");
             return map;
@@ -59,7 +61,7 @@ namespace SceneReplay.Unity.Editor
             {
                 string key=Key(token,seen);
                 var map=Resolve(view,key,source,main);
-                result[key]=new JObject { ["channels"]=Channels(key),["sRGB"]=map.isDataSRGB,
+                result[key]=new JObject { ["channels"]=Channels(key),["sRGB"]=map.isDataSRGB,["texelScale"]=source.width/map.width,
                     ["sameAsBase"]=map==source,["digest"]=map==source ? digest : Digest(map,Pixels(map)) };
             }
             return result;
@@ -95,11 +97,25 @@ namespace SceneReplay.Unity.Editor
                 string old=shared ? before : Digest(map,data);
                 if (spec["digest"]?.Type!=JTokenType.String || (string)spec["digest"]!=old)
                     throw new InvalidOperationException("shape.character.texture: stale companion "+key);
-                int count=0;
+                int width=source.width,columns=map.width,scale=width/columns;
+                int count=0,partial=0;
                 if (shared) count=(int)report["changedPixels"];
-                else for (int i=0;i<changed.Length;i++)
+                else for (int i=0;i<data.Length;i++)
                 {
-                    if (changed[i]==0) continue;
+                    if (scale==1)
+                    {
+                        if (changed[i]==0) continue;
+                    }
+                    else
+                    {
+                        // A low-resolution texel belongs to the edit only when its entire footprint changed.
+                        int start=(i/columns*width+i%columns)*scale;
+                        int covered=0;
+                        for (int y=0;y<scale;y++)
+                        for (int x=0;x<scale;x++) covered+=changed[start+y*width+x];
+                        if (covered==0) continue;
+                        if (covered!=scale*scale) { partial++; continue; }
+                    }
                     var c=data[i];
                     if (color)
                     {
@@ -119,6 +135,7 @@ namespace SceneReplay.Unity.Editor
                 if (count==0) throw Error("No companion texels changed: "+key);
                 string digest=shared ? after : Digest(map,data);
                 summaries[key]=new JObject { ["before"]=old,["after"]=digest,["changedPixels"]=count,
+                    ["texelScale"]=scale,["skippedPartial"]=partial,
                     ["channel"]=color ? "rgb":(string)spec["channel"],["sameAsBase"]=shared };
                 operations.Add((copy,albedo)=>
                 {

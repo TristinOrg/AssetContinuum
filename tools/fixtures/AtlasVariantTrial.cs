@@ -76,7 +76,7 @@ public static class AtlasVariantTrial
                 if (change["linked"] is JObject results)
                 {
                     item["changes"]=results;
-                    Debug.Log("VARIANT MAPS "+i+" "+string.Join(",",results.Properties().Select(p=>p.Name+"="+p.Value["changedPixels"])));
+                    Debug.Log("VARIANT MAPS "+i+" "+string.Join(",",results.Properties().Select(p=>p.Name+"="+p.Value["changedPixels"]+" partial="+p.Value["skippedPartial"])));
                 }
                 item["before"]=t["digest"];
                 item["after"]=change["after"];
