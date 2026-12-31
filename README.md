@@ -8,6 +8,8 @@
 
 **[Roadmap](ROADMAP.md#product-direction)** — Keep modeling in the artist’s chosen tools. Help AI update individual parts and verify that the same Unity prefab still works after reimport.
 
+**[Optional Bob 1.3.3 workflow](Docs/AI/Bob.md)** · Preview a trusted [bench recipe](Samples/bob/bench.pipe), change just one leg, preserve material overrides and reopen the saved assembly. Fit bounded controls against fixed silhouette masks. Rigid scene objects only.
+
 For characters, start with `{"mode":"character","action":"analyze","compact":true}`. For static scene objects, query `scene/inventory` before using [layout alignment and clearance](Docs/AI/NativeMCP.zh-CN.md#场景装配与预算).
 
 Use `scenereplay_agent` on a selected static FBX to analyze, preview a goal, apply a checked result, or reuse a versioned recipe across selections. [MCP examples and limits](Docs/AI/NativeMCP.zh-CN.md)

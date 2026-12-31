@@ -50,6 +50,10 @@ Python SDK 可用 `snapshot = await sdk.part_snapshot({"exactName": "Coffee"})` 
 
 **先预览，再提交。** 下列静态编辑请求返回 `ticket` 时，保持原选择，用 `scenereplay_apply` 传入 `{"ticket":"返回的票据"}`。票据单次有效。新预览可能清除旧票据，源对象或材质变动后应重新预览。应用后可用 Unity Undo 撤销。`character` 和 `agent/preview` 各有独立应用入口。
 
+### Bob 刚性配方
+
+沿用 `scenereplay_agent`，先查 `{"mode":"bob","action":"capabilities"}`。清空选择后用 `{"mode":"bob","action":"preview","recipe":"bench","review":true}` 预览。检查 changed 与 revision，再带 ticket 原样改为 apply。保存场景。重启后选中生成根节点用 inspect 查询上次参数，续改仍须重新预览。信任目录、局部保护、固定参考框与留出视角见 [Bob 操作指南](Bob.md)。
+
 ### 从未知 FBX 选到可编辑部件
 
 1. 选中 Project 中的静态 FBX 或场景根对象，发送 `{"mode":"semantics","offset":0,"maxParts":32}`。按 `truncated` 翻页，或用 `focus` 缩小范围。结果按连通区域列出 `parts`，位置和尺寸均在根对象局部空间。检查 `candidates` 的角色、置信度和证据，以及 `ambiguous`、`skipped`。角色是推断结果，有歧义时用 ID 选取。
