@@ -22,8 +22,11 @@ public static class AtlasVariantTrial
         var slot=(int)item["slot"];
         var skin=obj.GetComponentsInChildren<SkinnedMeshRenderer>(true)
             .Single(r=>AnimationUtility.CalculateTransformPath(r.transform,obj.transform)==path);
-        return Call(obj,new JObject { ["action"]="texture", ["renderer"]=path, ["slot"]=slot,
-            ["material"]=skin.sharedMaterials[slot].name });
+        var request=new JObject { ["action"]="texture", ["renderer"]=path, ["slot"]=slot,
+            ["material"]=skin.sharedMaterials[slot].name };
+        if (item["region"]!=null) request["region"]=item["region"];
+        if (item["linked"] is JArray maps) request["linked"]=new JArray(maps.Select(m=>m["property"]));
+        return Call(obj,request);
     }
 
     public static void Save()
@@ -38,16 +41,43 @@ public static class AtlasVariantTrial
             var obj=(GameObject)PrefabUtility.InstantiatePrefab(model);
             try
             {
+                if (item["renderer"]==null && item["region"]!=null)
+                {
+                    var query=new JObject { ["action"]="locate", ["region"]=item["region"] };
+                    if (item["minFraction"]!=null) query["minFraction"]=item["minFraction"];
+                    var choice=Call(obj,query)["candidates"].Single();
+                    item["renderer"]=choice["renderer"];
+                    item["slot"]=choice["slot"];
+                }
                 var t=Inspect(obj,item);
                 int w=(int)t["width"],h=(int)t["height"];
                 var patch=new JObject { ["digest"]=t["digest"], ["rect"]=new JArray(w/4,h/4,w/2,h/2),
                     ["maxPixels"]=w*h/4, ["multiply"]="#469BF5",
                     ["includeZeroAlpha"]=(bool?)item["includeZeroAlpha"]??false };
+                if (t["region"] is JObject mask)
+                {
+                    patch["rect"]=mask["rect"];
+                    patch["maskDigest"]=mask["maskDigest"];
+                    patch["region"]=item["region"];
+                    patch["maxPixels"]=mask["eligibleTexels"];
+                    patch["viewLimits"]=new JObject { ["front"]=new JObject {
+                        ["rect"]=new JArray(0,0,512,512), ["minChanged"]=(int?)item["minFront"]??8 } };
+                }
+                if (item["linked"] is JArray maps)
+                {
+                    foreach (var map in maps) map["digest"]=t["linked"][(string)map["property"]]["digest"];
+                    patch["linked"]=maps;
+                }
                 var edit=new JObject { ["kind"]="tint",["renderer"]=item["renderer"],["slot"]=item["slot"],
                     ["material"]=t["material"],["patch"]=patch };
                 var preview=Call(obj,new JObject { ["action"]="preview", ["edits"]=new JArray(edit) });
                 var applied=Call(obj,new JObject { ["action"]="apply", ["ticket"]=preview["ticket"] });
                 var change=applied["changes"][0]["patch"];
+                if (change["linked"] is JObject results)
+                {
+                    item["changes"]=results;
+                    Debug.Log("VARIANT MAPS "+i+" "+string.Join(",",results.Properties().Select(p=>p.Name+"="+p.Value["changedPixels"])));
+                }
                 item["before"]=t["digest"];
                 item["after"]=change["after"];
                 item["candidate"]=Call(obj,new JObject { ["action"]="save" })["prefab"];
@@ -79,9 +109,20 @@ public static class AtlasVariantTrial
                 AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);
                 var model=AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 var current=Inspect(model,item);
+                var original=Inspect(source,item);
+                if (item["changes"] is JObject changes)
+                    foreach (var prop in changes.Properties())
+                    {
+                        var map=current["linked"][prop.Name];
+                        if ((string)map["digest"]!=(string)prop.Value["after"] ||
+                            (string)original["linked"][prop.Name]["digest"]!=(string)prop.Value["before"] ||
+                            (bool)map["sameAsBase"]!=(bool)prop.Value["sameAsBase"] ||
+                            (bool)map["sRGB"]!=(bool)original["linked"][prop.Name]["sRGB"])
+                            throw new Exception("Companion readback failed: "+prop.Name);
+                    }
                 if (PrefabUtility.GetCorrespondingObjectFromSource(model)!=source ||
                     (string)current["digest"]!=(string)item["after"] ||
-                    (string)Inspect(source,item)["digest"]!=(string)item["before"])
+                    (string)original["digest"]!=(string)item["before"])
                     throw new Exception("Lost variant or changed original");
                 var report=Call(source,new JObject { ["action"]="compare",["candidate"]=path,["includeImage"]=true });
                 File.WriteAllBytes($"comparison-{i}.png",Convert.FromBase64String((string)report["imageBase64"]));

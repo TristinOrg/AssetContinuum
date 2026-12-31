@@ -116,6 +116,66 @@ namespace SceneReplay.Unity.Tests
             }
         }
 
+        [Test]
+        public void LinkedMetalAndEmissionUseTheSameMaskAndPreserveUnselectedChannels()
+        {
+            int group=Undo.GetCurrentGroup();
+            var baseMap=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            var data=new Texture2D(2,2,TextureFormat.RGBA32,false,true);
+            try
+            {
+                var origin=new Color32(130,99,51,173);
+                var packed=new[]{origin,origin,origin,origin};
+                data.SetPixels32(packed); data.Apply();
+                baseMap.SetPixels(new[]{Color.white,Color.clear,Color.white,Color.white}); baseMap.Apply();
+                cloth.mainTexture=baseMap;
+                cloth.SetTexture("_EmissionMap",baseMap);
+                cloth.SetTexture("_MetallicGlossMap",data);
+                cloth.SetTexture("_OcclusionMap",data);
+                var q=TextureRequest();
+                q["linked"]=new JArray("_MetallicGlossMap","_EmissionMap");
+                var info=UnityModelAgent.Run(sample.Root,q.ToString());
+                Assert.IsFalse((bool)info["linked"]["_MetallicGlossMap"]["sRGB"]);
+                var metal=new JObject { ["property"]="_MetallicGlossMap",["channel"]="a",["factor"]=.5,
+                    ["digest"]=info["linked"]["_MetallicGlossMap"]["digest"] };
+                var edit=Tint(1,"#000000"); edit.Remove("color");
+                edit["patch"]=new JObject { ["rect"]=info["rect"],["digest"]=info["digest"],
+                    ["multiply"]="#AA77FF",["maxPixels"]=1,["linked"]=new JArray(metal,
+                        new JObject { ["property"]="_EmissionMap",["digest"]=info["digest"] }) };
+                var ticket=Run(sample.Root,"preview",edit)["ticket"];
+                AssertShared();
+                data.SetPixel(1,1,Color.white); data.Apply();
+                Assert.Throws<InvalidOperationException>(()=>Apply(ticket));
+                AssertShared();
+                data.SetPixels32(packed); data.Apply();
+                var change=Apply(Run(sample.Root,"preview",edit)["ticket"]);
+                var variant=sample.Skin.sharedMaterials[1];
+                var copy=(Texture2D)variant.GetTexture("_MetallicGlossMap");
+                Assert.AreSame(variant.mainTexture,variant.GetTexture("_EmissionMap"));
+                Assert.AreSame(data,variant.GetTexture("_OcclusionMap"));
+                Assert.AreEqual(1,(int)change["changes"][0]["patch"]["linked"]["_MetallicGlossMap"]["changedPixels"]);
+                Assert.IsFalse(copy.isDataSRGB);
+                CollectionAssert.AreEqual(new[]{new Color32(130,99,51,87),origin,origin,origin},copy.GetPixels32());
+                CollectionAssert.AreEqual(packed,data.GetPixels32());
+                Undo.PerformUndo();
+                AssertShared();
+                Assert.IsFalse(copy);
+                cloth.SetTextureOffset("_MetallicGlossMap",Vector2.one);
+                Assert.Throws<ArgumentException>(()=>Run(sample.Root,"preview",edit));
+                cloth.SetTextureOffset("_MetallicGlossMap",Vector2.zero);
+                metal["channel"]="b";
+                Assert.Throws<ArgumentException>(()=>Run(sample.Root,"preview",edit));
+                q["linked"]=new JArray("_BumpMap");
+                Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(sample.Root,q.ToString()));
+                AssertShared();
+            }
+            finally
+            {
+                Undo.RevertAllDownToGroup(group);
+                Object.DestroyImmediate(baseMap); Object.DestroyImmediate(data);
+            }
+        }
+
         private JObject TextureRequest()=>new JObject { ["mode"]="character", ["action"]="texture",
             ["renderer"]=".", ["slot"]=1, ["material"]="Cloth", ["rect"]=new JArray(0,0,2,1) };
 

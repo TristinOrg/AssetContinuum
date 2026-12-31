@@ -53,7 +53,7 @@ namespace SceneReplay.Unity.Editor
 
         internal static Texture2D ColorCopy(Texture2D source,Color32[] pixels)
         {
-            var copy=new Texture2D(source.width,source.height,TextureFormat.RGBA32,source.mipmapCount>1,false);
+            var copy=new Texture2D(source.width,source.height,TextureFormat.RGBA32,source.mipmapCount>1,!source.isDataSRGB);
             try
             {
                 copy.wrapModeU=source.wrapModeU;

@@ -30,14 +30,14 @@ namespace SceneReplay.Unity.Editor
                 throw Error("GPU required for non-readable textures.");
             var prior=RenderTexture.active;
             bool srgb=GL.sRGBWrite;
-            var rt=RenderTexture.GetTemporary(map.width,map.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var rt=RenderTexture.GetTemporary(map.width,map.height,0,RenderTextureFormat.ARGB32,map.isDataSRGB ? RenderTextureReadWrite.sRGB : RenderTextureReadWrite.Linear);
             Texture2D copy=null;
             try
             {
-                GL.sRGBWrite=QualitySettings.activeColorSpace==ColorSpace.Linear;
+                GL.sRGBWrite=map.isDataSRGB && QualitySettings.activeColorSpace==ColorSpace.Linear;
                 Graphics.Blit(map,rt);
                 RenderTexture.active=rt;
-                copy=new Texture2D(map.width,map.height,TextureFormat.RGBA32,false);
+                copy=new Texture2D(map.width,map.height,TextureFormat.RGBA32,false,!map.isDataSRGB);
                 copy.ReadPixels(new Rect(0,0,map.width,map.height),0,0,false);
                 return copy.GetPixels32();
             }
@@ -79,7 +79,7 @@ namespace SceneReplay.Unity.Editor
                 patch["maxPixels"]?.Type!=JTokenType.Integer || (double)patch["maxPixels"]<1 ||
                 (double)patch["maxPixels"]>16777216)
                 throw Error("Specify rect, digest and a positive maxPixels budget.");
-            UnityVisualReference.Fields(patch,"rect","digest","maxPixels","multiply","near","tolerance","includeZeroAlpha","viewLimits","region","maskDigest");
+            UnityVisualReference.Fields(patch,"rect","digest","maxPixels","multiply","near","tolerance","includeZeroAlpha","viewLimits","region","maskDigest","linked");
             if (patch["includeZeroAlpha"]!=null && patch["includeZeroAlpha"].Type!=JTokenType.Boolean)
                 throw Error("includeZeroAlpha must be a boolean.");
             // Some opaque and cutout shaders pack emission or smoothness in the albedo alpha.
@@ -114,7 +114,7 @@ namespace SceneReplay.Unity.Editor
                     throw Error("Use near with an integer tolerance from 0 to 255.");
                 tolerance=(int)patch["tolerance"];
             }
-            static byte Mul(byte c,byte t)=>(byte)((c*t+127)/255);
+            var changed=patch["linked"]==null ? null : new byte[pixels.Length];
             int count=0,budget=(int)patch["maxPixels"];
             long distance=0;
             int stride=map.width;
@@ -125,39 +125,58 @@ namespace SceneReplay.Unity.Editor
                 var c=pixels[i];
                 if (!includeZero && c.a==0 || selective && (Math.Abs(c.r-near.r)>tolerance ||
                     Math.Abs(c.g-near.g)>tolerance || Math.Abs(c.b-near.b)>tolerance)) continue;
-                var next=new Color32(Mul(c.r,tint.r),Mul(c.g,tint.g),Mul(c.b,tint.b),c.a);
+                var next=Multiply(c,tint);
                 int delta=Math.Abs(next.r-c.r)+Math.Abs(next.g-c.g)+Math.Abs(next.b-c.b);
                 if (delta==0) continue;
                 if (++count>budget) throw Error("Change exceeds maxPixels.");
                 distance+=delta;
                 pixels[i]=next;
+                if (changed!=null) changed[i]=1;
             }
             if (count==0) throw Error("No eligible albedo texels changed.");
             string digest=Digest(map,pixels);
             report["patch"]=new JObject { ["changedPixels"]=count,["includeZeroAlpha"]=includeZero,["rect"]=patch["rect"],["property"]=key,
                 ["before"]=patch["digest"],["after"]=digest,["rgbMaeChanged"]=distance/(3.0*count),
                 ["scope"]="Base level only. Repeated UVs share texels. Mipmaps are regenerated." };
+            var linked=changed==null ? null : UnityLinkedMaps.Prepare(view,map,key,patch["linked"],changed,
+                tint,(string)patch["digest"],digest,(JObject)report["patch"]);
             return copy=>
             {
-                var image=UnitySurfaceStyle.ColorCopy(map,pixels);
-                Undo.RegisterCreatedObjectUndo(image,"Create private albedo");
-                image.name=map.name+" (SceneReplay)";
+                var image=PrivateCopy(map,pixels,digest);
                 copy.SetTexture(key,image);
                 copy.SetOverrideTag(PatchTag,digest);
-                if (Digest(image,image.GetPixels32())!=digest) throw Error("Texture readback mismatch.");
+                linked?.Invoke(copy,image);
             };
+        }
+
+        internal static Color32 Multiply(Color32 c,Color32 tint)
+        {
+            static byte Mul(byte a,byte b)=>(byte)((a*b+127)/255);
+            return new Color32(Mul(c.r,tint.r),Mul(c.g,tint.g),Mul(c.b,tint.b),c.a);
+        }
+
+        internal static Texture2D PrivateCopy(Texture2D map,Color32[] pixels,string digest)
+        {
+            var image=UnitySurfaceStyle.ColorCopy(map,pixels);
+            Undo.RegisterCreatedObjectUndo(image,"Create private texture");
+            image.name=map.name+" (SceneReplay)";
+            if (image.isDataSRGB!=map.isDataSRGB || Digest(image,image.GetPixels32())!=digest)
+                throw Error("Texture readback mismatch.");
+            return image;
         }
 
         const string PatchTag="SceneReplayAlbedoDigest";
 
-        // Only the reviewed base map may cross the normal transient-asset save guard.
+        // Only reviewed properties with unchanged pixels may cross the transient-asset guard.
         internal static bool IsPatch(Material material,int property,Texture texture)
         {
-            string digest=material.GetTag(PatchTag,false,"");
+            bool main=UnityCharacterSurfaces.MainTexture(material) is string key && Shader.PropertyToID(key)==property;
+            string tag=main ? PatchTag : UnityLinkedMaps.Tag(material,property);
+            if (tag==null) return false;
+            string digest=material.GetTag(tag,false,"");
             return digest.Length>0 && texture is Texture2D image && image.isReadable &&
-                image.format==TextureFormat.RGBA32 && image.isDataSRGB && image.width<=4096 && image.height<=4096 &&
-                UnityCharacterSurfaces.MainTexture(material) is string key && Shader.PropertyToID(key)==property &&
-                Digest(image,image.GetPixels32())==digest;
+                image.format==TextureFormat.RGBA32 && (!main || image.isDataSRGB) &&
+                image.width<=4096 && image.height<=4096 && Digest(image,image.GetPixels32())==digest;
         }
 
         static string Thumbnail(Color32[] pixels,int stride,RectInt rect)
@@ -242,6 +261,8 @@ namespace SceneReplay.Unity.Editor
                     ["meanRgbNonzeroAlpha"]=visible==0 ? null:new JArray(r/visible,g/visible,b/visible),
                     ["zeroAlphaTexels"]=rect.width*rect.height-visible,
                     ["scope"]="Bottom-left texture origin. Alpha may encode data. UV reuse can affect multiple surfaces." };
+                if (request["linked"]!=null)
+                    result["linked"]=UnityLinkedMaps.Inspect(view,map,key,request["linked"],(string)result["digest"]);
                 if (request["region"]!=null)
                 {
                     var atlas=new UnityCharacterAtlas(root,renderer,slot,view,map,key,request["region"]);

@@ -80,7 +80,7 @@ namespace SceneReplay.Unity.Editor
             }
             if (action=="texture")
             {
-                Fields(request,"renderer","slot","material","rect","includeImage","includeBindings","region");
+                Fields(request,"renderer","slot","material","rect","includeImage","includeBindings","region","linked");
                 var (renderer,slot)=UnityCharacterEdits.ResolveSlot(source,request);
                 return UnityTextureRegion.Inspect(source,renderer,slot,request);
             }

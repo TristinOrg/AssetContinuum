@@ -44,19 +44,24 @@ namespace SceneReplay.Unity.Editor
                         materialPath=key;
                     }
                     else AssetDatabase.AddObjectToAsset(copy,key);
+                    var textures=new Dictionary<Texture,Texture>();
                     foreach (int property in source.GetTexturePropertyNameIDs())
                     {
                         var image=source.GetTexture(property);
                         if (!image || AssetDatabase.Contains(image)) continue;
                         if (!UnityTextureRegion.IsPatch(source,property,image))
                             throw new ArgumentException("Unsupported or modified transient texture.");
-                        var stored=UnityEngine.Object.Instantiate(image);
-                        stored.name=image.name;
-                        try { AssetDatabase.AddObjectToAsset(stored,key); }
-                        catch
+                        if (!textures.TryGetValue(image,out var stored))
                         {
-                            if (!AssetDatabase.Contains(stored)) UnityEngine.Object.DestroyImmediate(stored);
-                            throw;
+                            stored=UnityEngine.Object.Instantiate(image);
+                            stored.name=image.name;
+                            try { AssetDatabase.AddObjectToAsset(stored,key); }
+                            catch
+                            {
+                                if (!AssetDatabase.Contains(stored)) UnityEngine.Object.DestroyImmediate(stored);
+                                throw;
+                            }
+                            textures.Add(image,stored);
                         }
                         copy.SetTexture(property,stored);
                         EditorUtility.SetDirty(copy);
@@ -77,7 +82,7 @@ namespace SceneReplay.Unity.Editor
                 var persisted=material.GetTexture(property);
                 if (!persisted || AssetDatabase.GetAssetPath(persisted)!=key ||
                     !UnityTextureRegion.IsPatch(material,property,persisted))
-                    throw new InvalidOperationException("Saved albedo failed content verification.");
+                    throw new InvalidOperationException("Saved texture failed content verification.");
             }
             return copies;
         }
