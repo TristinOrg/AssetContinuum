@@ -8,7 +8,7 @@
 
 **[Roadmap](ROADMAP.md#product-direction)** — Keep modeling in the artist’s chosen tools. Help AI update individual parts and verify that the same Unity prefab still works after reimport.
 
-**[Optional Bob 1.3.3 workflow](Docs/AI/Bob.md)** · Preview a trusted [bench recipe](Samples/bob/bench.pipe), change just one leg, preserve material overrides and reopen the saved assembly. Fit bounded controls against fixed silhouette masks. Rigid scene objects only.
+**[Optional Bob 1.3.3 workflow](Docs/AI/Bob.md)** · Preview a trusted [bench recipe](Samples/bob/bench.pipe), discover a control by tag and change one leg. Reopen the scene and edit the same part on a nested Prefab instance while retaining script references and material overrides. Compare fixed silhouettes and opaque color details separately. Only generated rigid assemblies support these edits.
 
 For characters, start with `{"mode":"character","action":"analyze","compact":true}`. For static scene objects, query `scene/inventory` before using [layout alignment and clearance](Docs/AI/NativeMCP.zh-CN.md#场景装配与预算).
 

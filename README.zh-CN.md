@@ -8,7 +8,7 @@
 
 **[后续方向](ROADMAP.md#product-direction)** 让创作者继续使用熟悉的建模工具，让 AI 在 Unity 中局部更新资产，并验证原有 Prefab 在重导入后仍能正常使用。
 
-**[可选 Bob 1.3.3 工作流](Docs/AI/Bob.md)** · 从[长椅配方](Samples/bob/bench.pipe)试改一条腿，保存场景后继续调整，并保留人工材质。仅支持刚性场景分件，可按固定多视角轮廓搜索授权参数。
+**[可选 Bob 1.3.3 工作流](Docs/AI/Bob.md)** · 从[长椅配方](Samples/bob/bench.pipe)按作者标签找到腿宽，试改一条腿。重开场景后能在嵌套 Prefab 实例上续改，保留脚本引用和材质覆盖。分开检查多视角轮廓与局部纯色细节。仅适用于已绑定的刚性分件。
 
 人物优先用 `{"mode":"character","action":"analyze","compact":true}` 查询可用控制项。场景先用 `scene/inventory` 确认对象，再[对齐静态部件并保护指定邻居](Docs/AI/NativeMCP.zh-CN.md#场景装配与预算)。
 

@@ -52,7 +52,21 @@ Python SDK 可用 `snapshot = await sdk.part_snapshot({"exactName": "Coffee"})` 
 
 ### Bob 刚性配方
 
-沿用 `scenereplay_agent`，先查 `{"mode":"bob","action":"capabilities"}`。清空选择后用 `{"mode":"bob","action":"preview","recipe":"bench","review":true}` 预览。检查 changed 与 revision，再带 ticket 原样改为 apply。保存场景。重启后选中生成根节点用 inspect 查询上次参数，续改仍须重新预览。信任目录、局部保护、固定参考框与留出视角见 [Bob 操作指南](Bob.md)。
+沿用 `scenereplay_agent`，先查 `{"mode":"bob","action":"capabilities"}`。清空选择后用 `{"mode":"bob","action":"preview","recipe":"bench","review":true}` 预览。检查 changed 与 revision，再带 ticket 原样改为 apply。保存场景。重启后选中生成根节点用 inspect 查询上次参数，续改仍须重新预览。
+
+选中已有长椅后，可先查询再指定修改量。
+
+~~~json
+{"mode":"bob","action":"discover","target":"structure"}
+~~~
+
+该标签对应两个控制。选择明确的标签后，以下请求会在当前值基础上增加 1 厘米。
+
+~~~json
+{"mode":"bob","action":"preview","target":"front support width","change":{"unit":"cm","amount":1}}
+~~~
+
+核对 changed 中只有 leftFront。取消用 cancel 加原 ticket，失败后重新预览。仅能更新已绑定刚性 Prefab 实例，不能直接写入源 Prefab。若已加载场景中的脚本字段直接引用旧 Mesh，先处理依赖再更新。信任目录、局部纯色对比、固定参考框与留出视角见 [Bob 操作指南](Bob.md)。
 
 ### 从未知 FBX 选到可编辑部件
 
