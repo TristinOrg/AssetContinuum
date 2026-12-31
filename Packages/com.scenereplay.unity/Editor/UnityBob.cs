@@ -38,11 +38,22 @@ namespace SceneReplay.Unity.Editor
             }
             var watch=Stopwatch.StartNew();
             int timeout=Integer(request["timeout"],20,1,120);
+            if (action=="discover")
+            {
+                Fields(request,"mode","action","target","recipe");
+                var current=binding ? Parse(binding.revision):null;
+                string sourceId=(string)request["recipe"]??(string)current?["source"];
+                var metadata=Parse(Encoding.UTF8.GetString(BobCli.Source(sourceId,".json")).TrimStart('\uFEFF'));
+                var definitions=(JObject)metadata["parameters"];
+                var matches=BobControls.Discover(definitions,(string)request["target"]);
+                return new JObject { ["matches"]=matches,["controls"]=definitions,
+                    ["values"]=current!=null && sourceId==(string)current["source"] ? current["values"]:null };
+            }
             var cli=new BobCli(timeout,cancellation);
             if (action=="capabilities") return new JObject { ["version"]=cli.Version,["format"]="rigid scene OBJ",
                 ["parameters"]="numeric --set",["units"]="metres",["axes"]="X,Z,Y",["skinning"]=false,["views"]=new JArray("front","right","top","iso"),["additionalHoldout"]="back" };
             if (action is not ("preview" or "apply")) throw new ArgumentException("Use capabilities, inspect, preview or apply.");
-            Fields(request,"mode","action","recipe","values","timeout","ticket","locked","reference","holdout","budget","resolution","review","search","region");
+            Fields(request,"mode","action","recipe","values","timeout","ticket","locked","reference","holdout","budget","resolution","review","search","region","target","change");
             if (selection && !binding || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("Clear selection for creation or select a generated root in Edit Mode.");
             if (action=="apply" && (ticket==null || ticket!=(string)request["ticket"]))
@@ -56,20 +67,20 @@ namespace SceneReplay.Unity.Editor
             Fields(spec,"parameters","colors","additions");
             var defs=(JObject)spec["parameters"]??throw new ArgumentException("Missing parameters.");
             var values=new JObject();
-            var edits=(JObject)request["values"]??new JObject();
+            var keysInScope=BobControls.Discover(defs,(string)request["target"]);
+            var edits=BobControls.Edit(defs,request,previous,keysInScope);
             var locked=new HashSet<string>(((JArray)request["locked"]??new JArray()).Values<string>());
             var allowed=new HashSet<string>();
             if (previous==null && locked.Count!=0) throw new ArgumentException("Locks require a prior revision.");
             if (previous!=null && locked.Any(idOrKey=>!((JObject)previous["objects"]).Properties().Any(
                 p=>p.Name==idOrKey || BobGeometry.Part(p.Name)==idOrKey)))
                 throw new ArgumentException("Unknown locked ID.");
-            if (edits.Properties().Any(p=>defs[p.Name]==null)) throw new ArgumentException("Unknown override.");
+            if (edits.Properties().Any(p=>!keysInScope.Values<string>().Contains(p.Name))) throw new ArgumentException("Unknown override.");
             string[] Scope(string key)=>((JArray)defs[key]["objects"]).Values<string>().ToArray();
             if (defs.Count>128) throw new ArgumentException("At most 128 controls per recipe.");
             foreach (var p in defs.Properties())
             {
                 var def=(JObject)p.Value;
-                Fields(def,"min","max","default","objects","step","description");
                 if (!BobCli.Identifier(p.Name) || Scope(p.Name).Length==0) throw new ArgumentException("Invalid control.");
                 float low=Number(def["min"],-100000,100000), high=Number(def["max"],low,100000);
                 Number(def["default"],low,high);
@@ -134,7 +145,7 @@ namespace SceneReplay.Unity.Editor
                         var residual=UnityVisualPlanner.Residual(frame,measured);
                         float Priority(string key)=>Scope(key).Select(BobGeometry.Part).Distinct()
                             .Sum(part=>best.Parts.TryGetValue(part,out var f)?residual(f.GetComponent<MeshRenderer>().bounds):0);
-                        var keys=defs.Properties().Where(p=>p.Value["step"]!=null && !Scope(p.Name).Any(Locked))
+                        var keys=defs.Properties().Where(p=>keysInScope.Values<string>().Contains(p.Name) && p.Value["step"]!=null && !Scope(p.Name).Any(Locked))
                             .Select(p=>p.Name).OrderByDescending(Priority).ToArray();
                         bool improved=false;
                         foreach (string key in keys)
@@ -191,6 +202,8 @@ namespace SceneReplay.Unity.Editor
                 // Rebase the winning delta on the live assembly, not on the previous trial.
                 best.Rebase(previous);
                 best.CheckTargets(binding);
+                if (request["change"]!=null && best.Changes.Count==0)
+                    throw new InvalidOperationException("Control produced no measurable geometry change.");
                 report["revision"]=best.Revision;
                 report["intent"]=UnityModelRecipe.Generated("bob",id,(JObject)best.Revision["values"]);
                 report["changed"]=best.Changes;

@@ -116,7 +116,14 @@ public static class BobPrefabSmoke
         EditorSceneManager.OpenScene("Assets/Fixture.unity");
         Verify(.1f);
         var selected=GameObject.Find("selected");
-        Edit(selected,.08f);
+        var r=JObject.Parse("{'action':'discover','target':'structure'}");
+        Check(((JArray)UnityBob.Run(selected,r)["matches"]).Count==2,"Must surface ambiguity");
+        r=JObject.Parse("{'action':'preview','target':'front support width','change':{'unit':'cm','amount':-2}}");
+        var preview=UnityBob.Run(selected,r);
+        Check(preview["changed"].Count()==1 && (string)preview["changed"][0]=="leftFront","Semantic scope");
+        r["ticket"]=preview["ticket"];
+        r["action"]="apply";
+        UnityBob.Run(selected,r);
         Verify(.08f);
         Undo.PerformUndo();
         Verify(.1f);
