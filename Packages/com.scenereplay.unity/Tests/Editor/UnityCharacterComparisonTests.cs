@@ -48,6 +48,34 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void LightRigIsSharedByBothRowsAndControlWithoutChangingTheScene()
+        {
+            var root=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            string path=UnityEditor.AssetDatabase.GenerateUniqueAssetPath("Assets/LitCompare.prefab");
+            int scenes=EditorSceneManager.previewSceneCount;
+            try
+            {
+                UnityEditor.PrefabUtility.SaveAsPrefabAsset(root,path);
+                Newtonsoft.Json.Linq.JObject Render(string light)=>UnityModelAgent.Run(root,
+                    "{'mode':'character','action':'compare','candidate':'"+path+"','includeImage':true,"+
+                    "'viewLimits':{'front':{}},'lighting':"+light+"}");
+                Assert.Throws<ArgumentException>(()=>Render("'unknown'"));
+                Assert.Throws<ArgumentException>(()=>Render("false"));
+                if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
+                var images=new System.Collections.Generic.HashSet<string>();
+                foreach (var rig in new[]{"studio","warm","cool"})
+                {
+                    var report=Render("'"+rig+"'");
+                    Assert.AreEqual(rig,(string)report["lighting"]);
+                    Assert.IsTrue((bool)report["verified"]);
+                    Assert.IsTrue(images.Add((string)report["imageBase64"]));
+                }
+                Assert.AreEqual(scenes,EditorSceneManager.previewSceneCount);
+            }
+            finally { Object.DestroyImmediate(root); UnityEditor.AssetDatabase.DeleteAsset(path); }
+        }
+
+        [Test]
         public void ExcludesShadowProxiesAndRejectsUnresolvedDisplayGeometry()
         {
             if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");

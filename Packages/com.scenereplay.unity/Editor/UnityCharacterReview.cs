@@ -50,7 +50,7 @@ namespace SceneReplay.Unity.Editor
 
         internal static JObject Capture(GameObject root,string view,Transform[] joints=null,
             Pose[] before=null,Pose[] after=null,GameObject candidate=null,bool includeImage=true,
-            UnityCharacterLayers layers=null,PaintCheck paint=null,JObject limits=null)
+            UnityCharacterLayers layers=null,PaintCheck paint=null,JObject limits=null,string lighting="studio")
         {
             var rig=UnityCharacterRig.Resolve(root);
             Transform Joint(Bone key)=>rig.TryGetValue(key,out var t) ? t : null;
@@ -232,9 +232,23 @@ namespace SceneReplay.Unity.Editor
                     light.transform.SetParent(cam.transform,false);
                     light.transform.localRotation=Quaternion.LookRotation(direction);
                 }
-                LightAt(new Vector3(.58f,-.56f,1),new Color(1,.974f,.947f),.84f);
-                LightAt(new Vector3(-.85f,-.08f,.6f),new Color(.85f,.89f,1),.14f);
-                LightAt(new Vector3(-.3f,-.75f,-1),new Color(.88f,.937f,1),.22f);
+                // Camera-relative rigs keep the light fixed for each baseline/candidate pair.
+                if (lighting=="warm")
+                {
+                    LightAt(new Vector3(.93f,-.44f,.35f),new Color(1,.73f,.48f),1.05f);
+                    LightAt(new Vector3(-.5f,-.28f,.75f),new Color(.81f,.91f,1),.22f);
+                }
+                else if (lighting=="cool")
+                {
+                    LightAt(new Vector3(-.86f,-.8f,.51f),new Color(.57f,.77f,1),.84f);
+                    LightAt(new Vector3(.32f,-.36f,-1),new Color(.8f,.91f,1),.68f);
+                }
+                else
+                {
+                    LightAt(new Vector3(.58f,-.56f,1),new Color(1,.974f,.947f),.84f);
+                    LightAt(new Vector3(-.85f,-.08f,.6f),new Color(.85f,.89f,1),.14f);
+                    LightAt(new Vector3(-.3f,-.75f,-1),new Color(.88f,.937f,1),.22f);
+                }
                 // Use the same pixel centers for both subjects, patch validation and the unchanged control.
                 // Multisampled edges were unstable across otherwise identical draws on the graphics test rig.
                 bool guarded=paint!=null || limits!=null;

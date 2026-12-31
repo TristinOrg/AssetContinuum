@@ -192,6 +192,8 @@
 
 **前期回归**　Unity 2022.3.62f3 图形模式 EditMode 1170/1170，跨进程角色及 agent smoke、Bob 嵌套 Prefab 往返通过。Python 78/78，仓库检查通过。接口为编辑器内 UnityModelAgent，未测 MCP 传输。
 
+- **P366–370 · 材质照明复核**　`character/compare` 支持 studio、warm、cool。复用现有同机位对照和未改控制组。图形专项 7/7，三套灯光在同球体上确有不同图像，同光源的 A/A 均通过。只覆盖受控灯组，下一步复用骨架采样检查动作下的局部变化。
+
 ### Bob 续改与独立复测
 
 - **P336–350 · 层级与实例**　Unity 2022.3 + Bob 1.3.3 已验证同名分件、旋转及非均匀缩放父节点、嵌套 Variant 两个实例、材质覆盖、外部组件引用、未选碰撞体、Undo/Redo、重导入及第二进程续改。仅更新实例 MeshFilter，不修改源 Prefab。影响绑定碰撞体或给实例增件时拒绝。用 `--bob-prefab` 复测。

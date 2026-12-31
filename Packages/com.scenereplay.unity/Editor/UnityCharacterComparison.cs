@@ -17,7 +17,10 @@ namespace SceneReplay.Unity.Editor
             if (audit) UnityCharacterAgent.Fields(request,"candidate");
             else if (appearance) UnityCharacterAgent.Fields(request,"candidate","includeImage",
                 "baselineHair","candidateHair","baselineEyes","candidateEyes");
-            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage","viewLimits");
+            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage","viewLimits","lighting");
+            if (request["lighting"] is JToken rig && (rig.Type!=JTokenType.String ||
+                (string)rig is not ("studio" or "warm" or "cool")))
+                throw new ArgumentException("shape.character.compare: expected studio, warm or cool lighting.");
             if (request["viewLimits"]!=null && (request["viewLimits"] is not JObject spec || spec.Count==0))
                 throw UnityTextureRegion.Error("Expected at least one guarded comparison view.");
             if (request["candidate"]?.Type!=JTokenType.String ||
@@ -37,7 +40,8 @@ namespace SceneReplay.Unity.Editor
                 return report;
             }
             return Capture(source,candidate,appearance ? "portrait" : (string)request["view"]??"turnaround",
-                (bool?)request["includeImage"]??false,appearance ? new UnityCharacterLayers(request) : null,(JObject)request["viewLimits"]);
+                (bool?)request["includeImage"]??false,appearance ? new UnityCharacterLayers(request) : null,(JObject)request["viewLimits"],
+                (string)request["lighting"]??"studio");
         }
 
         internal static string AssetPath(JToken token)
@@ -62,7 +66,7 @@ namespace SceneReplay.Unity.Editor
         }
 
         private static JObject Capture(GameObject baseline,GameObject candidate,string view,bool includeImage,
-            UnityCharacterLayers layers,JObject limits=null)
+            UnityCharacterLayers layers,JObject limits=null,string lighting="studio")
         {
             if (view is not ("turnaround" or "portrait"))
                 throw new ArgumentException("shape.character.compare: expected turnaround or portrait.");
@@ -80,10 +84,11 @@ namespace SceneReplay.Unity.Editor
                 }
                 var source=Resolve(baseline);
                 var report=UnityCharacterReview.Capture(source,view,candidate:Resolve(candidate),
-                    includeImage:includeImage,layers:layers,limits:limits);
+                    includeImage:includeImage,layers:layers,limits:limits,lighting:lighting);
+                if (layers==null) report["lighting"]=lighting;
                 if (limits==null) return report;
                 // An A/A pair measures noise. Never subtract it from the raw difference or relax the caller's budget.
-                var control=UnityCharacterReview.Capture(source,view,candidate:Resolve(baseline),includeImage:false,limits:limits);
+                var control=UnityCharacterReview.Capture(source,view,candidate:Resolve(baseline),includeImage:false,limits:limits,lighting:lighting);
                 report["controlMetrics"]=control["metrics"];
                 bool stable=control["metrics"].All(m=>limits[(string)m["view"]]==null || (int)m["changedPixels"]==0);
                 report["controlStable"]=stable;
