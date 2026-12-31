@@ -26,9 +26,9 @@ namespace SceneReplay.Unity.Editor
         private static Job current;
 
         // Integral images keep candidate ranking linear in the number of renderers.
-        private static Func<Bounds,float> Residual(Target frame,Evaluation initial)
+        internal static Func<Bounds,float> Residual(Target frame,Evaluation initial)
         {
-            const int stride=Size+1;
+            int Size=frame.resolution, stride=Size+1;
             var tables=new int[4][];
             for (int view=1;view<=3;view++)
             {

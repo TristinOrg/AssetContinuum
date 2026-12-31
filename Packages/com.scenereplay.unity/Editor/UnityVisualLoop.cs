@@ -60,7 +60,7 @@ namespace SceneReplay.Unity.Editor
         }
 
         private static Evaluation Observe(GameObject root,Target frame)=>
-            frame.Evaluate(new UnityReviewRender(root,Size,true));
+            frame.Evaluate(new UnityReviewRender(root,frame.resolution,true));
 
         // Geometry writes can also update matching MeshColliders. Their associations are separate
         // from the visual selection stamp, so protect against changes to them before applying too.
@@ -76,7 +76,7 @@ namespace SceneReplay.Unity.Editor
 
         // Score a withheld view only after search. Its pixels must never reach the ranking,
         // the initial dimension estimate, the step selector or the stopping condition.
-        private sealed class Validation
+        internal sealed class Validation
         {
             internal readonly Target Training,Full;
             internal readonly JObject TrainingReference;
@@ -85,11 +85,11 @@ namespace SceneReplay.Unity.Editor
             private readonly Evaluation initial;
             private JObject accepted;
 
-            internal Validation(GameObject root,JObject request,float minimum)
+            internal Validation(GameObject root,JObject request,float minimum,int resolution=Size)
             {
                 this.minimum=minimum;
                 var reference=request["reference"] as JObject;
-                Full=new Target(reference);
+                Full=new Target(reference,resolution);
                 if (request["holdout"]==null) { Training=Full; TrainingReference=reference; return; }
                 if (request["holdout"].Type!=JTokenType.String)
                     throw new ArgumentException("shape.loop.holdout: choose a supplied view.");
@@ -98,7 +98,7 @@ namespace SceneReplay.Unity.Editor
                 if (!((JObject)training["views"]).Remove(view))
                     throw new ArgumentException("shape.loop.holdout: choose a supplied view.");
                 TrainingReference=training;
-                Training=new Target(training);
+                Training=new Target(training,resolution);
                 initial=Observe(root,Full);
             }
 
