@@ -16,7 +16,7 @@ public static class AtlasTrial
         if (!value) throw new InvalidOperationException(message);
     }
 
-    static Color32[] Pixels(Texture2D t)
+    internal static Color32[] Pixels(Texture2D t)
     {
         if (t.isReadable) return t.GetPixels32();
         var prior=RenderTexture.active;

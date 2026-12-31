@@ -5,6 +5,9 @@ using UnityEngine;
 
 internal static class CheckedAtlas
 {
+    public static string Save(GameObject instance)=>
+        (string)UnityModelAgent.Run(instance,"{'mode':'character','action':'save'}")["prefab"];
+
     public static Action Plan(GameObject root,string path,int slot,string name,RectInt rect,Color32 tint,int budget)
     {
         JObject Run(JObject body)=>UnityModelAgent.Run(root,body.ToString());
