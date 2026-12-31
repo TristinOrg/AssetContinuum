@@ -17,7 +17,7 @@ namespace SceneReplay.Unity.Editor
             if (audit) UnityCharacterAgent.Fields(request,"candidate");
             else if (appearance) UnityCharacterAgent.Fields(request,"candidate","includeImage",
                 "baselineHair","candidateHair","baselineEyes","candidateEyes");
-            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage","viewLimits","lighting");
+            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage","viewLimits","lighting","pose");
             if (request["lighting"] is JToken rig && (rig.Type!=JTokenType.String ||
                 (string)rig is not ("studio" or "warm" or "cool")))
                 throw new ArgumentException("shape.character.compare: expected studio, warm or cool lighting.");
@@ -41,7 +41,7 @@ namespace SceneReplay.Unity.Editor
             }
             return Capture(source,candidate,appearance ? "portrait" : (string)request["view"]??"turnaround",
                 (bool?)request["includeImage"]??false,appearance ? new UnityCharacterLayers(request) : null,(JObject)request["viewLimits"],
-                (string)request["lighting"]??"studio");
+                (string)request["lighting"]??"studio",request["pose"]);
         }
 
         internal static string AssetPath(JToken token)
@@ -66,12 +66,25 @@ namespace SceneReplay.Unity.Editor
         }
 
         private static JObject Capture(GameObject baseline,GameObject candidate,string view,bool includeImage,
-            UnityCharacterLayers layers,JObject limits=null,string lighting="studio")
+            UnityCharacterLayers layers,JObject limits=null,string lighting="studio",JToken pose=null)
         {
             if (view is not ("turnaround" or "portrait"))
                 throw new ArgumentException("shape.character.compare: expected turnaround or portrait.");
             if (!baseline || !candidate || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new ArgumentException("shape.character.compare: provide two characters in Edit Mode.");
+            AnimationClip clip=null;
+            float seconds=0;
+            if (pose!=null)
+            {
+                if (pose is not JObject options || options.Count!=2 ||
+                    options["seconds"]?.Type is not (JTokenType.Float or JTokenType.Integer) || view!="turnaround")
+                    throw new ArgumentException("shape.character.compare: pose requires turnaround, clip and seconds.");
+                clip=UnityCharacterPlaybackRequest.ResolveClip(options["clip"]);
+                double time=(double)options["seconds"];
+                if (clip.legacy || clip.length<=0 || !double.IsFinite(time) || time<0 || time>clip.length)
+                    throw new ArgumentException("shape.character.compare: use a non-legacy clip and time within its duration.");
+                seconds=(float)time;
+            }
             var scene=EditorSceneManager.NewPreviewScene();
             try
             {
@@ -84,11 +97,14 @@ namespace SceneReplay.Unity.Editor
                 }
                 var source=Resolve(baseline);
                 var report=UnityCharacterReview.Capture(source,view,candidate:Resolve(candidate),
-                    includeImage:includeImage,layers:layers,limits:limits,lighting:lighting);
+                    includeImage:includeImage,layers:layers,limits:limits,lighting:lighting,clip:clip,seconds:seconds);
+                if (clip) report["pose"]=new JObject { ["path"]=AssetDatabase.GetAssetPath(clip),
+                    ["name"]=clip.name,["seconds"]=seconds,["humanoid"]=clip.humanMotion };
                 if (layers==null) report["lighting"]=lighting;
                 if (limits==null) return report;
                 // An A/A pair measures noise. Never subtract it from the raw difference or relax the caller's budget.
-                var control=UnityCharacterReview.Capture(source,view,candidate:Resolve(baseline),includeImage:false,limits:limits,lighting:lighting);
+                var control=UnityCharacterReview.Capture(source,view,candidate:Resolve(baseline),
+                    includeImage:false,limits:limits,lighting:lighting,clip:clip,seconds:seconds);
                 report["controlMetrics"]=control["metrics"];
                 bool stable=control["metrics"].All(m=>limits[(string)m["view"]]==null || (int)m["changedPixels"]==0);
                 report["controlStable"]=stable;

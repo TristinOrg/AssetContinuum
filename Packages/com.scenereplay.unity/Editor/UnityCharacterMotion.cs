@@ -120,6 +120,12 @@ namespace SceneReplay.Unity.Editor
             if (clip.legacy || clip.length<=0 || !double.IsFinite(time) || time<0 || time>(playback ? 30 : clip.length))
                 throw Invalid(playback ? "use a non-legacy clip and 0 to 30 seconds from controller entry." :
                     "use a non-legacy clip and a time within its duration.");
+            RequireBindings(animator,clip);
+            return (animator,clip);
+        }
+
+        private static void RequireBindings(Animator animator,AnimationClip clip)
+        {
             if (clip.humanMotion && !(animator.avatar && animator.avatar.isValid && animator.avatar.isHuman))
                 throw Invalid("a humanoid clip requires a valid Humanoid avatar.");
             // A Playable can advance normally while every curve targets a missing hierarchy.
@@ -131,7 +137,26 @@ namespace SceneReplay.Unity.Editor
             foreach (var path in tracks)
                 if (!string.IsNullOrEmpty(path) && !animator.transform.Find(path))
                     throw Invalid("missing Transform track target: "+path);
-            return (animator,clip);
+        }
+
+        // Animation is evaluated only on the private skeleton. Material, visibility and
+        // BlendShape curves cannot be silently ignored in a material comparison.
+        internal static System.Collections.Generic.Dictionary<Transform,Pose> SampleSurfacePose(
+            GameObject subject,AnimationClip clip,float seconds)
+        {
+            var animators=subject.GetComponentsInChildren<Animator>().Where(a=>a.enabled).ToArray();
+            if (animators.Length!=1) throw Invalid("expected one enabled Animator for a posed comparison.");
+            var animator=animators[0];
+            RequireBindings(animator,clip);
+            if (AnimationUtility.GetObjectReferenceCurveBindings(clip).Length!=0 ||
+                AnimationUtility.GetCurveBindings(clip).Any(b=>b.type!=typeof(Transform) && b.type!=typeof(Animator)))
+                throw Invalid("posed comparison requires a skeletal clip.");
+            var joints=animator.GetComponentsInChildren<Transform>(true);
+            var poses=Sample(animator,clip,seconds,joints,null);
+            var map=joints.Select((joint,i)=>(joint,i)).ToDictionary(x=>x.joint,x=>poses[x.i]);
+            // Keep the original root placement and scale in the shared camera frame.
+            map.Remove(animator.transform);
+            return map;
         }
 
         private static JToken[] Samples(GameObject root,JToken options)

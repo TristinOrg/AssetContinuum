@@ -50,7 +50,8 @@ namespace SceneReplay.Unity.Editor
 
         internal static JObject Capture(GameObject root,string view,Transform[] joints=null,
             Pose[] before=null,Pose[] after=null,GameObject candidate=null,bool includeImage=true,
-            UnityCharacterLayers layers=null,PaintCheck paint=null,JObject limits=null,string lighting="studio")
+            UnityCharacterLayers layers=null,PaintCheck paint=null,JObject limits=null,string lighting="studio",
+            AnimationClip clip=null,float seconds=0)
         {
             var rig=UnityCharacterRig.Resolve(root);
             Transform Joint(Bone key)=>rig.TryGetValue(key,out var t) ? t : null;
@@ -101,6 +102,7 @@ namespace SceneReplay.Unity.Editor
                         var rotation=root.transform.rotation*Quaternion.Inverse(subject.transform.rotation);
                         group.transform.SetPositionAndRotation(origin-rotation*subject.transform.position,rotation);
                     }
+                    var sample=clip ? UnityCharacterMotion.SampleSurfacePose(subject,clip,seconds) : null;
                     var proxies=new Dictionary<Transform,Transform>();
                     Transform Proxy(Transform source)
                     {
@@ -108,11 +110,18 @@ namespace SceneReplay.Unity.Editor
                         if (proxies.TryGetValue(source,out var t)) return t;
                         t=New("Joint").transform;
                         t.SetParent(Proxy(source.parent),false);
+                        Pose value=default;
+                        bool posed=sample!=null && sample.TryGetValue(source,out value);
                         if (pose!=null && indices.TryGetValue(source,out int index))
                         {
-                            t.localPosition=pose[index].position;
-                            t.localRotation=pose[index].rotation;
-                            t.localScale=pose[index].scale;
+                            value=pose[index];
+                            posed=true;
+                        }
+                        if (posed)
+                        {
+                            t.localPosition=value.position;
+                            t.localRotation=value.rotation;
+                            t.localScale=value.scale;
                         }
                         else UnityCharacterSkeleton.CopyLocal(source,t);
                         proxies.Add(source,t);
@@ -137,7 +146,7 @@ namespace SceneReplay.Unity.Editor
                             throw Error("missing or unsupported material on "+source.name);
                         if (skin)
                         {
-                            if (pose!=null)
+                            if (pose!=null || sample!=null)
                             {
                                 // Bake the isolated skeleton, never apply a sampled pose to the live character.
                                 var copy=New("Skin").AddComponent<SkinnedMeshRenderer>();

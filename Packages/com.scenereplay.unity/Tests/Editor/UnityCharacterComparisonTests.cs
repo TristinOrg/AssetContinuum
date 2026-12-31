@@ -76,6 +76,50 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void PoseSamplesBothCopiesWithoutWritingTheSourceAndRejectsUnboundTracks()
+        {
+            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");
+            var root=new GameObject("Actor",typeof(Animator));
+            var arm=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+            arm.SetParent(root.transform,false);
+            var body=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+            body.name="Body";
+            body.SetParent(root.transform,false);
+            body.localScale=Vector3.one*1.5f;
+            string path=UnityEditor.AssetDatabase.GenerateUniqueAssetPath("Assets/PoseCompare.prefab");
+            string motion=UnityEditor.AssetDatabase.GenerateUniqueAssetPath("Assets/Reach.anim");
+            int scenes=EditorSceneManager.previewSceneCount;
+            try
+            {
+                var clip=new AnimationClip();
+                UnityEditor.AssetDatabase.CreateAsset(clip,motion);
+                void Curve(string target)=>UnityEditor.AnimationUtility.SetEditorCurve(clip,
+                    UnityEditor.EditorCurveBinding.FloatCurve(target,typeof(Transform),"m_LocalPosition.x"),
+                    AnimationCurve.Linear(0,0,1,2));
+                Curve("Cube");
+                UnityEditor.PrefabUtility.SaveAsPrefabAsset(root,path);
+                Newtonsoft.Json.Linq.JObject Compare(string value)=>UnityModelAgent.Run(root,
+                    "{'mode':'character','action':'compare','candidate':'"+path+"','lighting':'warm',"+
+                    "'viewLimits':{'front':{}},'pose':{'clip':{'path':'"+motion+"'},'seconds':"+value+"}}");
+                Assert.Throws<ArgumentException>(()=>Compare("1.1"));
+                var first=Compare("0");
+                var last=Compare("1");
+                Assert.IsTrue((bool)last["verified"]);
+                Assert.Greater((float)last["span"],(float)first["span"]+1);
+                Assert.AreEqual(Vector3.zero,arm.localPosition);
+                Curve("Ghost");
+                StringAssert.Contains("missing Transform",Assert.Throws<ArgumentException>(()=>Compare("0")).Message);
+                Assert.AreEqual(scenes,EditorSceneManager.previewSceneCount);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                UnityEditor.AssetDatabase.DeleteAsset(path);
+                UnityEditor.AssetDatabase.DeleteAsset(motion);
+            }
+        }
+
+        [Test]
         public void ExcludesShadowProxiesAndRejectsUnresolvedDisplayGeometry()
         {
             if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");

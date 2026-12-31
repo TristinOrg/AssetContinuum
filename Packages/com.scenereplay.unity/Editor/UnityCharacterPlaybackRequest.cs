@@ -40,7 +40,7 @@ namespace SceneReplay.Unity.Editor
                 Index(o["blockerSlot"]),o["tips"]?.Select(Index).ToArray());
         }
 
-        private static AnimationClip ResolveClip(JToken value)
+        internal static AnimationClip ResolveClip(JToken value)
         {
             if (value is not JObject o || o.Properties().Any(p=>p.Name is not ("path" or "name")) ||
                 o["name"]!=null && o["name"].Type!=JTokenType.String)
@@ -48,7 +48,7 @@ namespace SceneReplay.Unity.Editor
             var clips=AssetDatabase.LoadAllAssetsAtPath(UnityCharacterComparison.AssetPath(o["path"]))
                 .OfType<AnimationClip>().Where(c=>!c.name.StartsWith("__preview__",StringComparison.Ordinal) &&
                     (o["name"]==null || (string)o["name"]==c.name)).ToArray();
-            if (clips.Length!=1) throw Invalid("missing or ambiguous Humanoid clip, specify its exact name.");
+            if (clips.Length!=1) throw Invalid("missing or ambiguous clip, specify its exact name.");
             return clips[0];
         }
 
