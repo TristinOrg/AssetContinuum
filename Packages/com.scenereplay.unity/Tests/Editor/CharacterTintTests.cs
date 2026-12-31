@@ -60,6 +60,55 @@ namespace SceneReplay.Unity.Tests
             finally { cloth.mainTexture=null; Object.DestroyImmediate(image); }
         }
 
+        [Test]
+        public void AtlasProtectsOtherBonesAcrossRepeatedTilesAndRejectsChangedUv()
+        {
+            var image=new Texture2D(32,32,TextureFormat.RGBA32,false);
+            int group=Undo.GetCurrentGroup();
+            try
+            {
+                image.wrapMode=TextureWrapMode.Repeat;
+                var pixels=new Color32[1024];
+                Array.Fill(pixels,new Color32(255,255,255,255));
+                image.SetPixels32(pixels); image.Apply();
+                cloth.mainTexture=image;
+                sample.Mesh.subMeshCount=1;
+                sample.Mesh.triangles=new[]{0,1,2,3,4,5};
+                sample.Skin.sharedMaterials=new[]{cloth};
+                var uv=new[]{new Vector2(.25f,.25f),new Vector2(.5f,.25f),new Vector2(.25f,.5f),
+                    new Vector2(-1,0),new Vector2(0,0),new Vector2(-1,1)};
+                sample.Mesh.uv=uv;
+                var q=TextureRequest(); q["slot"]=0; q.Remove("rect"); q["region"]="head"; q["includeImage"]=true;
+                var info=UnityModelAgent.Run(sample.Root,q.ToString());
+                Assert.IsNotEmpty((string)info["maskBase64"]);
+                Assert.Greater((int)info["region"]["overlapTexels"],0);
+                var edit=Tint(0,"#000000"); edit.Remove("color");
+                edit["patch"]=new JObject { ["digest"]=info["digest"],["multiply"]="#00FFFF",
+                    ["region"]="head",["maskDigest"]=info["region"]["maskDigest"],
+                    ["rect"]=info["region"]["rect"],["maxPixels"]=1024 };
+                uv[5].y=.75f; sample.Mesh.uv=uv;
+                Assert.Throws<InvalidOperationException>(()=>Run(sample.Root,"preview",edit));
+                uv[5].y=1; sample.Mesh.uv=uv;
+                Run(sample.Root,"edit",edit);
+                var actual=((Texture2D)sample.Skin.sharedMaterial.mainTexture).GetPixels32();
+                Assert.AreEqual(0,actual[3*32+3].r);
+                Assert.AreEqual(255,actual[9*32+9].r);
+                Assert.AreEqual(255,actual[29*32+29].r);
+                Assert.AreEqual(255,actual[0].r);
+                Undo.PerformUndo();
+                Assert.AreSame(image,sample.Skin.sharedMaterial.mainTexture);
+                image.wrapMode=TextureWrapMode.Clamp;
+                Assert.Throws<ArgumentException>(()=>UnityModelAgent.Run(sample.Root,q.ToString()));
+            }
+            finally
+            {
+                Undo.RevertAllDownToGroup(group);
+                sample.Skin.sharedMaterials=new[]{cloth,cloth};
+                cloth.mainTexture=null;
+                Object.DestroyImmediate(image);
+            }
+        }
+
         private JObject TextureRequest()=>new JObject { ["mode"]="character", ["action"]="texture",
             ["renderer"]=".", ["slot"]=1, ["material"]="Cloth", ["rect"]=new JArray(0,0,2,1) };
 

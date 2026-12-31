@@ -172,7 +172,7 @@ namespace SceneReplay.Unity.Editor
             return property==null ? null : "#"+ColorUtility.ToHtmlStringRGB(view.GetColor(property));
         }
 
-        internal static Action PrepareStyle(Renderer renderer,JObject request,int slot,JObject report,bool keepName=false)
+        internal static Action PrepareStyle(Renderer renderer,JObject request,int slot,JObject report,bool keepName=false,GameObject root=null)
         {
             if (renderer==null || renderer.HasPropertyBlock())
                 throw new ArgumentException("shape.style.renderer: select a renderer without overriding property blocks.");
@@ -261,7 +261,7 @@ namespace SceneReplay.Unity.Editor
             Action<Material> patch=null;
             if (request["patch"]!=null && keepName)
             {
-                patch=UnityTextureRegion.Prepare(view,request["patch"],report);
+                patch=UnityTextureRegion.Prepare(view,request["patch"],report,root,(SkinnedMeshRenderer)renderer,slot);
                 changed=true;
             }
             if (!changed) throw new ArgumentException("shape.style.empty: material operation has no effect.");

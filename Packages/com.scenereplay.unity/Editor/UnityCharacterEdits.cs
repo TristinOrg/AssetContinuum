@@ -53,7 +53,7 @@ namespace SceneReplay.Unity.Editor
                     UnityCharacterExpressions.RequireTint(target,expected);
                     Claim("tint:"+UnitySessionId.Of(target)+":"+slot);
                     var report=new JObject { ["kind"]="tint",["renderer"]=path,["material"]=expected,["slot"]=slot };
-                    var apply=UnitySurfaceStyle.PrepareStyle(target,edit,slot,report,true);
+                    var apply=UnitySurfaceStyle.PrepareStyle(target,edit,slot,report,true,root);
                     operations.Add(()=> { apply(); return report; });
                     continue;
                 }

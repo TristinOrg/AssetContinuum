@@ -73,19 +73,27 @@ namespace SceneReplay.Unity.Editor
             return hash.ToString();
         }
 
-        internal static Action<Material> Prepare(Material view,JToken token,JObject report)
+        internal static Action<Material> Prepare(Material view,JToken token,JObject report,GameObject root,SkinnedMeshRenderer renderer,int slot)
         {
             if (token is not JObject patch || patch["rect"]==null || patch["digest"]?.Type!=JTokenType.String ||
                 patch["maxPixels"]?.Type!=JTokenType.Integer || (double)patch["maxPixels"]<1 ||
                 (double)patch["maxPixels"]>16777216)
                 throw Error("Specify rect, digest and a positive maxPixels budget.");
-            UnityVisualReference.Fields(patch,"rect","digest","maxPixels","multiply","near","tolerance","includeZeroAlpha","viewLimits");
+            UnityVisualReference.Fields(patch,"rect","digest","maxPixels","multiply","near","tolerance","includeZeroAlpha","viewLimits","region","maskDigest");
             if (patch["includeZeroAlpha"]!=null && patch["includeZeroAlpha"].Type!=JTokenType.Boolean)
                 throw Error("includeZeroAlpha must be a boolean.");
             // Some opaque and cutout shaders pack emission or smoothness in the albedo alpha.
             bool includeZero=(bool?)patch["includeZeroAlpha"]??false;
             var map=Map(view,out string key);
             var area=Region(map,patch["rect"]);
+            UnityCharacterAtlas atlas=null;
+            if (patch["region"]!=null || patch["maskDigest"]!=null)
+            {
+                atlas=new UnityCharacterAtlas(root,renderer,slot,view,map,key,patch["region"]);
+                if (patch["maskDigest"]?.Type!=JTokenType.String || (string)patch["maskDigest"]!=atlas.Digest)
+                    throw new InvalidOperationException("shape.character.texture: inspect the current region mask again.");
+                report["region"]=atlas.Report;
+            }
             var pixels=Pixels(map);
             if (Digest(map,pixels)!=(string)patch["digest"])
                 throw new InvalidOperationException("shape.character.texture: stale atlas, inspect the texture again.");
@@ -113,6 +121,7 @@ namespace SceneReplay.Unity.Editor
             for (int y=area.yMin;y<area.yMax;y++)
             for (int i=y*stride+area.xMin,end=i+area.width;i<end;i++)
             {
+                if (atlas!=null && atlas.Coverage[i]!=1) continue;
                 var c=pixels[i];
                 if (!includeZero && c.a==0 || selective && (Math.Abs(c.r-near.r)>tolerance ||
                     Math.Abs(c.g-near.g)>tolerance || Math.Abs(c.b-near.b)>tolerance)) continue;
@@ -233,6 +242,19 @@ namespace SceneReplay.Unity.Editor
                     ["meanRgbNonzeroAlpha"]=visible==0 ? null:new JArray(r/visible,g/visible,b/visible),
                     ["zeroAlphaTexels"]=rect.width*rect.height-visible,
                     ["scope"]="Bottom-left texture origin. Alpha may encode data. UV reuse can affect multiple surfaces." };
+                if (request["region"]!=null)
+                {
+                    var atlas=new UnityCharacterAtlas(root,renderer,slot,view,map,key,request["region"]);
+                    result["region"]=atlas.Report;
+                    if ((bool?)request["includeImage"]==true)
+                    {
+                        var colors=new Color32[pixels.Length];
+                        for (int i=0;i<colors.Length;i++)
+                            colors[i]=atlas.Coverage[i]==1 ? new Color32(255,255,255,255) :
+                                atlas.Coverage[i]==3 ? new Color32(255,0,0,255) : new Color32(0,0,0,255);
+                        result["maskBase64"]=Thumbnail(colors,stride,rect);
+                    }
+                }
                 if ((bool?)request["includeBindings"]==true) Bindings(root,map,result);
                 if ((bool?)request["includeImage"]==true) result["imageBase64"]=Thumbnail(pixels,map.width,rect);
                 return result;
