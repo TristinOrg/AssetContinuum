@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Scope character palette queries and vertex tints to the same optional mesh-local box. Review per-color bounds and counts before changing one of two matching regions.
 - Inspect imported character controls with compact replies. Use the optional UniVRM 1.0 integration to preview and save startup expressions, preserve previous inputs and protect driven morphs.
 - Aim limbs, adjust hand curl, tint a private material slot and review character materials from multiple angles.
 - Check joint edits against animation samples, compare the same frame before and after editing, and optionally retarget arm length with an independent Humanoid Avatar.

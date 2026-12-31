@@ -74,6 +74,51 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void BoxScopesBothPaletteAndTintInMeshCoordinates()
+        {
+            root.transform.localScale=new Vector3(-2,1,1);
+            original.colors32=colors=colors.Select(c=>new Color32(48,69,19,c.a)).ToArray();
+            var query=JObject.Parse("{'mode':'character','action':'palette','renderer':'.',"+
+                "'box':{'min':[0,-1,-1],'max':[0.5,1,1]}}");
+            var read=Run(query);
+            Assert.AreEqual(24,(int)read["vertices"]);
+            Assert.AreEqual(12,(int)read["selectedVertices"]);
+            Assert.AreEqual(12,(int)read["colors"][0]["count"]);
+            Assert.AreEqual(.5f,(float)read["colors"][0]["min"][0]);
+            Assert.AreEqual(.5f,(float)read["colors"][0]["max"][0]);
+            var request=Preview();
+            var edit=request["edits"][0];
+            edit["expectedCount"]=12;
+            edit["revision"]=read["revision"];
+            edit["box"]=JObject.Parse("{'min':[-0.5,-1,-1],'max':[0,1,1]}");
+            Assert.Throws<InvalidOperationException>(()=>Run(request),"equal counts on the other side");
+            edit["box"]=query["box"];
+            var trial=Run(request);
+            Assert.AreSame(original,slot.sharedMesh);
+            Apply(trial);
+            var expected=original.vertices.Select((p,i)=>p.x>0 ? new Color32(171,205,239,colors[i].a) : colors[i]).ToArray();
+            CollectionAssert.AreEqual(expected,slot.sharedMesh.colors32);
+            CollectionAssert.AreEqual(colors,original.colors32);
+            Undo.PerformUndo();
+            Assert.AreSame(original,slot.sharedMesh);
+            Undo.PerformRedo();
+            CollectionAssert.AreEqual(expected,slot.sharedMesh.colors32);
+            Undo.PerformUndo();
+        }
+
+        [TestCase("{'min':[1,0,0],'max':[0,1,1]}")]
+        [TestCase("{'min':[0,0,0]}")]
+        [TestCase("{'min':[0,0,0],'max':[1,1,1],'axis':'x'}")]
+        [TestCase("null")]
+        public void InvalidPaletteBoxCannotFallBackToTheWholeMesh(string box)
+        {
+            var request=Preview();
+            request["edits"][0]["box"]=JToken.Parse(box);
+            Assert.Throws<ArgumentException>(()=>Run(request));
+            Assert.AreSame(original,slot.sharedMesh);
+        }
+
+        [Test]
         public void RejectsStaleContentEvenWithIdenticalColorCountsAndConsumesFailedTicket()
         {
             var request=Preview();

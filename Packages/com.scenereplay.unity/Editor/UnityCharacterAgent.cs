@@ -75,8 +75,8 @@ namespace SceneReplay.Unity.Editor
             string action=(string)request["action"] ?? "analyze";
             if (action=="palette")
             {
-                Fields(request,"renderer");
-                return new UnityCharacterPigments(source,request["renderer"]).Inspect();
+                Fields(request,"renderer","box");
+                return new UnityCharacterPigments(source,request).Inspect();
             }
             if (action=="locate")
             {
@@ -198,7 +198,7 @@ namespace SceneReplay.Unity.Editor
                     if (pigment)
                     {
                         var tint=(JObject)edits[0];
-                        var palette=new UnityCharacterPigments(root,tint["renderer"]);
+                        var palette=new UnityCharacterPigments(root,tint);
                         paint=palette.Review(tint);
                         BeforeWrite();
                         result["changes"]=new JArray(palette.Apply(tint,geometry));

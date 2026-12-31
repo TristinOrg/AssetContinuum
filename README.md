@@ -8,7 +8,7 @@
 
 **[Roadmap](ROADMAP.md#product-direction)** — Keep modeling in the artist’s chosen tools. Help AI update individual parts and verify that the same Unity prefab still works after reimport.
 
-**[Edit vertex colors](Docs/AI/TextureEditing.md#edit-vertex-colors)** · Inspect one renderer, preview an exact RGB change and check protected views before applying it to a scene instance. For shot-dependent layouts, [bind a project check to the preview camera](Docs/AI/NativeMCP.zh-CN.md#核对当前镜头) in Editor C# and roll back rejected placements.
+**[Edit vertex colors](Docs/AI/TextureEditing.md#edit-vertex-colors)** · Inspect one renderer, isolate repeated colors with a mesh-local box and check protected views before applying a tint to a scene instance. For shot-dependent layouts, [bind a project check to the preview camera](Docs/AI/NativeMCP.zh-CN.md#核对当前镜头) in Editor C# and roll back rejected placements.
 
 **[Verify poses and lighting](Docs/AI/TextureEditing.md#compare-poses-and-lighting)** · Compare a saved variant or two live, procedurally posed actors. Check directional lighting or [compare two project shader values](Docs/AI/TextureEditing.md#compare-project-shader-states) on preview copies. Both states must respect the same image limits.
 

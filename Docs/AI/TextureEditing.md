@@ -153,7 +153,9 @@ Supply one scalar uniform from your shader and two distinct finite values. The p
 
 ## Edit vertex colors
 
-In Edit Mode select one scene instance. For a shader driven by mesh colors, request `{"mode":"character","action":"palette","renderer":"Coat"}`. Specify a unique renderer path relative to the selection, or `.` for the root. Inspect `revision`, `vertices`, `distinct` and the 64 most frequent entries in `colors` (`rgb`, `count`). The revision covers mesh and skin content. Supply the actual returned values in the next request.
+In Edit Mode select one scene instance. For a shader driven by mesh colors, request `{"mode":"character","action":"palette","renderer":"Coat"}`. Specify a unique renderer path relative to the selection, or `.` for the root. Inspect `revision`, `vertices`, `distinct` and the 64 most frequent entries in `colors`. Each entry gives its `rgb`, vertex `count` and mesh-local `min` and `max` positions.
+
+If the same color appears on both sleeves, first check the coordinate ranges. To inspect only one side, add e.g. `"box":{"min":[0.1,0,-1],"max":[1,2,1]}` to the palette request. The bounds include both endpoints and use original mesh coordinates before skinning. Check `selectedVertices` and the new per-color counts. `vertices` still counts the entire mesh. Copy the same box into the `vertexTint` edit below and use the **boxed** revision and count. The revision binds the box and renderer path as well as mesh and skin content. Swapping sides requires a fresh inspection even with identical counts. Omit the box in both calls for the entire renderer.
 
 ```json
 {
@@ -173,7 +175,7 @@ In Edit Mode select one scene instance. For a shader driven by mesh colors, requ
 }
 ```
 
-- Every exact RGB match on this renderer changes. Alpha and the shared source mesh stay intact. If unrelated parts share that RGB, stop or choose a separately addressable part. The count checks the reviewed selection, not its meaning.
+- Every exact RGB match within the requested range changes. Alpha and the shared source mesh stay intact. If the range still includes unrelated matches, narrow it or stop. A triangle can interpolate a changed vertex color beyond the box. Use the view limits to check visible spill.
 - The optional windows above use example top-left pixel rectangles in four 512 × 512 views. Inspect the actual pose and `patchReview` before approval. Omit `frontAxis` when omitting `viewLimits`. A failed preview issues no usable ticket. Apply a ready preview to the same selection with `{"mode":"character","action":"apply","ticket":"replace-with-preview-ticket"}`. The checked apply repeats the budgets and rolls back on failure. Re-preview after changes. Use Unity Undo to revert an accepted instance edit.
 - Use a single edit on a readable RGBA32 mesh with at most one million vertices, skinned or rigid. Static batches and additional rigid vertex streams are unsupported. This workflow excludes direct edits, asset saves and `motionCheck`. For a procedural actor, test runtime mesh rebuilding separately. A single pose cannot validate blinks, speech or motion.
 
