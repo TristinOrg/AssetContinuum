@@ -40,16 +40,26 @@ public static class AtlasTrial
         }
     }
 
-    public static void Run()
+    public static void Run()=>Compare(JArray.Parse(File.ReadAllText("atlas-cases.json")),false);
+
+    // Give both planners the exact same persisted input. Keep the reload checks outside the timers.
+    public static void Reedit()
+    {
+        AtlasVariantTrial.Restore();
+        var cases=JArray.Parse(File.ReadAllText("atlas-results.json"));
+        Compare(cases,true);
+        AtlasVariantTrial.Restore();
+    }
+
+    static void Compare(JArray cases,bool saved)
     {
         int failures=0;
-        var cases=JArray.Parse(File.ReadAllText("atlas-cases.json"));
         Check(cases.Count>0,"No cases.");
         for (int i=0;i<cases.Count;i++)
         {
             var row=cases[i];
-            var asset=AssetDatabase.LoadAssetAtPath<GameObject>((string)row["asset"]);
-            foreach (var plan in (i%2==0 ? new Planner[]{NativeAtlas.Plan,CheckedAtlas.Plan}
+            var asset=AssetDatabase.LoadAssetAtPath<GameObject>((string)row[saved ? "candidate":"asset"]);
+            foreach (var plan in ((i%2==0)!=saved ? new Planner[]{NativeAtlas.Plan,CheckedAtlas.Plan}
                                          : new Planner[]{CheckedAtlas.Plan,NativeAtlas.Plan}))
             {
                 string label=plan.Method.DeclaringType.Name+" "+i;
