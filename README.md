@@ -10,7 +10,7 @@
 
 **[Optional Bob 1.3.3 workflow](Docs/AI/Bob.md)** · Preview a trusted [bench recipe](Samples/bob/bench.pipe), discover a control by tag and change one leg. Reopen the scene and edit the same part on a nested Prefab instance while retaining script references and material overrides. Compare fixed silhouettes and opaque color details separately. Only generated rigid assemblies support these edits.
 
-**[Edit one area of a character texture](Docs/AI/TextureEditing.md)** · Inspect which slots share the base map, preview a color change within a texel budget and guard the front, sides and back against unintended changes. Save the verified copy with a separate Prefab variant. Works on imported skinned characters with an eligible sRGB texture.
+**[Edit one area of a character texture](Docs/AI/TextureEditing.md)** · Use `{"mode":"character","action":"locate","region":"feet"}` to find candidate slots from skin weights. Review UV coverage, coordinate a base tint with selected shade or packed PBR channels and verify the saved variant against an unchanged control. [Maintenance measurements](ROADMAP.md#两个工程中的独立维护成本) cover three revisions in two project copies. Human effort remains unknown.
 
 For characters, start with `{"mode":"character","action":"analyze","compact":true}`. For static scene objects, query `scene/inventory` before using [layout alignment and clearance](Docs/AI/NativeMCP.zh-CN.md#场景装配与预算).
 

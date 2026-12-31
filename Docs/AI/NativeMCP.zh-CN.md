@@ -316,10 +316,35 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 }
 ~~~
 
-- 单次只处理一个 patch。按通道乘色，near 和 tolerance 可选，保留 Alpha。默认跳过零 Alpha，确认其为数据通道后才使用 includeZeroAlpha。超出 maxPixels、贴图已变化或选中槽不匹配将拒绝。其他槽、独立阴影贴图及法线贴图保留原引用。
+- 单次只处理一个 patch。按通道乘色，near 和 tolerance 可选，保留 Alpha。默认跳过零 Alpha，确认其为数据通道后才使用 includeZeroAlpha。超出 maxPixels、贴图已变化或选中槽不匹配将拒绝。其他槽和法线贴图保留原引用。未设置 linked 时只改主贴图。
 - viewLimits 需要图形设备。机位窗口按 **512 × 512 单格左上** 计数，任一 RGB 通道相差至少 8/255 计为变化。空对象保护整个机位，未列出的机位只报告。minChanged 是窗口内最少变化量，maxOutside 是窗口外最大允许量，默认都为 0。先用目标机位整格查看差异，再在实际可见的正面和侧面分别收紧窗口。
 - 读取 patchReview.metrics，review 为 true 时可查看 patchReview.imageBase64 的原图、候选和差异三行。超限预览不发 ticket。确认后用 character 的 apply 加 ticket，再对场景实例执行 save。仅保存内容复核通过的私有副本，需额外显存和存储。
 - 支持每边最多 4096 像素、完整驻留的 sRGB 二维主贴图。不可读贴图需要 GPU。输出为 RGBA32，存在的 mipmap 会重新生成。重复 UV、远景采样、动画、动态光照和其他姿态需单独核对。[详细操作和复测方法](TextureEditing.md)
+
+#### 按骨骼定位并联动材质
+
+先用 `{"mode":"character","action":"locate","region":"feet"}` 检查候选。可选区域为 head、eyes、torso、arms、hands、legs、feet。手包含手指，脚包含脚趾，手臂和腿分别包含手和脚。只有三角面三个顶点的最大影响都来自该区域直接映射的骨骼，才算匹配。这个查询无法凭骨骼区分皮肤、袜子和鞋。
+
+需要独立材质槽时可以加 `"minFraction":0.9`，筛出匹配三角面占比至少 90% 的槽。保留原始候选数 unfilteredCount。检查 status、候选和骨架风险。结果歧义或为空时先停止，不能取列表第一项直接提交。换角色后重新查找。
+
+~~~json
+{"mode":"character","action":"texture","renderer":"Body","slot":1,"material":"Cloth","region":"feet","linked":["_ShadeTex"],"includeImage":true}
+~~~
+
+从返回值提取主图 digest、region.maskDigest、region.rect 和 linked 中各属性的 digest。maskBase64 缩略图中白色可改，红色与受保护区域重叠，黑色排除。没有可用区域时不要写入。下例只展示传给 tint 的 patch 字段，尺寸、预算和摘要都要重新取值。
+
+~~~json
+{
+  "region":"feet","maskDigest":"<区域摘要>","rect":[40,80,320,160],
+  "digest":"<主贴图摘要>","maxPixels":20000,"multiply":"#6198EE",
+  "linked":[{"property":"_ShadeTex","digest":"<阴影贴图摘要>"}],
+  "viewLimits":{"front":{"rect":[0,358,512,154],"minChanged":8}}
+}
+~~~
+
+- 主贴图与阴影或发光图联动时使用同一乘色。对于打包图要显式指定属性、通道和 0–2 的 factor，例如 `{"property":"_MetallicGlossMap","channel":"a","factor":0.65,"digest":"<摘要>"}`。先确认 Shader 实际读取的属性、通道和 UV。按存储字节换算，避免将其视为物理量。法线图不参与。
+- 最多三张附图，要求相同 UV 变换和寻址方式。支持原尺寸或两轴均为主图的二分之一、四分之一。较小贴图的一个像素覆盖的主图像素必须全部发生变化。检查 skippedPartial。任一指定贴图过期、无有效变化或无法保证范围时整笔拒绝。区域定位只处理无缩放偏移的 UV0，支持有限的 Repeat 铺排。
+- 保存后对原件调用 `character/compare` 并附上相同 viewLimits。原始预算见 passed，原件与自身重绘见 controlMetrics。仅预算通过且控制组在指定机位稳定时 verified 为真。限定窗口的预览与复核使用固定像素中心，普通展示仍用 4× MSAA，两种采样的计数分开比较。
 
 ### 角色材质、动作与版本比较
 

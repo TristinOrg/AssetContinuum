@@ -17,6 +17,60 @@ Read the shader, property names, tiling, offset, dimensions, alpha counts, mean 
 
 `bindings` lists material properties on renderers under this root that reference the same texture object. Check `bindingsTruncated` at 256 entries. These are asset references, including inactive objects. A property block may override the effective rendering. Identical data in separate textures does not count as a shared reference.
 
+## Locate an anatomical region
+
+```json
+{"mode":"character","action":"locate","region":"feet","minFraction":0.9}
+```
+
+Choose `head`, `eyes`, `torso`, `arms`, `hands`, `legs` or `feet`. Start without the optional fraction to see every candidate. All three vertices must have a unique dominant influence directly mapped to that region. Hands include fingers, feet include toes, arms include hands and legs include feet. The fraction is the matching triangle count divided by the submesh triangle count. A high fraction can isolate a dedicated slot. It says nothing about screen area or whether the feet wear shoes.
+
+The result lists eligible visible skinned slots with UV0 and a texture. Check `unfilteredCount`, hints and rig issues. If `status` is `ambiguous` or `none`, inspect the alternatives or stop. Never assume the first row is the intended garment. Even a single result requires review. Copy only the chosen `renderer`, `slot` and `material` into a texture query. Re-query every asset separately.
+
+## Coordinate multiple maps
+
+The following example assumes a confirmed metallic/smoothness texture with smoothness in alpha. Use the active shader to identify the property. Some shaders expose unused aliases or sample a different UV set. A binding alone cannot establish shader behavior.
+
+```json
+{
+  "mode":"character","action":"texture","renderer":"Body","slot":1,
+  "material":"Cloth","region":"feet","includeImage":true,
+  "linked":["_MetallicGlossMap","_OcclusionMap"]
+}
+```
+
+Inspect `region.eligibleTexels`, `region.overlapTexels` and `maskBase64`. White marks eligible texels, red marks overlap with protected triangles and black marks excluded pixels. The mask thumbnail uses the inspection crop. Region counts and bounds cover the whole map. An empty region has no usable rectangle. Use the returned `region.rect` or a smaller intersection. Supply current digests from the same inspection.
+
+```json
+{
+  "mode":"character","action":"preview","review":true,
+  "edits":[{"kind":"tint","renderer":"Body","slot":1,"material":"Cloth",
+    "patch":{
+      "region":"feet","maskDigest":"<region.maskDigest>","rect":[40,80,320,160],
+      "digest":"<digest>","maxPixels":20000,"multiply":"#6198EE",
+      "linked":[
+        {"property":"_MetallicGlossMap","digest":"<linked._MetallicGlossMap.digest>","channel":"a","factor":0.65},
+        {"property":"_OcclusionMap","digest":"<linked._OcclusionMap.digest>","channel":"g","factor":0.9}
+      ],
+      "viewLimits":{"front":{"rect":[0,358,512,154],"minChanged":8},"back":{"rect":[0,358,512,154],"minChanged":8}}
+    }
+  }]
+}
+```
+
+Use actual asset coordinates, pixel budgets and visible windows. Region masks require untransformed UV0. Unit tiles and bounded Repeat are supported. Mixed triangles block changes in their footprint, including a sampling margin. Atlas borders remain protected. Tiny islands can lose all coverage. A changed mask, no eligible change or an incompatible linked operation rejects the transaction.
+
+| Explicit property | Operation on stored bytes |
+|---|---|
+| `_ShadeTex`, `_ShadeTexture`, `_ShadeMultiplyTexture`, `_EmissionMap`, `_EmissiveColorMap` | Supply only property and digest. Apply the same RGB multiply, preserving alpha. A color map shared with the base keeps that shared reference on the copy. |
+| `_MetallicGlossMap`, `_MetallicSmooth` | Choose one channel, `r` or `a` |
+| `_MaskMap` | Choose `r`, `g` or `a` |
+| `_OcclusionMap` | `g` |
+| `_AO`, `_ShadingShiftTex` | `r` |
+| `_SpecGlossMap` | `a` |
+
+Use one scalar factor from 0 to 2 per data property. This scales the selected stored channel with rounding and clamping. Confirm color space and packing before editing. Factors do not imply a physical reflectance change of the same magnitude. Normal maps are excluded. Only texels whose corresponding base RGB actually changed participate. A half- or quarter-sized map requires all 4 or 16 corresponding base texels to change. Review `skippedPartial` and each before/after digest. A linked map must have the same UV transform and wrap as the base. Up to three additional properties are allowed, with a conservative budget of base width × height × property count including the base of at most 16,777,216 texels. Include only the properties you intend to replace.
+
 ## Preview a bounded edit
 
 This example uses a hypothetical 1024 × 1024 atlas. Pick the texture rectangle and view windows from the actual model. Replace the digest with the value returned by inspection.
@@ -38,8 +92,8 @@ This example uses a hypothetical 1024 × 1024 atlas. Pick the texture rectangle 
 }
 ```
 
-- Use a single patch per transaction. The operation multiplies RGB bytes in the selected region. The optional `near` match uses a per-channel tolerance of 0–255, default zero. Omit both fields to process all eligible texels. Alpha bytes never change. By default zero-alpha texels are skipped. Set `includeZeroAlpha:true` only after confirming that the shader uses alpha for data such as emission.
-- A positive `maxPixels` bounds the number of changed base-level texels. A stale digest, empty change, unexpected slot, conflicting VRM expression or material property block prevents the write. A private copy replaces only the selected material's base map. Normal, metallic, occlusion, separate shade and other maps remain bound to their previous assets, even when a shade property shared the old base map.
+- Use a single patch per transaction. The operation multiplies RGB bytes in the selected region. The optional `near` match uses a per-channel tolerance of 0–255, default zero. Omit both fields to process all eligible texels. Base-map alpha bytes never change. By default zero-alpha texels are skipped. Set `includeZeroAlpha:true` only after confirming that the shader uses alpha for data such as emission.
+- A positive `maxPixels` bounds the number of changed base-level texels. A stale digest, empty change, unexpected slot, conflicting VRM expression or material property block prevents the write. Without `linked`, a private copy replaces only the selected material's base map. Normal, metallic, occlusion, separate shade and other maps remain bound to their previous assets, even when a shade property shared the old base map.
 - `viewLimits` requires graphics. View rectangles use **[left, top, width, height]** in each 512 × 512 turnaround pane. An empty object protects a whole view. Omitted views report metrics without enforcing a limit. For discovery, use a full-pane rectangle with a minimum of one changed pixel on the intended view. Review the heat map, then set the allowed windows and preview again. The same badge may be visible from a side view. Keep unrelated views protected.
 - A pixel counts when any RGB channel changes by at least 8/255. `minChanged` counts pixels inside a window and `maxOutside` caps changes outside it. Both default to zero. Inspect `changes[0].patch` and `patchReview.metrics`. With view limits and `review:true`, `patchReview.imageBase64` contains baseline, candidate and difference rows. A failed limit returns `ready:false` without a ticket. A failure on write rolls back the operation.
 
@@ -49,7 +103,7 @@ Keep the same selection. Send `{"mode":"character","action":"apply","ticket":"<t
 
 The supported target is a resident sRGB 2D base map at full resolution up to 4096 × 4096. GPU readback handles non-readable textures without changing the importer. The output is RGBA32 with regenerated mipmaps when applicable. Allow extra memory for the uncompressed copy. Base-level protection does not imply unchanged filtering at a distance. UV reuse, animation and lighting can expose other changes. The checks cover the current pose and listed views. They cannot identify arbitrary semantic regions from a screenshot or certify an arbitrary rendering pipeline.
 
-Repeat an unchanged capture before relying on a tight view limit. A shader or pose can vary between frames even when both texture digests match. Investigate changes outside the window before approving. Never widen a window solely to make a test pass.
+To check a saved result, supply the approved `viewLimits` on `action:"compare"` with the original selected. Guarded previews and comparisons use fixed pixel centers. Ordinary display captures retain 4× MSAA, so their counts need separate baselines. `passed` reports raw window budgets. `controlMetrics` measures the unchanged baseline against itself. `verified` requires both passing budgets and zero control changes at the threshold in every guarded view. No noise is subtracted. A shader or pose can vary between frames even when both texture digests match. Investigate changes outside the window before approving. Never widen a window solely to make a test pass.
 
 ## Reproduce the paired trial
 
@@ -60,3 +114,11 @@ Use a disposable Unity 2022.3 project with the SceneReplay packages, Newtonsoft 
 ```
 
 Run Unity in batch mode with `-quit -projectPath <copy> -executeMethod AtlasTrial.Run`. Repeat with `AtlasVariantTrial.Save` and `AtlasTrial.Reedit` in separate processes. Reedit verifies the saved variant, runs the same edit again on fresh instances of that variant in reversed planner order, undoes it and checks the original and saved files again. Use `AtlasVariantTrial.Restore` instead for a readback without edits. These steps create variant assets, local evidence and screenshots. Do not run them on production projects. The paired timing uses the central half of both axes and skips zero-alpha texels for both implementations. The separate persistence trial accepts an optional per-case `includeZeroAlpha` for packed shaders. It exercises only SceneReplay. See the [roadmap](../../ROADMAP.md#current-work) for cost boundaries.
+
+## Reproduce the region and maintenance checks
+
+- For semantic selection, add `AtlasRegionTrial.cs` to the disposable project's Editor folder. Put one or more objects like `{"asset":"Assets/Character.vrm","region":"feet","minFraction":0.9}` in a JSON array in `regions.json`. Run `AtlasRegionTrial.Run`. Include the optional `includeZeroAlpha` only for verified packed data. The default minimum front change is eight pixels. This exercise checks identification, preview, commit and Undo.
+- For persisted maps, put the region cases in `atlas-cases.json` instead. Add optional `linked` entries as in the preview, omitting digests. Set `compareLimits` to the approved view windows for reload validation. Run `AtlasVariantTrial.Save` and then `AtlasVariantTrial.Restore` in different Editor processes. These scripts read the current digests and require a unique selector.
+- For the maintenance pair, add `NativeAtlasStore.cs` and `AtlasMaintenanceTrial.cs` alongside the four paired-trial scripts. Start from a fresh copy with exactly one explicit renderer and slot case. Run `AtlasMaintenanceTrial.Run` four times in separate Editor processes. Set `reverse:true` on the second project to swap arm order. Both paths maintain their own chain of three saved variants. The second round introduces a late material override and requires rejection before retry. The fourth reload checks every version. The paired maintenance trial concerns a simple base-map edit. It does not benchmark the extra semantic or multi-map features.
+- Keep both `history-*.jsonl` journals and the project together until the last verification. After an interruption, repeat the same command. A completed arm waits for the missing one. Repeating a finished trial is rejected. Use `python tools/test_unity.py --maintenance-results <copy>` to summarize the local journals. The output excludes asset paths. Failed attempts remain in execution time. The common Editor launch and forced source import are excluded.
+- Human effort stays null unless an observer provides `effort.jsonl` in the project root. Use one JSON row per arm (`native`, `checked`) per step (0–3), including the final review. Supply `arm`, `step`, non-overlapping `initialMinutes`, `reviewMinutes`, `reworkMinutes` and an integer `reworks`. Include only observed work. Never infer effort from Git dates, retries or machine duration. Use separate project copies for independent tasks and preserve the original local records.
