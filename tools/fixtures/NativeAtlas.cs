@@ -57,9 +57,10 @@ internal static class NativeAtlas
         var before=(Color32[])data.Clone();
         int changes=0;
         byte Mul(byte a,byte b)=>(byte)((a*b+127)/255);
-        foreach (var p in rect.allPositionsWithin)
+        int width=image.width;
+        for (int y=rect.yMin;y<rect.yMax;y++)
+        for (int i=y*width+rect.xMin,end=i+rect.width;i<end;i++)
         {
-            int i=p.y*image.width+p.x;
             var c=data[i];
             if (c.a==0) continue;
             data[i]=new Color32(Mul(c.r,tint.r),Mul(c.g,tint.g),Mul(c.b,tint.b),c.a);

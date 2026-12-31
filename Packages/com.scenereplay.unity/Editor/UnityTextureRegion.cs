@@ -109,9 +109,10 @@ namespace SceneReplay.Unity.Editor
             static byte Mul(byte c,byte t)=>(byte)((c*t+127)/255);
             int count=0,budget=(int)patch["maxPixels"];
             long distance=0;
-            foreach (var p in area.allPositionsWithin)
+            int stride=map.width;
+            for (int y=area.yMin;y<area.yMax;y++)
+            for (int i=y*stride+area.xMin,end=i+area.width;i<end;i++)
             {
-                int i=p.x+p.y*map.width;
                 var c=pixels[i];
                 if (!includeZero && c.a==0 || selective && (Math.Abs(c.r-near.r)>tolerance ||
                     Math.Abs(c.g-near.g)>tolerance || Math.Abs(c.b-near.b)>tolerance)) continue;
@@ -179,9 +180,11 @@ namespace SceneReplay.Unity.Editor
                 var pixels=Pixels(map);
                 long r=0,g=0,b=0;
                 int visible=0,partial=0;
-                foreach (var p in rect.allPositionsWithin)
+                int stride=map.width;
+                for (int y=rect.yMin;y<rect.yMax;y++)
+                for (int i=y*stride+rect.xMin,end=i+rect.width;i<end;i++)
                 {
-                    var c=pixels[p.x+p.y*map.width];
+                    var c=pixels[i];
                     if (c.a==0) continue;
                     if (c.a<255) partial++;
                     r+=c.r; g+=c.g; b+=c.b;

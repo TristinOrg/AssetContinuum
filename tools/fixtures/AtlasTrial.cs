@@ -79,6 +79,7 @@ public static class AtlasTrial
             var image=(Texture2D)original.mainTexture;
             var maps=original.GetTexturePropertyNames().Where(k=>original.GetTexture(k)!=image).ToDictionary(k=>k,k=>original.GetTexture(k));
             var rect=new RectInt(image.width/4,image.height/4,image.width/2,image.height/2);
+            int width=image.width;
             int budget=rect.width*rect.height;
             var before=Pixels(image);
             var tint=new Color32(70,155,245,255);
@@ -110,7 +111,7 @@ public static class AtlasTrial
                 for (int j=0;j<before.Length;j++)
                 {
                     var a=before[j]; var b=output[j];
-                    bool active=a.a>0 && rect.Contains(new Vector2Int(j%image.width,j/image.width));
+                    bool active=a.a>0 && rect.Contains(new Vector2Int(j%width,j/width));
                     int Channel(int v,int k)=>active ? (v*k+127)/255 : v;
                     Check(a.a==b.a && b.r==Channel(a.r,tint.r) && b.g==Channel(a.g,tint.g) && b.b==Channel(a.b,tint.b),"Unexpected pixel");
                     if (a.r!=b.r || a.g!=b.g || a.b!=b.b) changes++;
