@@ -92,6 +92,73 @@ namespace SceneReplay.Unity.Tests
             finally { Object.DestroyImmediate(eye.gameObject); }
         }
 
+        [TestCase("motion")]
+        [TestCase("projection")]
+        [TestCase("layer")]
+        [TestCase("output")]
+        public void ChangedShotConsumesLayoutTicketBeforeWriting(string reason)
+        {
+            var camera=new GameObject("Shot").AddComponent<Camera>();
+            var rt=new RenderTexture(128,128,16);
+            try
+            {
+                bool checkedResult=false;
+                var plan=UnitySceneFleet.PreviewCheckedLayout(root,FrameRequest(),camera,()=>checkedResult=true);
+                if (reason=="motion") camera.transform.position+=Vector3.up;
+                if (reason=="projection") camera.fieldOfView+=5;
+                if (reason=="layer") camera.cullingMask=0;
+                if (reason=="output") camera.targetTexture=rt;
+                string ticket=(string)plan["ticket"];
+                StringAssert.Contains("frameChanged",Assert.Throws<InvalidOperationException>(()=>
+                    UnityEditPreview.Apply(root,ticket)).Message);
+                Assert.IsFalse(checkedResult);
+                Assert.AreEqual(Vector3.zero,b.position);
+                Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,ticket));
+            }
+            finally { Object.DestroyImmediate(camera.gameObject); Object.DestroyImmediate(rt); }
+        }
+
+        private JObject FrameRequest()
+        {
+            var q=JObject.Parse("{'action':'inventory','kind':'static','expectedCount':3}");
+            q["revision"]=UnitySceneFleet.Run(root,q)["revision"];
+            q.Remove("action");
+            return new JObject { ["action"]="layout", ["query"]=q, ["axis"]="x", ["gap"]=1 };
+        }
+
+        [TestCase("reject")]
+        [TestCase("throw")]
+        [TestCase("pass")]
+        public void PostLayoutCheckSeesFinalGroupAndVetoRestoresAllTargets(string mode)
+        {
+            var camera=new GameObject("Shot").AddComponent<Camera>();
+            try
+            {
+                int calls=0;
+                var plan=UnitySceneFleet.PreviewCheckedLayout(root,FrameRequest(),camera,()=>
+                {
+                    calls++;
+                    Assert.Greater(b.position.x,0);
+                    Assert.Greater(c.position.x,b.position.x);
+                    if (mode=="throw") throw new InvalidOperationException("renderer failed");
+                    return mode=="pass";
+                });
+                Assert.AreEqual(0,calls);
+                string token=(string)plan["ticket"];
+                if (mode=="pass")
+                {
+                    UnityEditPreview.Apply(root,token);
+                    Undo.PerformUndo();
+                }
+                else Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,token));
+                Assert.AreEqual(1,calls);
+                Assert.AreEqual(Vector3.zero,b.position);
+                Assert.AreEqual(Vector3.zero,c.position);
+                Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,token));
+            }
+            finally { Object.DestroyImmediate(camera.gameObject); }
+        }
+
         [Test]
         public void StaticQueryDistinguishesGeneratedTextFromBrokenMeshRenderers()
         {
