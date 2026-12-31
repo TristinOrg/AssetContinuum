@@ -153,6 +153,22 @@ Supply one scalar uniform from your shader and two distinct finite values. The p
 
 ## Edit vertex colors
 
+### Find a rigid part when a joint has the same name
+
+On an ordinary hierarchy without SceneReplay bindings, keep the same selected root for both queries. Replace `Lens` with the exact node name.
+
+```json
+{"mode":"parts","where":{"exactName":"Lens"}}
+```
+
+```json
+{"mode":"scene","action":"inventory","kind":"static","exactName":"Lens","expectedCount":1}
+```
+
+Match the single static row's `id` to exactly one entry in `parts`. Use its `path` as `renderer` below. A parent joint and its mesh child can have identical names. Never take the first match by order. Stop on incomplete results, ambiguity or mismatched IDs. Bound models can use semantic part IDs instead of scene IDs. After a reload, repeat both queries and inspect the new palette before previewing. For a skinned mesh, use the renderer paths from character analysis.
+
+### Inspect and preview
+
 In Edit Mode select one scene instance. For a shader driven by mesh colors, request `{"mode":"character","action":"palette","renderer":"Coat"}`. Specify a unique renderer path relative to the selection, or `.` for the root. Inspect `revision`, `vertices`, `distinct` and the 64 most frequent entries in `colors`. Each entry gives its `rgb`, vertex `count` and mesh-local `min` and `max` positions.
 
 If the same color appears on both sleeves, first check the coordinate ranges. To inspect only one side, add e.g. `"box":{"min":[0.1,0,-1],"max":[1,2,1]}` to the palette request. The bounds include both endpoints and use original mesh coordinates before skinning. Check `selectedVertices` and the new per-color counts. `vertices` still counts the entire mesh. Copy the same box into the `vertexTint` edit below and use the **boxed** revision and count. The revision binds the box and renderer path as well as mesh and skin content. Swapping sides requires a fresh inspection even with identical counts. Omit the box in both calls for the entire renderer.
