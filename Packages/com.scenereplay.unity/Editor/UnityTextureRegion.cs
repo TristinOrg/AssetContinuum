@@ -77,7 +77,11 @@ namespace SceneReplay.Unity.Editor
                 patch["maxPixels"]?.Type!=JTokenType.Integer || (double)patch["maxPixels"]<1 ||
                 (double)patch["maxPixels"]>16777216)
                 throw Error("Specify rect, digest and a positive maxPixels budget.");
-            UnityVisualReference.Fields(patch,"rect","digest","maxPixels","multiply","near","tolerance");
+            UnityVisualReference.Fields(patch,"rect","digest","maxPixels","multiply","near","tolerance","includeZeroAlpha");
+            if (patch["includeZeroAlpha"]!=null && patch["includeZeroAlpha"].Type!=JTokenType.Boolean)
+                throw Error("includeZeroAlpha must be a boolean.");
+            // Some opaque and cutout shaders pack emission or smoothness in the albedo alpha.
+            bool includeZero=(bool?)patch["includeZeroAlpha"]??false;
             var map=Map(view,out string key);
             var area=Region(map,patch["rect"]);
             var pixels=Pixels(map);
@@ -107,7 +111,7 @@ namespace SceneReplay.Unity.Editor
             {
                 int i=p.x+p.y*map.width;
                 var c=pixels[i];
-                if (c.a==0 || selective && (Math.Abs(c.r-near.r)>tolerance ||
+                if (!includeZero && c.a==0 || selective && (Math.Abs(c.r-near.r)>tolerance ||
                     Math.Abs(c.g-near.g)>tolerance || Math.Abs(c.b-near.b)>tolerance)) continue;
                 var next=new Color32(Mul(c.r,tint.r),Mul(c.g,tint.g),Mul(c.b,tint.b),c.a);
                 int delta=Math.Abs(next.r-c.r)+Math.Abs(next.g-c.g)+Math.Abs(next.b-c.b);
@@ -116,9 +120,9 @@ namespace SceneReplay.Unity.Editor
                 distance+=delta;
                 pixels[i]=next;
             }
-            if (count==0) throw Error("No visible albedo texels changed.");
+            if (count==0) throw Error("No eligible albedo texels changed.");
             string digest=Digest(map,pixels);
-            report["patch"]=new JObject { ["changedPixels"]=count,["rect"]=patch["rect"],["property"]=key,
+            report["patch"]=new JObject { ["changedPixels"]=count,["includeZeroAlpha"]=includeZero,["rect"]=patch["rect"],["property"]=key,
                 ["before"]=patch["digest"],["after"]=digest,["rgbMaeChanged"]=distance/(3.0*count),
                 ["scope"]="Base level only. Repeated UVs share texels. Mipmaps are regenerated." };
             return copy=>
@@ -176,9 +180,10 @@ namespace SceneReplay.Unity.Editor
                     ["property"]=key,["maps"]=maps,["shader"]=view.shader.name,
                     ["width"]=map.width,["height"]=map.height,["readable"]=map.isReadable,
                     ["rect"]=new JArray(rect.x,rect.y,rect.width,rect.height),
-                    ["digest"]=Digest(map,pixels),["visibleTexels"]=visible,["partialAlphaTexels"]=partial,
-                    ["meanRgb"]=visible==0 ? null:new JArray(r/visible,g/visible,b/visible),
-                    ["scope"]="Base-map texels, origin bottom left. UV reuse can affect multiple surfaces." };
+                    ["digest"]=Digest(map,pixels),["nonzeroAlphaTexels"]=visible,["partialAlphaTexels"]=partial,
+                    ["meanRgbNonzeroAlpha"]=visible==0 ? null:new JArray(r/visible,g/visible,b/visible),
+                    ["zeroAlphaTexels"]=rect.width*rect.height-visible,
+                    ["scope"]="Bottom-left texture origin. Alpha may encode data. UV reuse can affect multiple surfaces." };
                 if ((bool?)request["includeImage"]==true) result["imageBase64"]=Thumbnail(pixels,map.width,rect);
                 return result;
             }

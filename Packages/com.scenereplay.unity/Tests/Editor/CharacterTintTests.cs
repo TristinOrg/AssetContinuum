@@ -54,6 +54,10 @@ namespace SceneReplay.Unity.Tests
                 edit.Remove("color");
                 edit["patch"]=patch;
                 Assert.Throws<ArgumentException>(()=>Run(sample.Root,"preview",edit));
+                patch["includeZeroAlpha"]=true;
+                patch["maxPixels"]=3;
+                Assert.AreEqual(3,(int)Run(sample.Root,"preview",edit)["changes"][0]["patch"]["changedPixels"]);
+                patch.Remove("includeZeroAlpha");
                 patch["maxPixels"]=2;
                 var pending=Run(sample.Root,"preview",edit);
                 AssertShared();
@@ -98,8 +102,8 @@ namespace SceneReplay.Unity.Tests
                 var request=TextureRequest();
                 request["includeImage"]=true;
                 var report=UnityModelAgent.Run(sample.Root,request.ToString());
-                Assert.AreEqual(1,(int)report["visibleTexels"]);
-                Assert.AreEqual(255,(int)report["meanRgb"][0]);
+                Assert.AreEqual(1,(int)report["nonzeroAlphaTexels"]);
+                Assert.AreEqual(255,(int)report["meanRgbNonzeroAlpha"][0]);
                 Assert.IsNotEmpty((string)report["imageBase64"]);
                 Assert.AreEqual(stamp,UnitySelectionStamp.Capture(sample.Root));
                 tex.SetPixel(0,1,Color.white);
