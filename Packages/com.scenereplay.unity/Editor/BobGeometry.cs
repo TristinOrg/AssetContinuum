@@ -89,21 +89,24 @@ namespace SceneReplay.Unity.Editor
         internal string[] Slots(string id)=>Objects.Keys.Where(k=>Part(k)==id).Select(k=>(string)Palette[k])
             .Distinct().OrderBy(k=>k,StringComparer.Ordinal).ToArray();
 
-        internal Mesh Build(string id)
+        internal Mesh Build(string id,out string[] owners)
         {
             var slots=Slots(id);
             var vertices=new List<Vector3>();
             var colors=new List<Color32>();
+            var labels=slots.Select(_=>new List<string>()).ToArray();
             var indices=slots.Select(_=>new List<int>()).ToArray();
             foreach (string name in Objects.Keys.Where(k=>Part(k)==id).OrderBy(k=>k,StringComparer.Ordinal))
             {
                 string rgb=(string)Palette[name];
                 ColorUtility.TryParseHtmlString("#"+rgb,out var color);
                 var points=Objects[name];
+                labels[Array.IndexOf(slots,rgb)].AddRange(Enumerable.Repeat(name,points.Count/3));
                 indices[Array.IndexOf(slots,rgb)].AddRange(Enumerable.Range(vertices.Count,points.Count));
                 vertices.AddRange(points);
                 colors.AddRange(Enumerable.Repeat((Color32)color,points.Count));
             }
+            owners=labels.SelectMany(x=>x).ToArray();
             var mesh=new Mesh { name=id,indexFormat=vertices.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16 };
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);

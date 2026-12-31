@@ -11,6 +11,11 @@ namespace SceneReplay.Unity.Editor
     {
         private readonly int size;
         private readonly Color32[] pixels;
+        // Optional per-triangle channel shares the exact calibrated depth test of silhouette scoring.
+        internal int DetailView=-1;
+        internal Action<int,int,int> DetailPixel;
+        readonly List<Renderer> renderers=new();
+        internal Renderer RendererAt(int index)=>renderers[index];
         internal bool MasksOnly { get; set; }
         private readonly List<(string Id, Triangle[] Faces, Color Color)> parts = new();
         private readonly Bounds bounds;
@@ -86,6 +91,7 @@ namespace SceneReplay.Unity.Editor
                 else if (block.HasColor("_Color")) color = block.GetColor("_Color");
                 else if (m != null && m.HasProperty("_BaseColor")) color = m.GetColor("_BaseColor");
                 else if (m != null && m.HasProperty("_Color")) color = m.GetColor("_Color");
+                renderers.Add(renderer);
                 parts.Add((id, faces, color));
                 Hidden.Add(id);
             }
@@ -222,6 +228,7 @@ namespace SceneReplay.Unity.Editor
                         if (owners[index] != 0 && z >= depth[index]) continue;
                         depth[index] = z;
                         owners[index] = partIndex + 1;
+                        if (view==DetailView) DetailPixel?.Invoke(index,partIndex,f.Index);
                         if (!MasksOnly) pixels[Index(x,y)] = ink;
                     }
                 }

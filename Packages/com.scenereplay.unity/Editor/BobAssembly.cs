@@ -15,6 +15,7 @@ namespace SceneReplay.Unity.Editor
         internal readonly GameObject Root;
         internal readonly JObject Revision;
         internal readonly Dictionary<string,MeshFilter> Parts=new();
+        internal readonly Dictionary<Mesh,string[]> ElementIds=new();
         readonly List<Object> temporary=new();
         readonly HashSet<string> changed=new();
         internal readonly JArray Changes=new();
@@ -160,7 +161,8 @@ namespace SceneReplay.Unity.Editor
                     child.transform.SetParent(Root.transform,false);
                     var f=child.AddComponent<MeshFilter>();
                     Parts.Add(id,f);
-                    var mesh=geometry.Build(id);
+                    var mesh=geometry.Build(id,out var owners);
+                    ElementIds.Add(mesh,owners);
                     temporary.Add(mesh);
                     f.sharedMesh=mesh;
                     meshes[id]=Fingerprint(mesh);

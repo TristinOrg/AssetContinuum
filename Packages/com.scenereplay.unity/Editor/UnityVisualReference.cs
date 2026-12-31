@@ -41,7 +41,7 @@ namespace SceneReplay.Unity.Editor
             finally { Object.DestroyImmediate(texture); }
         }
 
-        private static bool[] Decode(JToken token,string foreground,int resolution)
+        internal static Color32[] ReadPixels(JToken token)
         {
             if (token?.Type!=JTokenType.String || ((string)token).Length>480000)
                 throw new ArgumentException("shape.vision.png: use a base64 PNG.");
@@ -58,20 +58,27 @@ namespace SceneReplay.Unity.Editor
             {
                 if (!texture.LoadImage(bytes) || texture.width!=n || texture.height!=n)
                     throw new ArgumentException("shape.vision.png: invalid image.");
-                var pixels=texture.GetPixels32();
-                bool alpha=foreground=="alpha" || foreground=="auto" && pixels.Any(p=>p.a<128);
-                var mask=new bool[(resolution*resolution)];
-                int Sample(int i)=>(2*i+1)*n/(2*resolution);
-                for (int i=0;i<(resolution*resolution);i++)
-                {
-                    var p=pixels[Sample(i%resolution)+n*Sample(i/resolution)];
-                    bool light=299*p.r+587*p.g+114*p.b>=128000;
-                    mask[i]=p.a>=128 && (alpha || light!=(foreground=="dark"));
-                }
-                CheckMask(mask,resolution);
-                return mask;
+                return texture.GetPixels32();
             }
             finally { Object.DestroyImmediate(texture); }
+        }
+
+        internal static int Sample(int i,int n,int resolution)=>(2*i+1)*n/(2*resolution);
+
+        private static bool[] Decode(JToken token,string foreground,int resolution)
+        {
+            var pixels=ReadPixels(token);
+            int n=(int)Math.Sqrt(pixels.Length);
+            bool alpha=foreground=="alpha" || foreground=="auto" && pixels.Any(p=>p.a<128);
+            var mask=new bool[resolution*resolution];
+            for (int i=0;i<mask.Length;i++)
+            {
+                var p=pixels[Sample(i%resolution,n,resolution)+n*Sample(i/resolution,n,resolution)];
+                bool light=299*p.r+587*p.g+114*p.b>=128000;
+                mask[i]=p.a>=128 && (alpha || light!=(foreground=="dark"));
+            }
+            CheckMask(mask,resolution);
+            return mask;
         }
 
         private static void CheckMask(bool[] mask,int resolution=Size)

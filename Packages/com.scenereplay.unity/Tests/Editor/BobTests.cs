@@ -33,6 +33,43 @@ namespace SceneReplay.Unity.Tests
             Assert.Throws<ArgumentException>(()=>UnityBob.Run(null,new JObject{["timeout"]=timeout}));
         }
 
+        // Same front outline at every offset. A silhouette-only search would stop immediately.
+        static void CheckInterior(string directory)
+        {
+            File.WriteAllText(Path.Combine(directory,"panel.pipe"),
+                "shift = -0.15\ncase__ffffff__body = box(1.0,0.3,1.0)\n"+
+                "case__000000__switch = box(0.14,0.05,0.2,at=(shift,-0.175,0))\n");
+            File.WriteAllText(Path.Combine(directory,"panel.json"),
+                "{'parameters':{'shift':{'min':-0.15,'max':0.15,'step':0.05,'default':-0.15,'objects':['case__000000__switch']}}}");
+            var request=JObject.Parse("{'action':'preview','recipe':'panel','values':{'shift':0.1}}");
+            request["ticket"]=UnityBob.Run(null,request)["ticket"];
+            request["action"]="apply";
+            var panel=(GameObject)EditorUtility.InstanceIDToObject((int)UnityBob.Run(null,request)["instanceId"]);
+            var reference=UnityVisualReference.Run(panel,new JObject { ["action"]="capture" })["reference"];
+            var image=new Texture2D(160,160,TextureFormat.RGB24,false);
+            try
+            {
+                float span=(float)reference["span"];
+                for (int x=0;x<160;x++)
+                for (int y=0;y<160;y++)
+                    image.SetPixel(x,y,Mathf.Abs((x+.5f-80)*span/160-.1f)<.07f &&
+                        Mathf.Abs((y+.5f-80)*span/160)<.1f ? Color.black:Color.white);
+                var search=JObject.Parse("{'action':'preview','recipe':'panel','search':true,'holdout':'top',"+
+                    "'budget':18,'detail':{'view':'front','rect':[0.32,0.32,0.68,0.68]}}");
+                search["reference"]=reference;
+                search["detail"]["png"]=Convert.ToBase64String(image.EncodeToPNG());
+                var report=UnityBob.Run(null,search);
+                Assert.AreEqual(1,(float)report["initial"]["meanIoU"]);
+                Assert.Greater((float)report["initial"]["detail"]["rgbMae255"],20);
+                Assert.AreEqual(0,(float)report["training"]["detail"]["rgbMae255"]);
+                Assert.AreEqual(0,(float)report["training"]["detail"]["edgeContrastMae"]);
+                Assert.IsTrue((bool)report["holdout"]["passed"]);
+                search["detail"]["view"]="top";
+                Assert.Throws<ArgumentException>(()=>UnityBob.Run(null,search));
+            }
+            finally { Object.DestroyImmediate(image); }
+        }
+
         // Explicit local opt-in; the default suite has no dependency on a CLI or sample directory.
         [Test]
         public void RecipeBoundaryAndOptionalLocalRoundTrip()
@@ -101,6 +138,7 @@ namespace SceneReplay.Unity.Tests
                 Assert.AreEqual(1.5f,f.sharedMesh.bounds.size.x);
                 Undo.PerformUndo();
                 Assert.AreSame(original,f.sharedMesh);
+                CheckInterior(dir);
                 original.uv=new Vector2[original.vertexCount];
                 Assert.Throws<InvalidOperationException>(()=>UnityBob.Run(root,new JObject{["action"]="inspect"}));
             }

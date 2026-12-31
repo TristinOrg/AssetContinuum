@@ -53,7 +53,7 @@ namespace SceneReplay.Unity.Editor
             if (action=="capabilities") return new JObject { ["version"]=cli.Version,["format"]="rigid scene OBJ",
                 ["parameters"]="numeric --set",["units"]="metres",["axes"]="X,Z,Y",["skinning"]=false,["views"]=new JArray("front","right","top","iso"),["additionalHoldout"]="back" };
             if (action is not ("preview" or "apply")) throw new ArgumentException("Use capabilities, inspect, preview or apply.");
-            Fields(request,"mode","action","recipe","values","timeout","ticket","locked","reference","holdout","budget","resolution","review","search","region","target","change");
+            Fields(request,"mode","action","recipe","values","timeout","ticket","locked","reference","holdout","budget","resolution","review","search","region","target","change","detail");
             if (selection && !binding || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("Clear selection for creation or select a generated root in Edit Mode.");
             if (action=="apply" && (ticket==null || ticket!=(string)request["ticket"]))
@@ -104,7 +104,7 @@ namespace SceneReplay.Unity.Editor
             bool search=(bool?)request["search"]??false;
             if (search && edits.Count!=0) throw new ArgumentException("Search starts from current or default values. Preview explicit edits separately.");
             if (request["region"]!=null && request["region"] is not JObject) throw new ArgumentException("Invalid region.");
-            if ((search || request["region"]!=null || request["holdout"]!=null) && request["reference"]==null) throw new ArgumentException("Missing reference.");
+            if ((search || request["detail"]!=null || request["region"]!=null || request["holdout"]!=null) && request["reference"]==null) throw new ArgumentException("Missing reference.");
             var trials=new JArray();
             int attempts=0;
             BobAssembly Generate(JObject parameters,HashSet<string> scope,JObject baseline)
@@ -132,18 +132,24 @@ namespace SceneReplay.Unity.Editor
                     var beforeBack=back?.Invoke(best.Root);
                     var validation=new UnityVisualLoop.Validation(best.Root,scoring,0,resolution);
                     var frame=validation.Training;
-                    Evaluation Score(BobAssembly c)=>frame.Evaluate(new UnityReviewRender(c.Root,resolution,true));
+                    var detail=request["detail"]==null ? null:new BobDetail(frame,(JObject)request["detail"]);
+                    Evaluation Score(BobAssembly c)=>detail?.Evaluate(c,frame)??frame.Evaluate(new UnityReviewRender(c.Root,resolution,true));
                     var measured=Score(best);
                     var baseline=best.Revision;
                     if ((bool)measured.Report["clipped"]) throw new InvalidOperationException("Clipped candidate.");
                     report["initial"]=measured.Report;
-                    float Quality(Evaluation value)=>BobRegion.Measure(frame,value,request["region"] as JObject);
+                    float Quality(Evaluation value)
+                    {
+                        float global=BobRegion.Measure(frame,value,request["region"] as JObject);
+                        return detail==null ? global:(global+(float)value.Report["detail"]["score"])*.5f;
+                    }
                     float quality=Quality(measured);
                     var visited=new HashSet<string>{values.ToString(Formatting.None)};
-                    while (search && attempts<budget && measured.Score<1)
+                    while (search && attempts<budget && quality<1)
                     {
                         var residual=UnityVisualPlanner.Residual(frame,measured);
-                        float Priority(string key)=>Scope(key).Select(BobGeometry.Part).Distinct()
+                        float Priority(string key)=>Scope(key).Sum(k=>(float?)measured.Report["detail"]?["elementErrors"]?[k]??0)
+                            +Scope(key).Select(BobGeometry.Part).Distinct()
                             .Sum(part=>best.Parts.TryGetValue(part,out var f)?residual(f.GetComponent<MeshRenderer>().bounds):0);
                         var keys=defs.Properties().Where(p=>keysInScope.Values<string>().Contains(p.Name) && p.Value["step"]!=null && !Scope(p.Name).Any(Locked))
                             .Select(p=>p.Name).OrderByDescending(Priority).ToArray();
@@ -153,7 +159,10 @@ namespace SceneReplay.Unity.Editor
                             var def=defs[key];
                             float step=Number(def["step"],1e-7f,100000);
                             float start=(float)best.Revision["values"][key];
-                            foreach (float value in new[]{start-step,start+step,(float)def["default"]}.Distinct())
+                            // Detached interior features may have no overlap at either adjacent step.
+                            var probes=new[]{start-step,start+step,(float)def["default"]}.AsEnumerable();
+                            if (detail!=null) probes=probes.Concat(new[]{(float)def["min"],(float)def["max"]});
+                            foreach (float value in probes.Distinct())
                             {
                                 if (attempts>=budget || value<(float)def["min"] || value>(float)def["max"]) continue;
                                 var trial=(JObject)best.Revision["values"].DeepClone();
@@ -164,11 +173,12 @@ namespace SceneReplay.Unity.Editor
                                 {
                                     var next=Score(candidate);
                                     float score=Quality(next);
-                                    bool accept=score>quality && next.Score>=measured.Score && !(bool)next.Report["clipped"] &&
+                                    bool accept=score>quality && next.Score>=measured.Score &&
+                                        (detail==null || (double)next.Report["detail"]["score"]>=(double)measured.Report["detail"]["score"]) && !(bool)next.Report["clipped"] &&
                                         next.Render.Hidden.IsSubsetOf(measured.Render.Hidden) &&
                                         PreservesVolume(candidate.Revision,baseline) &&
                                         candidate.Parts.All(p=>Solid(p.Value.sharedMesh,best.Parts[p.Key].sharedMesh));
-                                    trials.Add(new JObject { ["key"]=key,["value"]=value,["score"]=next.Score,["accepted"]=accept });
+                                    trials.Add(new JObject { ["key"]=key,["value"]=value,["score"]=next.Score,["quality"]=score,["accepted"]=accept });
                                     if (!accept) continue;
                                     best.Dispose();
                                     best=candidate;
