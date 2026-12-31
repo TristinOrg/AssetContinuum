@@ -38,8 +38,16 @@ namespace SceneReplay.Unity.Editor
                 string kind = Text(edit,"kind");
                 if (kind == "tint")
                 {
-                    Fields(edit,"renderer","material","slot","color","shadeColor","rimStrength","shadingShift","toonStrength");
-                    Text(edit,"color");
+                    if (edit["patch"]!=null)
+                    {
+                        Fields(edit,"renderer","material","slot","patch");
+                        if (edits.Count!=1) throw UnityTextureRegion.Error("Review one texture patch per transaction.");
+                    }
+                    else
+                    {
+                        Fields(edit,"renderer","material","slot","color","shadeColor","rimStrength","shadingShift","toonStrength");
+                        Text(edit,"color");
+                    }
                     var (target,slot)=ResolveSlot(root,edit);
                     string path=Text(edit,"renderer"),expected=Text(edit,"material");
                     UnityCharacterExpressions.RequireTint(target,expected);

@@ -35,6 +35,57 @@ namespace SceneReplay.Unity.Tests
             ["renderer"]=".", ["slot"]=1, ["material"]="Cloth", ["rect"]=new JArray(0,0,2,1) };
 
         [Test]
+        public void AtlasPatchPreservesAlphaHiddenTexelsAndSiblingSlotAndRejectsStaleInputs()
+        {
+            var tex=new Texture2D(4,2,TextureFormat.RGBA32,false);
+            var data=new Color32[] { new(120,90,60,63),new(120,90,60,0),new(121,88,60,255),new(120,90,60,255),
+                new(255,255,255,255),new(120,90,60,255),new(120,90,60,255),new(120,90,60,255) };
+            int group=Undo.GetCurrentGroup();
+            Texture2D image=null;
+            try
+            {
+                tex.SetPixels32(data); tex.Apply();
+                cloth.mainTexture=tex;
+                cloth.mainTextureOffset=new Vector2(.25f,.1f);
+                var digest=UnityModelAgent.Run(sample.Root,TextureRequest().ToString())["digest"];
+                var patch=new JObject { ["rect"]=new JArray(0,0,3,1),["multiply"]="#FF0080",
+                    ["digest"]=digest,["maxPixels"]=1,["near"]="#785A3C",["tolerance"]=2 };
+                var edit=Tint(1,"#001122");
+                edit.Remove("color");
+                edit["patch"]=patch;
+                Assert.Throws<ArgumentException>(()=>Run(sample.Root,"preview",edit));
+                patch["maxPixels"]=2;
+                var pending=Run(sample.Root,"preview",edit);
+                AssertShared();
+                Assert.AreEqual(2,(int)pending["changes"][0]["patch"]["changedPixels"]);
+                tex.SetPixel(3,1,Color.clear); tex.Apply();
+                Assert.Throws<InvalidOperationException>(()=>Apply(pending["ticket"]));
+                Assert.Throws<InvalidOperationException>(()=>Run(sample.Root,"preview",edit));
+                tex.SetPixels32(data); tex.Apply();
+                Apply(Run(sample.Root,"preview",edit)["ticket"]);
+                var result=sample.Skin.sharedMaterials[1];
+                image=(Texture2D)result.mainTexture;
+                Assert.AreSame(cloth,sample.Skin.sharedMaterials[0]);
+                Assert.AreNotSame(tex,image);
+                Assert.AreEqual(cloth.mainTextureOffset,result.mainTextureOffset);
+                CollectionAssert.AreEqual(data,tex.GetPixels32());
+                data[0]=new Color32(120,0,30,63);
+                data[2]=new Color32(121,0,30,255);
+                CollectionAssert.AreEqual(data,image.GetPixels32());
+                Undo.PerformUndo();
+                AssertShared();
+                Assert.IsFalse(image);
+            }
+            finally
+            {
+                Undo.RevertAllDownToGroup(group);
+                if (image) Object.DestroyImmediate(image);
+                cloth.mainTexture=null;
+                Object.DestroyImmediate(tex);
+            }
+        }
+
+        [Test]
         public void TextureInspectionBindsToTheWholeAtlasAndReadsBottomUpWithoutWriting()
         {
             var tex=new Texture2D(2,2,TextureFormat.RGBA32,false);

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object=UnityEngine.Object;
@@ -68,6 +69,66 @@ namespace SceneReplay.Unity.Editor
             hash.Append(map.height);
             hash.Append(pixels);
             return hash.ToString();
+        }
+
+        internal static Action<Material> Prepare(Material view,JToken token,JObject report)
+        {
+            if (token is not JObject patch || patch["rect"]==null || patch["digest"]?.Type!=JTokenType.String ||
+                patch["maxPixels"]?.Type!=JTokenType.Integer || (double)patch["maxPixels"]<1 ||
+                (double)patch["maxPixels"]>16777216)
+                throw Error("Specify rect, digest and a positive maxPixels budget.");
+            UnityVisualReference.Fields(patch,"rect","digest","maxPixels","multiply","near","tolerance");
+            var map=Map(view,out string key);
+            var area=Region(map,patch["rect"]);
+            var pixels=Pixels(map);
+            if (Digest(map,pixels)!=(string)patch["digest"])
+                throw new InvalidOperationException("shape.character.texture: stale atlas, inspect the texture again.");
+            Color32 Hex(string field)
+            {
+                if (patch[field]?.Type==JTokenType.String && (string)patch[field] is {Length:7} s &&
+                    s[0]=='#' && ColorUtility.TryParseHtmlString(s,out var c)) return c;
+                throw Error(field+" must be #RRGGBB.");
+            }
+            Color32 tint=Hex("multiply");
+            int tolerance=0;
+            bool selective=patch["near"]!=null;
+            Color32 near=selective ? Hex("near"):default;
+            if (patch["tolerance"]!=null)
+            {
+                if (!selective || patch["tolerance"].Type!=JTokenType.Integer ||
+                    (double)patch["tolerance"]<0 || (double)patch["tolerance"]>255)
+                    throw Error("Use near with an integer tolerance from 0 to 255.");
+                tolerance=(int)patch["tolerance"];
+            }
+            static byte Mul(byte c,byte t)=>(byte)((c*t+127)/255);
+            int count=0,budget=(int)patch["maxPixels"];
+            long distance=0;
+            foreach (var p in area.allPositionsWithin)
+            {
+                int i=p.x+p.y*map.width;
+                var c=pixels[i];
+                if (c.a==0 || selective && (Math.Abs(c.r-near.r)>tolerance ||
+                    Math.Abs(c.g-near.g)>tolerance || Math.Abs(c.b-near.b)>tolerance)) continue;
+                var next=new Color32(Mul(c.r,tint.r),Mul(c.g,tint.g),Mul(c.b,tint.b),c.a);
+                int delta=Math.Abs(next.r-c.r)+Math.Abs(next.g-c.g)+Math.Abs(next.b-c.b);
+                if (delta==0) continue;
+                if (++count>budget) throw Error("Change exceeds maxPixels.");
+                distance+=delta;
+                pixels[i]=next;
+            }
+            if (count==0) throw Error("No visible albedo texels changed.");
+            string digest=Digest(map,pixels);
+            report["patch"]=new JObject { ["changedPixels"]=count,["rect"]=patch["rect"],["property"]=key,
+                ["before"]=patch["digest"],["after"]=digest,["rgbMaeChanged"]=distance/(3.0*count),
+                ["scope"]="Base level only. Repeated UVs share texels. Mipmaps are regenerated." };
+            return copy=>
+            {
+                var image=UnitySurfaceStyle.ColorCopy(map,pixels);
+                Undo.RegisterCreatedObjectUndo(image,"Create private albedo");
+                image.name=map.name+" (SceneReplay)";
+                copy.SetTexture(key,image);
+                if (Digest(image,image.GetPixels32())!=digest) throw Error("Texture readback mismatch.");
+            };
         }
 
         static string Thumbnail(Color32[] pixels,int stride,RectInt rect)

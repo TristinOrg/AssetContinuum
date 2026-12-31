@@ -48,12 +48,24 @@ namespace SceneReplay.Unity.Editor
                 result.a=old.a;
                 pixels[index]=result;
             }
-            var copy=new Texture2D(w,h,TextureFormat.RGBA32,source.mipmapCount>1,false);
-            copy.wrapMode=source.wrapMode;
-            copy.filterMode=source.filterMode;
-            copy.SetPixels32(pixels);
-            copy.Apply();
-            return copy;
+            return ColorCopy(source,pixels);
+        }
+
+        internal static Texture2D ColorCopy(Texture2D source,Color32[] pixels)
+        {
+            var copy=new Texture2D(source.width,source.height,TextureFormat.RGBA32,source.mipmapCount>1,false);
+            try
+            {
+                copy.wrapModeU=source.wrapModeU;
+                copy.wrapModeV=source.wrapModeV;
+                copy.filterMode=source.filterMode;
+                copy.anisoLevel=source.anisoLevel;
+                copy.mipMapBias=source.mipMapBias;
+                copy.SetPixels32(pixels);
+                copy.Apply();
+                return copy;
+            }
+            catch { UnityEngine.Object.DestroyImmediate(copy); throw; }
         }
 
         private static int Index(JToken token,int max)
@@ -246,6 +258,12 @@ namespace SceneReplay.Unity.Editor
                 report["tiling"]=new JArray(tiling.x,tiling.y);
                 report["offset"]=new JArray(offset.x,offset.y);
             }
+            Action<Material> patch=null;
+            if (request["patch"]!=null && keepName)
+            {
+                patch=UnityTextureRegion.Prepare(view,request["patch"],report);
+                changed=true;
+            }
             if (!changed) throw new ArgumentException("shape.style.empty: material operation has no effect.");
             report["materialSlot"]=slot;
             return ()=>
@@ -257,6 +275,7 @@ namespace SceneReplay.Unity.Editor
                 var copy=new Material(source) { name=keepName ? source.name : source.name+" Styled",hideFlags=HideFlags.None };
                 Undo.RegisterCreatedObjectUndo(copy,"Create styled material");
                 copy.SetOverrideTag(StyleTag,"1");
+                patch?.Invoke(copy);
                 if (rimStrength.HasValue)
                 {
                     var rim=copy.GetColor("_RimColor");
