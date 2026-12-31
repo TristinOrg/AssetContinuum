@@ -206,6 +206,8 @@ plan = await sdk.preview_layout(selection, axis="x", gap=2.4, obstacles=obstacle
 
 - `layout` 指定 `avoidIds` 或 `avoidQuery` 并给出数值 `gap` 后，可选 `skipObstacles:true` 将间距视为下限。沿轴正向越过指定障碍，报告 `extraGap`。向前跳障时为避免变换舍入引起的净距不足，可包含最多 0.05 毫米的余量。若跳障目标在远坐标仍因舍入不足，会再尝试向前取整至多 1 毫米，并重新核验净距和行程。固定间距不启用此策略。若世界坐标无法按提交容差表示预期间距或对齐，预览会返回 `shape.scene.precision`。请调整间距或在更接近原点的坐标系中操作。若旋转父节点远离目标，坐标换算中正负分量抵消的误差估计可能超过容差。此时会保守拒绝，包括个别可能成功的布局。可先在副本中将父级原点移近物体并保持子物体世界姿态，重新检查后再排列。首项固定，按 `maxDistance` 限制总位移。Python SDK 会核对变更项、固定端与障碍编号。建议传入 `obstacle_snapshot` 的返回值。直接传 `avoidQuery` 时 SDK 会额外读取一次障碍清单，版本不一致时拒绝继续。只检查目标位置包围盒，不验证移动路径或未列举障碍。不能与固定两端的 `gap:"auto"` 合用。
 
+- `kind:"static"` 不把自行生成文字的 `TextMesh` 当成损坏网格。只有 `MeshRenderer` 却缺少几何的普通对象仍会报告 `missingMesh`，不完整的查询仍会阻止布局。组合件继续检查所有子渲染器。
+
 - 静态行给出 `leaf`。对激活且启用的静态表面，`boundsMin` 和 `boundsMax` 给出世界包围盒。选区根、静态网格替换、子节点数、可测状态或包围盒变化会使对应筛选的旧 `revision` 失效。它不对整份网格内容做逐字节比较。
 
 - `layout` 会检查目标场景和其他已加载场景中实际指向目标的 `LODGroup` 与蒙皮骨骼引用。拆开同一组的高低细节网格、遗漏组根或悬空引用会拒绝布局。遇到 `shape.scene.lod` 请改选包含整组的共同父节点。
@@ -241,6 +243,20 @@ plan = await sdk.preview_layout(selection, axis="x", gap=2.4, obstacles=obstacle
 显式角色均唯一时，响应中的 `recipe` 是完整的 assemble 请求。换到另一套标注好的装配体后，将它直接传入 agent 重新预览。它不含旧节点 ID，也不属于 batch 用的编辑配方。缺少或重名的角色会阻止预览。
 
 跨装配复用时，先确认目标的插头和插座均以局部 +Z 为朝外方向，+Y 为上方。用目标装配重新评估 `maxDistance` 和 `gap`（世界单位），保留原配方，使用新预览返回的票据。遇到 `shape.socket.role` 时先核对目标角色的数量和归属，避免按同名节点的遍历顺序猜测。应用后核对插头位置与插座沿 +Z 偏移 `gap` 后的位置，以及两者朝向是否相反。
+
+### 核对当前镜头
+
+在 Edit Mode 中，用项目脚本传入同场景的相机和已有静态查询。这个 C# 方法不会渲染或修改场景。
+
+```csharp
+var request = Newtonsoft.Json.Linq.JObject.Parse(
+    "{'action':'inventory','kind':'static','active':true}");
+var page = SceneReplay.Unity.Editor.UnitySceneFleet.InspectFrame(root, request, camera);
+```
+
+每行的 `framing` 描述取样时的状态。`outsideFrustum` 表示世界包围盒在画外，`layerExcluded` 表示相机剔除了该层，`unavailable` 表示当前无法测量表面。`intersectsFrustum` 只说明包围盒与视锥相交，还要核对遮挡和实际画面。
+
+拍摄前后都按目标 ID 检查相同对象。相机移动后应重新取样。镜头诊断不改变查询的数量、顺序或 `revision`，也不限制后续布局。若要保留布局时的视线，仍使用 `visibleFrom` 和 `keepVisible`。画外物件应换镜头验收，并独立检查坐标和撤销结果。
 
 ### 接入其他 AI 客户端
 

@@ -8,9 +8,9 @@
 
 **[后续方向](ROADMAP.md#product-direction)** 让创作者继续使用熟悉的建模工具，让 AI 在 Unity 中局部更新资产，并验证原有 Prefab 在重导入后仍能正常使用。
 
-**[动作与光照复核](Docs/AI/TextureEditing.md#compare-poses-and-lighting)** · 同帧比较已保存的变体或项目脚本摆好姿势的两版角色，检查指定区域是否越界、着色器是否真的响应灯光。
+**[动作与光照复核](Docs/AI/TextureEditing.md#compare-poses-and-lighting)** · 同帧比较角色变体或项目脚本摆好姿势的两版角色。遇到不响应方向光的材质，可在预览副本中[比较两个着色器参数值](Docs/AI/TextureEditing.md#compare-project-shader-states)，分别检查区域越界和实际响应。
 
-**[维护场景里的同一排物件](Docs/AI/NativeMCP.zh-CN.md#重开场景后定位同一排物件)** · 按材质资产、包围盒中心和预期数量选择，应用前复查周边与缺失网格。[两工程对照](ROADMAP.md#场景持续维护与工时)记录直接脚本和接入版各自的执行与返工成本。
+**[维护场景里的同一排物件](Docs/AI/NativeMCP.zh-CN.md#重开场景后定位同一排物件)** · 按材质资产、包围盒中心和预期数量选择，应用前复查周边与缺失网格。截图不变时先[核对当前镜头](Docs/AI/NativeMCP.zh-CN.md#核对当前镜头)，再检查坐标和撤销结果。[两工程对照](ROADMAP.md#场景持续维护与工时)记录直接脚本和接入版各自的执行与返工成本。
 
 **[可选 Bob 1.3.3 工作流](Docs/AI/Bob.md)** · 从[长椅配方](Samples/bob/bench.pipe)按作者标签找到腿宽，试改一条腿。重开场景后能在嵌套 Prefab 实例上续改，保留脚本引用和材质覆盖。分开检查多视角轮廓与局部纯色细节。仅适用于已绑定的刚性分件。
 

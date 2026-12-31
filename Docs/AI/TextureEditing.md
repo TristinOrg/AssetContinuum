@@ -130,9 +130,26 @@ Select the original character. Use one request per approved time and lighting se
 
 - `pose` requires turnaround, one enabled Animator per subject, and a skeletal clip that binds to both. Use the exact name for multi-clip assets. Sample within the clip duration. The isolated graph ignores root travel, IK and events. Clips with material, visibility, object reference or BlendShape tracks are rejected. Each sample gets its own shared frame. Full controller playback and contact evaluation remain separate checks.
 - `frontAxis` defaults to `auto`. If the rig lacks reliable shoulder or foot mappings, specify the authored local `+x`, `-x`, `+z` or `-z` once for both rows and the control. Confirm the front view before approving budgets.
-- `lighting` accepts `studio` (default), `warm` and `cool`. A guarded request can require a second, contrasting light rig with `requireLightResponse`. The probe checks the same baked geometry. For each guarded view, `baselineLightPixels` and `candidateLightPixels` count pixels where any RGB channel moved by at least 8 of 255 inside the rectangle, or across the view if no rectangle was supplied. Each count must be positive for `lightResponsive`. Without response, `passed` can still be true but `verified` will be false. A response somewhere in a window cannot certify a specific shader channel. For custom lighting, set the project's own conditions explicitly and compare each condition separately.
+- `lighting` accepts `studio` (default), `warm` and `cool`. A guarded request can require a second, contrasting light rig with `requireLightResponse`. The probe checks the same baked geometry. For each guarded view, `baselineLightPixels` and `candidateLightPixels` count pixels where any RGB channel moved by at least 8 of 255 inside the rectangle, or across the view if no rectangle was supplied. Each count must be positive for `lightResponsive`. Without response, `passed` can still be true but `verified` will be false. A response somewhere in a window cannot certify a specific shader channel. For project shaders driven by a known scalar, see [Compare project shader states](#compare-project-shader-states).
 - For two procedural objects already posed by trusted project code in Edit Mode, call `UnityCharacterComparison.CompareGuarded(original, candidate, limits, lighting: "warm", includeImage: true, requireLightResponse: true, frontAxis: "+x")`. This read-only overload requires neither a generated prefab nor a controller.
 - To repeat the matrix in an isolated project after `AtlasVariantTrial.Save`, copy `tools/fixtures/AtlasLightingTrial.cs` into `Assets/Editor`. Put an array in `lighting-cases.json` at the project root. Each item has `index` into `atlas-results.json`, `limits` containing the view budgets above, optional `requireLightResponse`, and `samples` containing objects with `pose` as above, optional per-sample `limits` and boolean `image`. Run `-executeMethod AtlasLightingTrial.Run` with graphics enabled. Inspect `lighting-results.json` and any requested PNGs locally. Save the evidence before repeating.
+
+### Compare project shader states
+
+Use this Editor C# call on two characters at the same animation time. For example, the included Character study shader can switch between tint and vertex colors. This example protects the entire front and back views. Use a reviewed rectangle and a change budget for an intentional local edit.
+
+```csharp
+var limits = Newtonsoft.Json.Linq.JObject.Parse("{'front':{},'back':{}}");
+var report = SceneReplay.Unity.Editor.UnityCharacterComparison.CompareShaderStates(
+    original, candidate, limits, "_Detail", 0f, 1f, includeImage: true);
+bool accepted = (bool)report["verified"];
+```
+
+Supply one scalar uniform from your shader and two distinct finite values. The preview overrides the renderer block and any existing per-slot blocks on the baked copies. It keeps the camera and lights fixed and leaves the source objects, shared materials and shader globals alone. It cannot drive keywords or game logic. Compare at least one pair against actual project renders before relying on a new uniform.
+
+- The first state uses the top-level `metrics`, `passed`, `controlMetrics` and optional `imageBase64`. Read the same fields in `alternate` for the second state.
+- Require top-level `verified`. Both states must meet the same limits and have stable original-to-original controls. Both subjects and the control must respond in every guarded region. Check `shaderResponsive`, `controlResponsive`, `baselineResponsePixels` and `candidateResponsePixels`. An unused uniform on an otherwise static shader will fail this test.
+- A response measures pixel differences. It cannot identify the cause of a change in a time-dependent shader. Freeze unrelated motion and confirm that the selected property represents the intended effect.
 
 ## Reproduce the paired trial
 

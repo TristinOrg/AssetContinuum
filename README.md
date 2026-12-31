@@ -8,9 +8,9 @@
 
 **[Roadmap](ROADMAP.md#product-direction)** — Keep modeling in the artist’s chosen tools. Help AI update individual parts and verify that the same Unity prefab still works after reimport.
 
-**[Verify poses and lighting](Docs/AI/TextureEditing.md#compare-poses-and-lighting)** · Compare a saved variant or two live, procedurally posed actors. Test the same view under different lights and flag shaders that ignore the probe.
+**[Verify poses and lighting](Docs/AI/TextureEditing.md#compare-poses-and-lighting)** · Compare a saved variant or two live, procedurally posed actors. Check directional lighting or [compare two project shader values](Docs/AI/TextureEditing.md#compare-project-shader-states) on preview copies. Both states must respect the same image limits.
 
-**[Maintain a row of scene instances](Docs/AI/NativeMCP.zh-CN.md#重开场景后定位同一排物件)** · Select by persistent material, bounds center and expected count. Recheck neighbors before applying. [Paired measurements](ROADMAP.md#场景持续维护与工时) show when a direct Unity script remains faster.
+**[Maintain a row of scene instances](Docs/AI/NativeMCP.zh-CN.md#重开场景后定位同一排物件)** · Select by persistent material, bounds center and expected count. Recheck neighbors before applying. [Check the shot](Docs/AI/NativeMCP.zh-CN.md#核对当前镜头) before interpreting an unchanged frame. [Paired measurements](ROADMAP.md#场景持续维护与工时) show when a direct Unity script remains faster.
 
 **[Optional Bob 1.3.3 workflow](Docs/AI/Bob.md)** · Preview a trusted [bench recipe](Samples/bob/bench.pipe), discover a control by tag and change one leg. Reopen the scene and edit the same part on a nested Prefab instance while retaining script references and material overrides. Compare fixed silhouettes and opaque color details separately. Only generated rigid assemblies support these edits.
 
