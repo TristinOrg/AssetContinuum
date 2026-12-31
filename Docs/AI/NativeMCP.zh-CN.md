@@ -258,6 +258,18 @@ var page = SceneReplay.Unity.Editor.UnitySceneFleet.InspectFrame(root, request, 
 
 拍摄前后都按目标 ID 检查相同对象。相机移动后应重新取样。镜头诊断不改变查询的数量、顺序或 `revision`，也不限制后续布局。若要保留布局时的视线，仍使用 `visibleFrom` 和 `keepVisible`。画外物件应换镜头验收，并独立检查坐标和撤销结果。
 
+### 核对当前镜头
+
+需要当前取景才能验收布局时，在 Unity 编辑器脚本中给现有的 `action: "layout"` 请求附加项目检查。下面的 `acceptShot` 由调用方提供，返回值应同时覆盖预期变化与受保护区域。
+
+```csharp
+var plan = UnitySceneFleet.PreviewCheckedLayout(root, layoutRequest, camera, acceptShot);
+// Review the plan first. Apply only after approval, in the same editor session.
+UnityEditPreview.Apply(root, (string)plan["ticket"]);
+```
+
+`acceptShot` 是可信、同步、只读的 `Func<bool>`。在布局预览前记录基准图和目标坐标。应用时，原有选区检查仍生效，镜头的视图矩阵、投影、视口、输出目标或剔除层变化会使票据失效。回调在放置后、同一个撤销组内运行，可读取结果并渲染对比，禁止修改场景或操作撤销栈。返回 `false` 或抛出异常都会回滚。通过后仍能用 Unity Undo 撤销。需要验收画外操作时另选可见机位或核对空间条件。普通 JSON 布局没有此回调。
+
 ### 接入其他 AI 客户端
 
 仓库中的 [Python SDK](../../tools/scenereplay_sdk.py) 不依赖特定 MCP 客户端。传入异步调用函数 `call(tool_name, arguments)`，返回 MCP CallToolResult 或解析后的 JSON。下例在同一已连接的会话里运行，`reference` 可用 `await sdk.capture()` 预先从目标模型采集。

@@ -151,6 +151,32 @@ Supply one scalar uniform from your shader and two distinct finite values. The p
 - Require top-level `verified`. Both states must meet the same limits and have stable original-to-original controls. Both subjects and the control must respond in every guarded region. Check `shaderResponsive`, `controlResponsive`, `baselineResponsePixels` and `candidateResponsePixels`. An unused uniform on an otherwise static shader will fail this test.
 - A response measures pixel differences. It cannot identify the cause of a change in a time-dependent shader. Freeze unrelated motion and confirm that the selected property represents the intended effect.
 
+## Edit vertex colors
+
+In Edit Mode select one scene instance. For a shader driven by mesh colors, request `{"mode":"character","action":"palette","renderer":"Coat"}`. Specify a unique renderer path relative to the selection, or `.` for the root. Inspect `revision`, `vertices`, `distinct` and the 64 most frequent entries in `colors` (`rgb`, `count`). The revision covers mesh and skin content. Supply the actual returned values in the next request.
+
+```json
+{
+  "mode": "character", "action": "preview", "review": true,
+  "edits": [{
+    "kind": "vertexTint", "renderer": "Coat",
+    "revision": "replace-with-palette-revision",
+    "from": "#304513", "to": "#527893", "expectedCount": 8,
+    "frontAxis": "+z",
+    "viewLimits": {
+      "front":  {"rect": [0,88,512,172], "minChanged": 10, "maxOutside": 0},
+      "yaw90":  {"rect": [0,88,512,172], "maxOutside": 0},
+      "back":   {"rect": [0,88,512,172], "maxOutside": 0},
+      "yaw270": {"rect": [0,88,512,172], "maxOutside": 0}
+    }
+  }]
+}
+```
+
+- Every exact RGB match on this renderer changes. Alpha and the shared source mesh stay intact. If unrelated parts share that RGB, stop or choose a separately addressable part. The count checks the reviewed selection, not its meaning.
+- The optional windows above use example top-left pixel rectangles in four 512 × 512 views. Inspect the actual pose and `patchReview` before approval. Omit `frontAxis` when omitting `viewLimits`. A failed preview issues no usable ticket. Apply a ready preview to the same selection with `{"mode":"character","action":"apply","ticket":"replace-with-preview-ticket"}`. The checked apply repeats the budgets and rolls back on failure. Re-preview after changes. Use Unity Undo to revert an accepted instance edit.
+- Use a single edit on a readable RGBA32 mesh with at most one million vertices, skinned or rigid. Static batches and additional rigid vertex streams are unsupported. This workflow excludes direct edits, asset saves and `motionCheck`. For a procedural actor, test runtime mesh rebuilding separately. A single pose cannot validate blinks, speech or motion.
+
 ## Reproduce the paired trial
 
 Use a disposable Unity 2022.3 project with the SceneReplay packages, Newtonsoft JSON and a graphics device. Import authorized source models with their materials and importers. Copy the four scripts from `tools/fixtures` named NativeAtlas, CheckedAtlas, AtlasTrial and AtlasVariantTrial to the disposable project's `Assets/Editor`. Create a private `atlas-cases.json` beside its Assets directory.
@@ -167,4 +193,5 @@ Run Unity in batch mode with `-quit -projectPath <copy> -executeMethod AtlasTria
 - For persisted maps, put the region cases in `atlas-cases.json` instead. Add optional `linked` entries as in the preview, omitting digests. Set `compareLimits` to the approved view windows for reload validation. Run `AtlasVariantTrial.Save` and then `AtlasVariantTrial.Restore` in different Editor processes. These scripts read the current digests and require a unique selector.
 - For the maintenance pair, add `NativeAtlasStore.cs` and `AtlasMaintenanceTrial.cs` alongside the four paired-trial scripts. Start from a fresh copy with exactly one explicit renderer and slot case. Run `AtlasMaintenanceTrial.Run` four times in separate Editor processes. Set `reverse:true` on the second project to swap arm order. Both paths maintain their own chain of three saved variants. The second round introduces a late material override and requires rejection before retry. The fourth reload checks every version. The paired maintenance trial concerns a simple base-map edit. It does not benchmark the extra semantic or multi-map features.
 - Keep both `history-*.jsonl` journals and the project together until the last verification. After an interruption, repeat the same command. A completed arm waits for the missing one. Repeating a finished trial is rejected. Use `python tools/test_unity.py --maintenance-results <copy>` to summarize the local journals. The output excludes asset paths. Failed attempts remain in execution time. The common Editor launch and forced source import are excluded.
+- The maintenance rollup splits machine time into `firstAttemptMs` and `retryMs` per arm. A successful retry still costs time. `failedMs` overlaps these buckets and must never be added again. A failed attempt that identifies another source invalidates the comparison. Observed initial, review and rework minutes are reported separately.
 - Human effort stays null unless an observer provides `effort.jsonl` in the project root. Use one JSON row per arm (`native`, `checked`) per step (0–3), including the final review. Supply `arm`, `step`, non-overlapping `initialMinutes`, `reviewMinutes`, `reworkMinutes` and an integer `reworks`. Include only observed work. Never infer effort from Git dates, retries or machine duration. Use separate project copies for independent tasks and preserve the original local records.
