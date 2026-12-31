@@ -168,10 +168,38 @@ namespace SceneReplay.Unity.Editor
             finally { Object.DestroyImmediate(image); }
         }
 
-        internal static JObject Inspect(SkinnedMeshRenderer renderer,int slot,JObject request)
+        static void Bindings(GameObject root,Texture2D map,JObject result)
+        {
+            var links=new JArray();
+            result["bindings"]=links;
+            result["bindingsTruncated"]=false;
+            foreach (var surface in root.GetComponentsInChildren<Renderer>(true))
+            {
+                var materials=surface.sharedMaterials;
+                for (int i=0;i<materials.Length;i++)
+                {
+                    var source=materials[i];
+                    if (!source || !source.shader) continue;
+                    using var read=new UnitySurfaceStyle.MaterialRead(source);
+                    foreach (var property in read.View.GetTexturePropertyNames())
+                    {
+                        if (read.View.GetTexture(property)!=map) continue;
+                        if (links.Count==256) { result["bindingsTruncated"]=true; return; }
+                        var path=surface.transform==root.transform ? "." :
+                            AnimationUtility.CalculateTransformPath(surface.transform,root.transform);
+                        links.Add(new JObject { ["renderer"]=path,["slot"]=i,["property"]=property,
+                            ["material"]=source.name,["hasOverrides"]=surface.HasPropertyBlock() });
+                    }
+                }
+            }
+        }
+
+        internal static JObject Inspect(GameObject root,SkinnedMeshRenderer renderer,int slot,JObject request)
         {
             if (renderer.HasPropertyBlock() || request["includeImage"] is JToken image && image.Type!=JTokenType.Boolean)
                 throw Error("Expected an unblocked slot and optional boolean includeImage.");
+            if (request["includeBindings"] is JToken bindings && bindings.Type!=JTokenType.Boolean)
+                throw Error("includeBindings must be a boolean.");
             var view=new Material(renderer.sharedMaterials[slot]);
             try
             {
@@ -193,8 +221,11 @@ namespace SceneReplay.Unity.Editor
                 var maps=new JObject();
                 foreach (var property in view.GetTexturePropertyNames())
                     if (view.GetTexture(property) is Texture t) maps[property]=t.name;
+                var scale=view.GetTextureScale(key);
+                var offset=view.GetTextureOffset(key);
                 var result=new JObject { ["mode"]="character",["action"]="texture",["applied"]=false,
                     ["renderer"]=request["renderer"],["material"]=request["material"],["slot"]=slot,
+                    ["tiling"]=new JArray(scale.x,scale.y),["offset"]=new JArray(offset.x,offset.y),
                     ["property"]=key,["maps"]=maps,["shader"]=view.shader.name,
                     ["width"]=map.width,["height"]=map.height,["readable"]=map.isReadable,
                     ["rect"]=new JArray(rect.x,rect.y,rect.width,rect.height),
@@ -202,6 +233,7 @@ namespace SceneReplay.Unity.Editor
                     ["meanRgbNonzeroAlpha"]=visible==0 ? null:new JArray(r/visible,g/visible,b/visible),
                     ["zeroAlphaTexels"]=rect.width*rect.height-visible,
                     ["scope"]="Bottom-left texture origin. Alpha may encode data. UV reuse can affect multiple surfaces." };
+                if ((bool?)request["includeBindings"]==true) Bindings(root,map,result);
                 if ((bool?)request["includeImage"]==true) result["imageBase64"]=Thumbnail(pixels,map.width,rect);
                 return result;
             }

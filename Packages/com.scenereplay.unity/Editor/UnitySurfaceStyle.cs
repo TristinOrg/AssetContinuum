@@ -146,7 +146,7 @@ namespace SceneReplay.Unity.Editor
                 throw new ArgumentException("shape.style.shader: shader lacks a supported albedo property.");
 
         // Legacy shaders can change an asset's in-memory CRC on the first property read.
-        private readonly struct MaterialRead : IDisposable
+        internal readonly struct MaterialRead : IDisposable
         {
             internal readonly Material View;
             private readonly bool owned;

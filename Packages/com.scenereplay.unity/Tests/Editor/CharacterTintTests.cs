@@ -101,7 +101,12 @@ namespace SceneReplay.Unity.Tests
                 string stamp=UnitySelectionStamp.Capture(sample.Root);
                 var request=TextureRequest();
                 request["includeImage"]=true;
+                request["includeBindings"]=true;
                 var report=UnityModelAgent.Run(sample.Root,request.ToString());
+                Assert.AreEqual(2,((JArray)report["bindings"]).Count);
+                Assert.AreEqual(0,(int)report["bindings"][0]["slot"]);
+                Assert.AreEqual(1,(int)report["bindings"][1]["slot"]);
+                Assert.IsFalse((bool)report["bindingsTruncated"]);
                 Assert.AreEqual(1,(int)report["nonzeroAlphaTexels"]);
                 Assert.AreEqual(255,(int)report["meanRgbNonzeroAlpha"][0]);
                 Assert.IsNotEmpty((string)report["imageBase64"]);

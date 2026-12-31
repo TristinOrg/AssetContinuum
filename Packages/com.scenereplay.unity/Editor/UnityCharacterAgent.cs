@@ -75,9 +75,9 @@ namespace SceneReplay.Unity.Editor
             string action=(string)request["action"] ?? "analyze";
             if (action=="texture")
             {
-                Fields(request,"renderer","slot","material","rect","includeImage");
+                Fields(request,"renderer","slot","material","rect","includeImage","includeBindings");
                 var (renderer,slot)=UnityCharacterEdits.ResolveSlot(source,request);
-                return UnityTextureRegion.Inspect(renderer,slot,request);
+                return UnityTextureRegion.Inspect(source,renderer,slot,request);
             }
             if (action=="selectRoot")
             {
