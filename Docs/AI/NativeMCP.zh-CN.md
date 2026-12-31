@@ -270,6 +270,22 @@ UnityEditPreview.Apply(root, (string)plan["ticket"]);
 
 `acceptShot` 是可信、同步、只读的 `Func<bool>`。在布局预览前记录基准图和目标坐标。应用时，原有选区检查仍生效，镜头的视图矩阵、投影、视口、输出目标或剔除层变化会使票据失效。回调在放置后、同一个撤销组内运行，可读取结果并渲染对比，禁止修改场景或操作撤销栈。返回 `false` 或抛出异常都会回滚。通过后仍能用 Unity Undo 撤销。需要验收画外操作时另选可见机位或核对空间条件。普通 JSON 布局没有此回调。
 
+**相机不动，角色或背景仍可能变化。** 如果以像素变化验收位移，使用带 `capture` 的重载。将项目已有的同机位读回函数传入，冻结时间、动画和曝光。下面的窗口从左上角开始，宽 160、高 230 像素。按实际取景指定窗口和最低变化像素数。
+
+```csharp
+var plan = UnitySceneFleet.PreviewCheckedLayout(root, layoutRequest, camera,
+    capture: () => ReadShot(camera), region: new RectInt(0, 0, 160, 230),
+    minChanged: 20, maxOutside: 0);
+// Inspect plan["changes"] and plan["frameLimits"] before approval.
+UnityEditPreview.Apply(root, (string)plan["ticket"]);
+```
+
+`ReadShot` 由项目实现。每次同步渲染当前画面并返回 Unity `GetPixels32()` 顺序的 `Color32[]`，从底行开始，宽高与 `camera.pixelWidth`、`camera.pixelHeight` 一致，每边最多 4096。可以复用读回缓冲。不要推进剧情、改动对象或返回上一次的缓存。可附加 `accept: acceptShot` 检查项目特有条件。
+
+1. 预览时保存基准。应用前重拍全帧，任一像素的任一 RGB 通道与基准相差至少 8/255 时，报 `shape.scene.frameChanged`，消耗票据，不移动对象。应稳定场景并重新预览。
+2. 布局后重拍。窗口内相对前两张图都达到阈值的像素才计入 `minChanged`。窗口外相对任一张图达到阈值就计入 `maxOutside`。忽略 Alpha。目标变化不足或越界时报告计数并回滚，读回失败同样中止提交。
+3. 撤销或回滚后重新渲染再看结果。Unity 撤销恢复变换，渲染目标可能仍显示上次读回的画面。窗口比较不能识别像素属于哪个对象，仍须核对对象、位移和固定件。
+
 ### 接入其他 AI 客户端
 
 仓库中的 [Python SDK](../../tools/scenereplay_sdk.py) 不依赖特定 MCP 客户端。传入异步调用函数 `call(tool_name, arguments)`，返回 MCP CallToolResult 或解析后的 JSON。下例在同一已连接的会话里运行，`reference` 可用 `await sdk.capture()` 预先从目标模型采集。

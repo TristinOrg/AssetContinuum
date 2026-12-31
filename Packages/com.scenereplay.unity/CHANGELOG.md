@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Check a layout against project-rendered frames before and after moving targets. A changed baseline invalidates the ticket. Insufficient visible change or excess changes outside the approved window roll back the group.
 - Scope character palette queries and vertex tints to the same optional mesh-local box. Review per-color bounds and counts before changing one of two matching regions.
 - Inspect imported character controls with compact replies. Use the optional UniVRM 1.0 integration to preview and save startup expressions, preserve previous inputs and protect driven morphs.
 - Aim limbs, adjust hand curl, tint a private material slot and review character materials from multiple angles.

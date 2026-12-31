@@ -160,6 +160,109 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void UnrelatedFrameDriftCannotApproveAnInvisibleLayout()
+        {
+            var camera=new GameObject("Shot").AddComponent<Camera>();
+            var output=new RenderTexture(16,8,16);
+            try
+            {
+                camera.enabled=false;
+                camera.targetTexture=output;
+                var pixels=new Color32[16*8];
+                int movedFrames=0;
+                Color32[] Capture()
+                {
+                    if (b.position.x>0) movedFrames++;
+                    return pixels;
+                }
+                var plan=UnitySceneFleet.PreviewCheckedLayout(root,FrameRequest(),camera,
+                    Capture,new RectInt(0,0,16,8),1);
+                pixels[0]=new Color32(8,0,0,255);
+                string ticket=(string)plan["ticket"];
+                StringAssert.Contains("frameChanged",Assert.Throws<InvalidOperationException>(()=>
+                    UnityEditPreview.Apply(root,ticket)).Message);
+                Assert.AreEqual(0,movedFrames);
+                Assert.AreEqual(Vector3.zero,b.position);
+                Assert.AreEqual(8,pixels[0].r);
+                Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,ticket));
+                var fresh=UnitySceneFleet.PreviewCheckedLayout(root,FrameRequest(),camera,
+                    Capture,new RectInt(0,0,16,8),1);
+                StringAssert.Contains("0 changed pixels",Assert.Throws<InvalidOperationException>(()=>
+                    UnityEditPreview.Apply(root,(string)fresh["ticket"])).Message);
+                Assert.AreEqual(1,movedFrames);
+                Assert.AreEqual(Vector3.zero,b.position);
+                Assert.AreEqual(Vector3.zero,c.position);
+            }
+            finally { Object.DestroyImmediate(camera.gameObject); Object.DestroyImmediate(output); }
+        }
+
+        [TestCase("visible")]
+        [TestCase("outside")]
+        [TestCase("cumulative")]
+        [TestCase("noise")]
+        [TestCase("truncated")]
+        [TestCase("veto")]
+        public void LayoutComparesTheImmediateFrameAndRollsBackBudgetFailures(string kind)
+        {
+            var camera=new GameObject("Shot").AddComponent<Camera>();
+            var output=new RenderTexture(16,8,16);
+            try
+            {
+                camera.enabled=false;
+                camera.targetTexture=output;
+                var pixels=new Color32[16*8];
+                int calls=0,checks=0;
+                Color32[] Capture()
+                {
+                    calls++;
+                    if (calls==2) pixels[112]=new Color32(7,0,0,255);
+                    if (kind=="cumulative") pixels[0]=new Color32(0,(byte)((calls-1)*7),0,255);
+                    if (calls==3)
+                    {
+                        Assert.Greater(b.position.x,0);
+                        if (kind=="truncated") return Array.Empty<Color32>();
+                        pixels[112]=new Color32((byte)(kind=="noise" ? 8 : 15),0,0,255);
+                        if (kind=="outside") pixels[0]=new Color32(0,8,0,255);
+                    }
+                    return pixels;
+                }
+                var plan=UnitySceneFleet.PreviewCheckedLayout(root,FrameRequest(),camera,Capture,
+                    new RectInt(0,0,1,1),1,accept:()=>{checks++;return kind!="veto";});
+                Assert.AreEqual(1,calls);
+                Assert.AreEqual(8,(int)plan["frameLimits"]["channelThreshold"]);
+                string ticket=(string)plan["ticket"];
+                if (kind=="visible")
+                {
+                    Assert.AreEqual(2,UnityEditPreview.Apply(root,ticket));
+                    Undo.PerformUndo();
+                }
+                else Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,ticket));
+                Assert.AreEqual(3,calls);
+                Assert.AreEqual(kind is "visible" or "veto" ? 1 : 0,checks);
+                Assert.AreEqual(Vector3.zero,b.position);
+                Assert.AreEqual(Vector3.zero,c.position);
+                Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,ticket));
+            }
+            finally { Object.DestroyImmediate(camera.gameObject); Object.DestroyImmediate(output); }
+        }
+
+        [Test]
+        public void InvalidFrameLimitsClearEarlierTicketsWithoutCapturing()
+        {
+            var camera=new GameObject("Shot").AddComponent<Camera>();
+            try
+            {
+                var request=FrameRequest();
+                var plan=UnitySceneFleet.PreviewCheckedLayout(root,request,camera,()=>true);
+                var region=new RectInt(1,0,int.MaxValue,1);
+                Assert.Throws<ArgumentException>(()=>UnitySceneFleet.PreviewCheckedLayout(root,request,camera,
+                    ()=>throw new Exception("unexpected capture"),region,1));
+                Assert.Throws<InvalidOperationException>(()=>UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            }
+            finally { Object.DestroyImmediate(camera.gameObject); }
+        }
+
+        [Test]
         public void StaticQueryDistinguishesGeneratedTextFromBrokenMeshRenderers()
         {
             var label=new GameObject("Case sign");

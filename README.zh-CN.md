@@ -8,7 +8,9 @@
 
 **[后续方向](ROADMAP.md#product-direction)** 让创作者继续使用熟悉的建模工具，让 AI 在 Unity 中局部更新资产，并验证原有 Prefab 在重导入后仍能正常使用。
 
-**[局部顶点改色](Docs/AI/TextureEditing.md#edit-vertex-colors)** · 读取每种颜色的顶点范围，用网格局部坐标框选单侧同色部件，在四视角检查后应用到场景实例。依赖镜头的布局可在编辑器 C# 中[绑定相机与项目验收](Docs/AI/NativeMCP.zh-CN.md#核对当前镜头)，拒绝过期提交，自动撤回未通过的位移。
+**[局部顶点改色](Docs/AI/TextureEditing.md#edit-vertex-colors)** · 读取每种颜色的顶点范围，用网格局部坐标框选单侧同色部件，在四视角检查后应用到场景实例。
+
+**[验收当前镜头中的布局](Docs/AI/NativeMCP.zh-CN.md#核对当前镜头)** · 在编辑器 C# 中给 `PreviewCheckedLayout` 传入项目的画面读回函数。应用前检查基准图，目标区域变化不足或保护区越界时自动回滚。
 
 **[动作与光照复核](Docs/AI/TextureEditing.md#compare-poses-and-lighting)** · 同帧比较角色变体或项目脚本摆好姿势的两版角色。遇到不响应方向光的材质，可在预览副本中[比较两个着色器参数值](Docs/AI/TextureEditing.md#compare-project-shader-states)，分别检查区域越界和实际响应。
 

@@ -10,6 +10,11 @@ namespace SceneReplay.Unity.Editor
     public static class UnityVisualReference
     {
         internal const int Size=160;
+        internal const int ChannelThreshold=8;
+
+        internal static bool RgbChanged(Color32 a,Color32 b)=>
+            Math.Abs(a.r-b.r)>=ChannelThreshold || Math.Abs(a.g-b.g)>=ChannelThreshold ||
+            Math.Abs(a.b-b.b)>=ChannelThreshold;
 
         internal static readonly string[] Names={"iso","front","top","right"};
         private static readonly byte[] Signature={137,80,78,71,13,10,26,10};

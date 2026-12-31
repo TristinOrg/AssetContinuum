@@ -672,11 +672,36 @@ namespace SceneReplay.Unity.Editor
         /// </summary>
         public static JObject PreviewCheckedLayout(GameObject root,JObject request,Camera camera,Func<bool> accept)
         {
+            RequireShot(root,request,camera);
+            if (accept==null) throw new ArgumentException("shape.scene.frame: specify a read-only acceptance check.");
+            return CheckedLayout(root,request,camera,accept,null);
+        }
+
+        /// <summary>
+        /// Freeze the preview image, reject drift before writing and verify the visible change inside
+        /// the Undo group. Capture must synchronously render the current shot without advancing time
+        /// or editing the scene and return camera-sized bottom-up pixels. The region uses a top-left origin.
+        /// </summary>
+        public static JObject PreviewCheckedLayout(GameObject root,JObject request,Camera camera,
+            Func<Color32[]> capture,RectInt region,int minChanged,int maxOutside=0,Func<bool> accept=null)
+        {
+            RequireShot(root,request,camera);
+            var frame=new UnityLayoutFrame(camera,capture,region,minChanged,maxOutside);
+            return CheckedLayout(root,request,camera,accept,frame);
+        }
+
+        private static void RequireShot(GameObject root,JObject request,Camera camera)
+        {
             UnityEditPreview.Clear();
             UnityModelEdit.RequireScene(root);
             RequireCamera(root,camera);
-            if (request==null || (string)request["action"]!="layout" || accept==null)
-                throw new ArgumentException("shape.scene.frame: specify a layout and a read-only acceptance check.");
+            if (request==null || (string)request["action"]!="layout")
+                throw new ArgumentException("shape.scene.frame: specify a layout.");
+        }
+
+        private static JObject CheckedLayout(GameObject root,JObject request,Camera camera,
+            Func<bool> accept,UnityLayoutFrame frame)
+        {
             var scene=root.scene;
             var view=camera.worldToCameraMatrix;
             var projection=camera.projectionMatrix;
@@ -692,12 +717,13 @@ namespace SceneReplay.Unity.Editor
                     !ReferenceEquals(output,camera.targetTexture) || (!ReferenceEquals(output,null) && !output))
                     throw new InvalidOperationException("shape.scene.frameChanged: preview the current shot again.");
             }
-            var preview=Layout(root,request,CheckShot,accept);
+            var preview=Layout(root,request,CheckShot,accept,frame);
             preview["requiresFrameCheck"]=true;
             return preview;
         }
 
-        private static JObject Layout(GameObject root,JObject request,Action checkShot=null,Func<bool> accept=null)
+        private static JObject Layout(GameObject root,JObject request,Action checkShot=null,Func<bool> accept=null,
+            UnityLayoutFrame imageCheck=null)
         {
             UnityEditPreview.Clear();
             UnityMeshEdit.Fields(request,"action","ids","query","axis","gap","maxDistance","align","avoidIds","avoidQuery","clearance","skipObstacles","keepVisible");
@@ -928,10 +954,12 @@ namespace SceneReplay.Unity.Editor
                 return evidence;
             }
             var sightAfter=CheckSight(true);
+            imageCheck?.CapturePreview();
             var preview=JObject.Parse(UnityEditPreview.Stage(root,changes,stop-1,()=>
             {
                 UnityModelEdit.RequireScene(root);
                 checkShot?.Invoke();
+                imageCheck?.VerifyBaseline();
                 if (scope.Any(t=>!t || !t.IsChildOf(root.transform)))
                     throw new InvalidOperationException("shape.scene.stale: layout source left the selection.");
                 if (query!=null)
@@ -972,12 +1000,14 @@ namespace SceneReplay.Unity.Editor
                         throw new InvalidOperationException("shape.scene.layout: final endpoint gap changed.");
                     CheckSight(false);
                     checkShot?.Invoke();
+                    imageCheck?.VerifyResult();
                     if (accept!=null && !accept())
                         throw new InvalidOperationException("shape.scene.rejected: project acceptance failed. Layout reverted.");
                 });
                 return stop-1;
             }));
             if (keepVisible) preview["sightAfter"]=sightAfter;
+            if (imageCheck!=null) preview["frameLimits"]=imageCheck.Limits();
             preview["targetMembers"]=inScope;
             preview["axis"]=request["axis"];
             preview["fixedIds"]=distribute ? new JArray(Id(parts[0]),Id(parts[stop])) : new JArray(Id(parts[0]));

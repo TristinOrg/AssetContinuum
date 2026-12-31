@@ -171,7 +171,7 @@ namespace SceneReplay.Unity.Editor
         {
             var metrics=new JArray();
             int size=sheet.height/3,stride=sheet.width*size;
-            const int threshold=8;
+            const int threshold=UnityVisualReference.ChannelThreshold;
             bool passed=true,responsive=true;
             if (limits!=null) UnityVisualReference.Fields(limits,views.Values<string>().ToArray());
             int Budget(JToken token)
@@ -184,8 +184,6 @@ namespace SceneReplay.Unity.Editor
             for (int pane=0;pane<views.Count;pane++)
             {
                 int inside=0,minimum=0,maximum=0,baseLit=0,candidateLit=0;
-                static bool Responds(Color32 a,Color32 b)=>
-                    Math.Abs(a.r-b.r)>=threshold || Math.Abs(a.g-b.g)>=threshold || Math.Abs(a.b-b.b)>=threshold;
                 RectInt window=default;
                 var limit=limits?[(string)views[pane]];
                 if (limit!=null)
@@ -213,8 +211,8 @@ namespace SceneReplay.Unity.Editor
                     data[i]=new Color32(heat,heat,heat,255);
                     if (relit!=null && limit!=null && (limit["rect"]==null || window.Contains(new Vector2Int(x,size-y-1))))
                     {
-                        if (Responds(a,relit[i+2*stride])) baseLit++;
-                        if (Responds(b,relit[i+stride])) candidateLit++;
+                        if (UnityVisualReference.RgbChanged(a,relit[i+2*stride])) baseLit++;
+                        if (UnityVisualReference.RgbChanged(b,relit[i+stride])) candidateLit++;
                     }
                     if (diff<threshold) continue;
                     changed++;
