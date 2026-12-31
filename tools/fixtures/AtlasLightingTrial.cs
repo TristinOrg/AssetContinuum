@@ -25,6 +25,7 @@ public static class AtlasLightingTrial
             {
                 var request=new JObject { ["mode"]="character",["action"]="compare",
                     ["candidate"]=item["candidate"],["lighting"]=rig,["pose"]=sample["pose"],
+                    ["requireLightResponse"]=(bool?)task["requireLightResponse"]??false,
                     ["viewLimits"]=sample["limits"]??task["limits"],["includeImage"]=(bool?)sample["image"]??false };
                 int n=attempts++;
                 try

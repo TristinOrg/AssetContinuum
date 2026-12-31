@@ -17,7 +17,9 @@ namespace SceneReplay.Unity.Editor
             if (audit) UnityCharacterAgent.Fields(request,"candidate");
             else if (appearance) UnityCharacterAgent.Fields(request,"candidate","includeImage",
                 "baselineHair","candidateHair","baselineEyes","candidateEyes");
-            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage","viewLimits","lighting","pose");
+            else UnityCharacterAgent.Fields(request,"candidate","view","includeImage","viewLimits","lighting","pose","requireLightResponse");
+            if (request["requireLightResponse"] is JToken probe && probe.Type!=JTokenType.Boolean)
+                throw new ArgumentException("shape.character.compare: expected boolean requireLightResponse.");
             if (request["lighting"] is JToken rig && (rig.Type!=JTokenType.String ||
                 (string)rig is not ("studio" or "warm" or "cool")))
                 throw new ArgumentException("shape.character.compare: expected studio, warm or cool lighting.");
@@ -41,7 +43,7 @@ namespace SceneReplay.Unity.Editor
             }
             return Capture(source,candidate,appearance ? "portrait" : (string)request["view"]??"turnaround",
                 (bool?)request["includeImage"]??false,appearance ? new UnityCharacterLayers(request) : null,(JObject)request["viewLimits"],
-                (string)request["lighting"]??"studio",request["pose"]);
+                (string)request["lighting"]??"studio",request["pose"],(bool?)request["requireLightResponse"]??false);
         }
 
         internal static string AssetPath(JToken token)
@@ -56,6 +58,15 @@ namespace SceneReplay.Unity.Editor
         public static JObject Compare(GameObject baseline,GameObject candidate,string view="turnaround",bool includeImage=false)
             =>Capture(baseline,candidate,view,includeImage,null);
 
+        /// <summary>Check an already posed pair, including procedural actors with no persistent prefab.</summary>
+        public static JObject CompareGuarded(GameObject baseline,GameObject candidate,JObject viewLimits,
+            string lighting="studio",bool includeImage=false,bool requireLightResponse=false)
+        {
+            if (viewLimits==null || viewLimits.Count==0 || lighting is not ("studio" or "warm" or "cool"))
+                throw new ArgumentException("Expected view budgets and studio, warm or cool lighting.");
+            return Capture(baseline,candidate,"turnaround",includeImage,null,viewLimits,lighting,null,requireLightResponse);
+        }
+
         /// <summary>Render material portraits with optional, explicit hair and eye surface selectors per subject.</summary>
         public static JObject Appearance(GameObject baseline,GameObject candidate,JObject selectors,bool includeImage=false)
         {
@@ -66,12 +77,14 @@ namespace SceneReplay.Unity.Editor
         }
 
         private static JObject Capture(GameObject baseline,GameObject candidate,string view,bool includeImage,
-            UnityCharacterLayers layers,JObject limits=null,string lighting="studio",JToken pose=null)
+            UnityCharacterLayers layers,JObject limits=null,string lighting="studio",JToken pose=null,bool requireLightResponse=false)
         {
             if (view is not ("turnaround" or "portrait"))
                 throw new ArgumentException("shape.character.compare: expected turnaround or portrait.");
             if (!baseline || !candidate || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new ArgumentException("shape.character.compare: provide two characters in Edit Mode.");
+            if (requireLightResponse && limits==null)
+                throw new ArgumentException("shape.character.compare: requireLightResponse needs viewLimits.");
             AnimationClip clip=null;
             float seconds=0;
             if (pose!=null)
@@ -97,7 +110,8 @@ namespace SceneReplay.Unity.Editor
                 }
                 var source=Resolve(baseline);
                 var report=UnityCharacterReview.Capture(source,view,candidate:Resolve(candidate),
-                    includeImage:includeImage,layers:layers,limits:limits,lighting:lighting,clip:clip,seconds:seconds);
+                    includeImage:includeImage,layers:layers,limits:limits,lighting:lighting,clip:clip,seconds:seconds,
+                    probeLighting:requireLightResponse);
                 if (clip) report["pose"]=new JObject { ["path"]=AssetDatabase.GetAssetPath(clip),
                     ["name"]=clip.name,["seconds"]=seconds,["humanoid"]=clip.humanMotion };
                 if (layers==null) report["lighting"]=lighting;
@@ -108,18 +122,20 @@ namespace SceneReplay.Unity.Editor
                 report["controlMetrics"]=control["metrics"];
                 bool stable=control["metrics"].All(m=>limits[(string)m["view"]]==null || (int)m["changedPixels"]==0);
                 report["controlStable"]=stable;
-                report["verified"]=stable && (bool)report["passed"];
+                report["verified"]=stable && (bool)report["passed"] &&
+                    (!requireLightResponse || (bool)report["lightResponsive"]);
                 return report;
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
 
-        internal static JObject Measure(Texture2D sheet,Color32[] data,JArray views,float span,bool includeImage,JObject limits=null)
+        internal static JObject Measure(Texture2D sheet,Color32[] data,JArray views,float span,bool includeImage,JObject limits=null,
+            Color32[] relit=null)
         {
             var metrics=new JArray();
             int size=sheet.height/3,stride=sheet.width*size;
             const int threshold=8;
-            bool passed=true;
+            bool passed=true,responsive=true;
             if (limits!=null) UnityVisualReference.Fields(limits,views.Values<string>().ToArray());
             int Budget(JToken token)
             {
@@ -130,7 +146,9 @@ namespace SceneReplay.Unity.Editor
             }
             for (int pane=0;pane<views.Count;pane++)
             {
-                int inside=0,minimum=0,maximum=0;
+                int inside=0,minimum=0,maximum=0,baseLit=0,candidateLit=0;
+                static bool Responds(Color32 a,Color32 b)=>
+                    Math.Abs(a.r-b.r)>=threshold || Math.Abs(a.g-b.g)>=threshold || Math.Abs(a.b-b.b)>=threshold;
                 RectInt window=default;
                 var limit=limits?[(string)views[pane]];
                 if (limit!=null)
@@ -156,6 +174,11 @@ namespace SceneReplay.Unity.Editor
                     error+=r+g+blue;
                     byte heat=(byte)Math.Min(255,diff*4);
                     data[i]=new Color32(heat,heat,heat,255);
+                    if (relit!=null && limit!=null && (limit["rect"]==null || window.Contains(new Vector2Int(x,size-y-1))))
+                    {
+                        if (Responds(a,relit[i+2*stride])) baseLit++;
+                        if (Responds(b,relit[i+stride])) candidateLit++;
+                    }
                     if (diff<threshold) continue;
                     changed++;
                     if (limit!=null && window.Contains(new Vector2Int(x,size-y-1))) inside++;
@@ -169,6 +192,12 @@ namespace SceneReplay.Unity.Editor
                     ["boundsXYWH"]=changed==0 ? null : new JArray(minX,minY,maxX-minX+1,maxY-minY+1) };
                 if (limit!=null)
                 {
+                    if (relit!=null)
+                    {
+                        metric["baselineLightPixels"]=baseLit;
+                        metric["candidateLightPixels"]=candidateLit;
+                        responsive&=baseLit>0 && candidateLit>0;
+                    }
                     metric["inside"]=inside;
                     metric["outside"]=changed-inside;
                     bool ok=inside>=minimum && changed-inside<=maximum;
@@ -181,6 +210,7 @@ namespace SceneReplay.Unity.Editor
                 ["views"]=views,["span"]=span,["channelThreshold"]=threshold,["metrics"]=metrics,
                 ["width"]=sheet.width,["height"]=sheet.height,["rows"]=new JArray("baseline","candidate","difference") };
             if (limits!=null) result["passed"]=passed;
+            if (relit!=null) result["lightResponsive"]=responsive;
             if (includeImage)
             {
                 sheet.SetPixels32(data);

@@ -76,6 +76,34 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void DetectsUnlitShadersOnPreparedActorsEvenWhenTheImageBudgetPasses()
+        {
+            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");
+            var a=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var b=Object.Instantiate(a);
+            var unlit=new Material(Shader.Find("Unlit/Color"));
+            var limits=Newtonsoft.Json.Linq.JObject.Parse("{'front':{},'back':{}}");
+            try
+            {
+                var lit=UnityCharacterComparison.CompareGuarded(a,b,limits,"warm",requireLightResponse:true);
+                Assert.IsTrue((bool)lit["lightResponsive"]);
+                Assert.IsTrue((bool)lit["verified"]);
+                Assert.AreEqual("cool",(string)lit["probeLighting"]);
+                a.GetComponent<Renderer>().sharedMaterial=b.GetComponent<Renderer>().sharedMaterial=unlit;
+                var flat=UnityCharacterComparison.CompareGuarded(a,b,limits,"cool",requireLightResponse:true);
+                Assert.IsTrue((bool)flat["passed"]);
+                Assert.IsTrue((bool)flat["controlStable"]);
+                Assert.IsFalse((bool)flat["verified"]);
+                Assert.IsFalse((bool)flat["lightResponsive"]);
+                Assert.AreEqual(0,(int)flat["metrics"][0]["baselineLightPixels"]);
+                Assert.AreEqual(0,(int)flat["metrics"][0]["candidateLightPixels"]);
+                Assert.Throws<ArgumentException>(()=>UnityCharacterComparison.CompareGuarded(a,b,null));
+                Assert.Throws<ArgumentException>(()=>UnityCharacterComparison.CompareGuarded(a,b,limits,"moon"));
+            }
+            finally { Object.DestroyImmediate(a); Object.DestroyImmediate(b); Object.DestroyImmediate(unlit); }
+        }
+
+        [Test]
         public void PoseSamplesBothCopiesWithoutWritingTheSourceAndRejectsUnboundTracks()
         {
             if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires graphics.");
