@@ -55,6 +55,26 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void MissingRendererGeometryIsNotAnEmptyRowOrAZeroSizeObstacle()
+        {
+            a.position=Vector3.left*2;
+            c.GetComponent<MeshFilter>().sharedMesh=null;
+            var query=JObject.Parse("{'action':'inventory','kind':'static'}");
+            var page=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(2,(int)page["matched"]);
+            Assert.AreEqual(1,(int)page["skippedCount"]);
+            Assert.AreEqual("missingMesh",(string)page["skipped"][0]["reason"]);
+            query["expectedCount"]=3;
+            StringAssert.Contains("missingMesh",Assert.Throws<System.InvalidOperationException>(()=>
+                UnitySceneFleet.Run(root,query)).Message);
+            query.Remove("action");
+            query["expectedCount"]=2;
+            query["revision"]=page["revision"];
+            Assert.Throws<System.ArgumentException>(()=>UnitySceneFleet.Run(root,new JObject {
+                ["action"]="layout",["query"]=query,["axis"]="x",["gap"]=1 }));
+        }
+
+        [Test]
         public void SharedAssemblyLayoutThenGuardedEditCanUndoIndependently()
         {
             root.transform.rotation=Quaternion.Euler(0,29,0);

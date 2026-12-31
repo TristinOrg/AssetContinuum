@@ -364,6 +364,15 @@ namespace SceneReplay.Unity.Editor
             }
             var skipped=new JArray();
             int matched=0,visited=0,skippedCount=0;
+            void Skip(Transform node,string reason)
+            {
+                skippedCount++;
+                UnitySessionId.Append(ref revision,node);
+                revision.Append(node.name);
+                revision.Append(reason);
+                if (skipped.Count<8) skipped.Add(new JObject {
+                    ["id"]=Id(node), ["name"]=node.name, ["reason"]=reason });
+            }
             long triangles=0;
             var totals=new Dictionary<string,int>();
             var meta=root.GetComponent<UnityShapeModel>()?.EnumerateSemantics().ToDictionary(x=>x.Key,x=>x.Value);
@@ -381,7 +390,9 @@ namespace SceneReplay.Unity.Editor
                 var filter=node.GetComponent<MeshFilter>();
                 var mesh=skin!=null?skin.sharedMesh:filter!=null?filter.sharedMesh:null;
                 string type=assemblies!=null?"assembly":skin!=null?"skin":mesh!=null?"static":"group";
-                if (kind!=null && type!=kind) continue;
+                bool missing=kind=="static" && !skin && (!mesh || mesh.vertexCount==0) &&
+                    node.TryGetComponent<MeshRenderer>(out _);
+                if (kind!=null && type!=kind && !missing) continue;
                 if (material && (!node.TryGetComponent<MeshRenderer>(out var renderer) ||
                     !renderer.sharedMaterials.Contains(material))) continue;
                 UnityPartSemantics semantics=null;
@@ -389,6 +400,13 @@ namespace SceneReplay.Unity.Editor
                 var match=UnityPartRecognition.Identify(node,semantics);
                 if (role!=null && role!=match.Role) continue;
                 if (evidence!=null && evidence!=match.Evidence) continue;
+                // A renderer with no geometry cannot be classified by bounds. Never treat its
+                // zero-sized placeholder as a point or silently lay out the remaining subset.
+                if (missing)
+                {
+                    Skip(node,"missingMesh");
+                    continue;
+                }
                 float distance=0;
                 Bounds box=default;
                 bool visible=type=="static" && Surface(node,out box);
@@ -401,14 +419,7 @@ namespace SceneReplay.Unity.Editor
                         // Non-mesh helpers (lights, particles, sockets) are not assembly candidates.
                         if (node.GetComponentInChildren<MeshRenderer>(true) ||
                             node.GetComponentInChildren<SkinnedMeshRenderer>(true))
-                        {
-                            skippedCount++;
-                            UnitySessionId.Append(ref revision,node);
-                            revision.Append(node.name);
-                            revision.Append(reason);
-                            if (skipped.Count<8) skipped.Add(new JObject {
-                                ["id"]=Id(node), ["name"]=node.name, ["reason"]=reason });
-                        }
+                            Skip(node,reason);
                         continue;
                     }
                     box=group.box;
@@ -460,7 +471,7 @@ namespace SceneReplay.Unity.Editor
                 else if (matched>offset && rows.Count<limit) rows.Add(Row(node,type,match,faces));
             }
             if (expected>=0 && matched!=expected)
-                throw new InvalidOperationException($"shape.scene.count: expected {expected} matches, found {matched}. Inspect the selection.");
+                throw new InvalidOperationException($"shape.scene.count: expected {expected} matches, found {matched}, skipped {skippedCount} ({(string)skipped.First?["reason"]??"none"}). Inspect the selection.");
             if (request["revision"]!=null && (string)request["revision"]!=revision.ToString())
                 throw new InvalidOperationException("shape.scene.changed: restart paging with the current hierarchy.");
             if (hits!=null)
@@ -476,7 +487,7 @@ namespace SceneReplay.Unity.Editor
             var page=new JObject { ["matched"]=matched,["visited"]=visited,["counts"]=JObject.FromObject(totals),
                 ["triangles"]=triangles,["revision"]=revision.ToString(),["rows"]=rows,
                 ["next"]=offset+rows.Count<matched?new JValue(offset+rows.Count):JValue.CreateNull() };
-            if (assemblies!=null)
+            if (assemblies!=null || skippedCount!=0)
             {
                 page["skippedCount"]=skippedCount;
                 page["skipped"]=skipped;
@@ -621,7 +632,7 @@ namespace SceneReplay.Unity.Editor
             query["limit"]=128;
             var page=Inventory(root,query);
             if ((int?)page["skippedCount"]>0)
-                throw new ArgumentException("shape.scene.incomplete: inspect skipped assemblies and narrow the query or explicitly select reviewed IDs.");
+                throw new ArgumentException("shape.scene.incomplete: inspect skipped geometry and narrow the query or explicitly select reviewed IDs.");
             if ((int)page["matched"]>128)
                 throw new ArgumentException("shape.scene.query: narrow selection to at most 128 targets.");
             if ((string)filters["kind"]=="static" &&
