@@ -55,6 +55,33 @@ namespace SceneReplay.Unity.Tests
         }
 
         [Test]
+        public void StaticQueryDistinguishesGeneratedTextFromBrokenMeshRenderers()
+        {
+            var label=new GameObject("Case sign");
+            label.transform.SetParent(root.transform,false);
+            label.AddComponent<TextMesh>().text="A12";
+            Assert.IsTrue(label.GetComponent<MeshRenderer>());
+            var query=JObject.Parse("{'action':'inventory','kind':'static','expectedCount':3}");
+            var page=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(3,(int)page["matched"]);
+            Assert.AreEqual(0,(int?)page["skippedCount"]??0);
+
+            query.Remove("action");
+            query["revision"]=page["revision"];
+            var preview=UnitySceneFleet.Run(root,new JObject {
+                ["action"]="layout",["query"]=query,["axis"]="x",["gap"]=1 });
+            Assert.IsNotNull(preview["ticket"]);
+            Assert.AreEqual(Vector3.zero,label.transform.position);
+            query.Remove("revision");
+            query["action"]="inventory";
+            query["expectedCount"]=4;
+            Object.DestroyImmediate(label.GetComponent<TextMesh>());
+            Assert.IsTrue(label.GetComponent<MeshRenderer>());
+            StringAssert.Contains("missingMesh",Assert.Throws<InvalidOperationException>(()=>
+                UnitySceneFleet.Run(root,query)).Message);
+        }
+
+        [Test]
         public void MissingRendererGeometryIsNotAnEmptyRowOrAZeroSizeObstacle()
         {
             a.position=Vector3.left*2;

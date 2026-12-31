@@ -390,8 +390,9 @@ namespace SceneReplay.Unity.Editor
                 var filter=node.GetComponent<MeshFilter>();
                 var mesh=skin!=null?skin.sharedMesh:filter!=null?filter.sharedMesh:null;
                 string type=assemblies!=null?"assembly":skin!=null?"skin":mesh!=null?"static":"group";
+                // TextMesh supplies its own geometry. An explicit filter still needs a real mesh.
                 bool missing=kind=="static" && !skin && (!mesh || mesh.vertexCount==0) &&
-                    node.TryGetComponent<MeshRenderer>(out _);
+                    node.TryGetComponent<MeshRenderer>(out _) && (filter || !node.TryGetComponent<TextMesh>(out _));
                 if (kind!=null && type!=kind && !missing) continue;
                 if (material && (!node.TryGetComponent<MeshRenderer>(out var renderer) ||
                     !renderer.sharedMaterials.Contains(material))) continue;
