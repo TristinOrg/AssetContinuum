@@ -56,6 +56,14 @@ namespace SceneReplay.Unity.Editor
             finally { if (temporary!=null) Object.DestroyImmediate(temporary); }
         }
 
+        // Authorize just the reviewed copy. Keep pre-edit world positions for the displacement check.
+        internal void TrackColorCopy(Renderer target,Mesh source,Mesh copy)
+        {
+            if (!original.TryGetValue(target,out var before) || before.mesh!=source || Source(target)!=copy)
+                throw new InvalidOperationException("shape.character.changed: unexpected color target.");
+            original[target]=(copy,before.positions);
+        }
+
         internal JObject Verify(float? maximum,bool materialOnly=false)
         {
             float peak=0;

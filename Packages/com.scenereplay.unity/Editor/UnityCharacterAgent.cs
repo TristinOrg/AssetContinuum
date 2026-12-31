@@ -73,6 +73,11 @@ namespace SceneReplay.Unity.Editor
             if (source==null || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new ArgumentException("shape.character.selection: select a character in Edit Mode.");
             string action=(string)request["action"] ?? "analyze";
+            if (action=="palette")
+            {
+                Fields(request,"renderer");
+                return new UnityCharacterPigments(source,request["renderer"]).Inspect();
+            }
             if (action=="locate")
             {
                 Fields(request,"region","minFraction");
@@ -121,7 +126,7 @@ namespace SceneReplay.Unity.Editor
                 Fields(request,"edits","review","maxDisplacement","compact","motionCheck","retargetArms");
                 ClearPreview();
             }
-            else throw new ArgumentException("shape.character.action: expected analyze, locate, texture, selectRoot, preview, repair, edit, apply or save on an existing character.");
+            else throw new ArgumentException("shape.character.action: expected analyze, locate, palette, texture, selectRoot, preview, repair, edit, apply or save on an existing character.");
             if (request["compact"]!=null && request["compact"].Type!=JTokenType.Boolean)
                 throw new ArgumentException("shape.character.compact: use a boolean compact.");
             bool compact=(bool?)request["compact"]==true;
@@ -171,7 +176,10 @@ namespace SceneReplay.Unity.Editor
                         throw new ArgumentException("shape.character.limit: supply 1 to 32 character edits.");
                     UnityCharacterArms.CheckRequest(request["retargetArms"],edits);
                     bool retarget=(bool?)request["retargetArms"]==true;
-                    bool skeletal=edits.Any(e=>e is not JObject || (string)e["kind"] is not ("blendShape" or "wardrobe" or "expression" or "tint"));
+                    bool pigment=edits.Count==1 && edits[0] is JObject item && (string)item["kind"]=="vertexTint";
+                    if (pigment && (asset || action=="edit" || request["motionCheck"]!=null))
+                        throw new ArgumentException("shape.character.palette: preview one scene instance without motionCheck, then apply its ticket.");
+                    bool skeletal=!pigment && edits.Any(e=>e is not JObject || (string)e["kind"] is not ("blendShape" or "wardrobe" or "expression" or "tint"));
                     if (skeletal && !(bool)analysis["rig"]["valid"])
                         throw new ArgumentException("shape.character.rig: resolve conflicting or missing bone mappings first.");
                     var geometry=new UnityCharacterGeometry(root);
@@ -183,13 +191,21 @@ namespace SceneReplay.Unity.Editor
                         var (target,slot)=UnityCharacterEdits.ResolveSlot(root,change);
                         paint=new UnityCharacterReview.PaintCheck(target,slot,patch["viewLimits"]);
                     }
-                    result["changes"]=UnityCharacterEdits.Apply(root,edits,()=>
+                    void BeforeWrite()
                     {
                         if (!asset) pose=new UnityCharacterPoseState(root,trial,retarget);
-                    });
+                    }
+                    if (pigment)
+                    {
+                        var tint=(JObject)edits[0];
+                        var palette=new UnityCharacterPigments(root,tint["renderer"]);
+                        BeforeWrite();
+                        result["changes"]=new JArray(palette.Apply(tint,geometry));
+                    }
+                    else result["changes"]=UnityCharacterEdits.Apply(root,edits,BeforeWrite);
                     if (retarget)
                         result["retargetArms"]=UnityCharacterArms.Apply(root,(float)edits[0]["factor"]);
-                    result["verification"]=geometry.Verify(maximum,edits.All(e=>(string)e["kind"]=="tint"));
+                    result["verification"]=geometry.Verify(maximum,pigment || edits.All(e=>(string)e["kind"]=="tint"));
                     if (paint!=null)
                     {
                         var comparison=UnityCharacterReview.Capture(root,"turnaround",candidate:root,

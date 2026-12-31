@@ -1,0 +1,104 @@
+using System;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using SceneReplay.Unity.Editor;
+using UnityEditor;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace SceneReplay.Unity.Tests
+{
+    public sealed class CharacterPigmentTests
+    {
+        private GameObject root;
+        private MeshFilter slot;
+        private Mesh original;
+        private Color32[] colors;
+
+        [SetUp]
+        public void Start()
+        {
+            root=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            slot=root.GetComponent<MeshFilter>();
+            original=Object.Instantiate(slot.sharedMesh);
+            slot.sharedMesh=original;
+            colors=Enumerable.Range(0,original.vertexCount).Select(i=>
+                new Color32(48,69,(byte)(i<8 ? 19 : 20),(byte)(i*7))).ToArray();
+            original.colors32=colors;
+        }
+
+        [TearDown]
+        public void End()
+        {
+            Object.DestroyImmediate(root);
+            Object.DestroyImmediate(original);
+        }
+
+        private JObject Run(JObject op)=>UnityCharacterAgent.Run(root,op);
+        private JObject Palette()=>Run(JObject.Parse("{'mode':'character','action':'palette','renderer':'.'}"));
+        private JObject Preview()
+        {
+            var request=JObject.Parse("{'mode':'character','action':'preview','edits':[{'kind':'vertexTint',"+
+                "'renderer':'.','from':'#304513','to':'#ABCDEF','expectedCount':8}]}");
+            request["edits"][0]["revision"]=Palette()["revision"];
+            return request;
+        }
+        private JObject Apply(JObject trial)=>Run(new JObject { ["mode"]="character",
+            ["action"]="apply",["ticket"]=trial["ticket"] });
+
+        [Test]
+        public void CopiesJustTheSelectedMeshAndReplaysFinishedColors()
+        {
+            var peer=Object.Instantiate(root);
+            try
+            {
+                Assert.AreEqual(2,(int)Palette()["distinct"]);
+                var trial=Run(Preview());
+                Assert.AreSame(original,slot.sharedMesh);
+                Assert.AreEqual(0,(int)trial["verification"]["movedVertices"]);
+                var result=Apply(trial);
+                Assert.AreEqual(8,(int)result["changes"][0]["changedVertices"]);
+                Assert.AreSame(original,peer.GetComponent<MeshFilter>().sharedMesh);
+                CollectionAssert.AreEqual(colors,original.colors32);
+                var expected=colors.Select((c,i)=>i<8 ? new Color32(171,205,239,c.a) : c).ToArray();
+                CollectionAssert.AreEqual(expected,slot.sharedMesh.colors32);
+                Undo.PerformUndo();
+                Assert.AreSame(original,slot.sharedMesh);
+                Undo.PerformRedo();
+                CollectionAssert.AreEqual(expected,slot.sharedMesh.colors32);
+                Undo.PerformUndo();
+                Assert.AreSame(original,slot.sharedMesh);
+            }
+            finally { Object.DestroyImmediate(peer); }
+        }
+
+        [Test]
+        public void RejectsStaleContentEvenWithIdenticalColorCountsAndConsumesFailedTicket()
+        {
+            var request=Preview();
+            var trial=Run(request);
+            (colors[0],colors[9])=(colors[9],colors[0]);
+            original.colors32=colors;
+            Assert.Throws<InvalidOperationException>(()=>Apply(trial));
+            Assert.Throws<InvalidOperationException>(()=>Apply(trial));
+            Assert.Throws<InvalidOperationException>(()=>Run(request));
+            Assert.AreSame(original,slot.sharedMesh);
+            CollectionAssert.AreEqual(colors,original.colors32);
+        }
+
+        [Test]
+        public void RejectsUnreviewedOrLossyReplacements()
+        {
+            var request=Preview();
+            request["edits"][0]["expectedCount"]=7;
+            Assert.Throws<ArgumentException>(()=>Run(request));
+            request["action"]="edit";
+            request["edits"][0]["expectedCount"]=8;
+            Assert.Throws<ArgumentException>(()=>Run(request));
+            original.colors=colors.Select(c=>(Color)c).ToArray();
+            Assert.Throws<ArgumentException>(()=>Palette());
+            Assert.AreSame(original,slot.sharedMesh);
+        }
+    }
+}
