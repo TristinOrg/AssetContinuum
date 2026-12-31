@@ -10,6 +10,8 @@
 
 **[可选 Bob 1.3.3 工作流](Docs/AI/Bob.md)** · 从[长椅配方](Samples/bob/bench.pipe)按作者标签找到腿宽，试改一条腿。重开场景后能在嵌套 Prefab 实例上续改，保留脚本引用和材质覆盖。分开检查多视角轮廓与局部纯色细节。仅适用于已绑定的刚性分件。
 
+**[角色贴图局部编辑](Docs/AI/NativeMCP.zh-CN.md#角色贴图局部编辑)** · 查出哪些材质槽共用贴图，限定区域和像素预算换色，用四机位检查改动是否超出允许范围。验证后的主贴图随新 Prefab 变体独立保存。支持已有蒙皮角色的 sRGB 主贴图。
+
 人物优先用 `{"mode":"character","action":"analyze","compact":true}` 查询可用控制项。场景先用 `scene/inventory` 确认对象，再[对齐静态部件并保护指定邻居](Docs/AI/NativeMCP.zh-CN.md#场景装配与预算)。
 
 处理静态 FBX 时，先用 `{"mode":"semantics"}` 查看部件推断、识别依据和可编辑范围。用 `reconstruct` 创建混合副本，保留的原网格仍可用 `mesh` 或 `sculpt` 局部修改。提供已标定的多视图轮廓后，`autoFit` 会定位偏差、试改并返回待确认的方案。[环境检查](tools/scenereplay_doctor.py) · [Python SDK](tools/scenereplay_sdk.py) · [操作示例与实测覆盖率](Docs/AI/NativeMCP.zh-CN.md)

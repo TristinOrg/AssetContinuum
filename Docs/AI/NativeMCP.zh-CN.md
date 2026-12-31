@@ -295,6 +295,34 @@ python -B tools/test_body_transfer.py "路径/Unity.exe" Original.fbx Candidate.
 
 ## 编辑已有蒙皮角色
 
+### 角色贴图局部编辑
+
+先通过 character 的 analyze 查到准确路径、槽位和材质名。下例中的数值和名称只展示格式，实际请求要按当前角色替换。
+
+~~~json
+{"mode":"character","action":"texture","renderer":"Body","slot":1,"material":"Cloth","includeImage":true,"includeBindings":true}
+~~~
+
+检查主贴图属性、缩放偏移、同一角色下共用贴图的绑定及缩略图。返回的 digest 覆盖完整主贴图的基础层。Alpha 可能控制发光等效果，不能直接解释为可见性。贴图矩形的原点在**左下**，按原始分辨率填写 x、y、宽、高。缩略图最长边 256 像素。
+
+~~~json
+{
+  "mode":"character","action":"preview","review":true,
+  "edits":[{"kind":"tint","renderer":"Body","slot":1,"material":"Cloth","patch":{
+    "digest":"<上一步的 digest>","rect":[480,640,64,64],"multiply":"#FFAA44",
+    "near":"#E8E8E8","tolerance":48,"maxPixels":1500,
+    "viewLimits":{"front":{"rect":[240,100,32,48],"minChanged":4},"back":{},"yaw90":{},"yaw270":{}}
+  }}]
+}
+~~~
+
+- 单次只处理一个 patch。按通道乘色，near 和 tolerance 可选，保留 Alpha。默认跳过零 Alpha，确认其为数据通道后才使用 includeZeroAlpha。超出 maxPixels、贴图已变化或选中槽不匹配将拒绝。其他槽、独立阴影贴图及法线贴图保留原引用。
+- viewLimits 需要图形设备。机位窗口按 **512 × 512 单格左上** 计数，任一 RGB 通道相差至少 8/255 计为变化。空对象保护整个机位，未列出的机位只报告。minChanged 是窗口内最少变化量，maxOutside 是窗口外最大允许量，默认都为 0。先用目标机位整格查看差异，再在实际可见的正面和侧面分别收紧窗口。
+- 读取 patchReview.metrics，review 为 true 时可查看 patchReview.imageBase64 的原图、候选和差异三行。超限预览不发 ticket。确认后用 character 的 apply 加 ticket，再对场景实例执行 save。仅保存内容复核通过的私有副本，需额外显存和存储。
+- 支持每边最多 4096 像素、完整驻留的 sRGB 二维主贴图。不可读贴图需要 GPU。输出为 RGBA32，存在的 mipmap 会重新生成。重复 UV、远景采样、动画、动态光照和其他姿态需单独核对。[详细操作和复测方法](TextureEditing.md)
+
+### 角色材质、动作与版本比较
+
 **两版角色的材质对照**　选中基线，在 `scenereplay_agent` 传 `{"mode":"character","action":"compare","candidate":"Assets/Edited.prefab","view":"portrait","includeImage":true}`。默认 `turnaround` 为全身四面，`portrait` 为正面、45° 和两侧，需要基线头骨。默认只返回各视角平均 RGB 绝对差、通道差至少 8/255 的像素数及左上为原点的 `boundsXYWH`。开启图片后，PNG 三行依次为基线、候选和最大通道差放大四倍。需图形设备和相同姿势。忽略根平移、旋转，保留比例差异。渲染噪声不代表模型变化。
 
 **Blender 往返核对**　同姿势选择基线，传 `{"mode":"character","action":"fidelity","candidate":"Assets/Edited.prefab"}`，或调用 `UnityCharacterFidelity.Compare(a,b)`。检查 `categoryCounts`、`changes` 和 `unverifiedCount`。明细各最多 64 条，`changed` 也可能有未核实项。按根相对路径核对层级、局部骨架与比例、绑定和权重、网格、表情、材质及纹理。忽略根位置与旋转，保留根缩放。重拓扑、重名歧义或无法读取的数据不得据此认定无损。静态对比不能证明动画和着色器行为一致。

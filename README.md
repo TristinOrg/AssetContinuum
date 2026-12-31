@@ -10,6 +10,8 @@
 
 **[Optional Bob 1.3.3 workflow](Docs/AI/Bob.md)** · Preview a trusted [bench recipe](Samples/bob/bench.pipe), discover a control by tag and change one leg. Reopen the scene and edit the same part on a nested Prefab instance while retaining script references and material overrides. Compare fixed silhouettes and opaque color details separately. Only generated rigid assemblies support these edits.
 
+**[Edit one area of a character texture](Docs/AI/TextureEditing.md)** · Inspect which slots share the base map, preview a color change within a texel budget and guard the front, sides and back against unintended changes. Save the verified copy with a separate Prefab variant. Works on imported skinned characters with an eligible sRGB texture.
+
 For characters, start with `{"mode":"character","action":"analyze","compact":true}`. For static scene objects, query `scene/inventory` before using [layout alignment and clearance](Docs/AI/NativeMCP.zh-CN.md#场景装配与预算).
 
 Use `scenereplay_agent` on a selected static FBX to analyze, preview a goal, apply a checked result, or reuse a versioned recipe across selections. [MCP examples and limits](Docs/AI/NativeMCP.zh-CN.md)
