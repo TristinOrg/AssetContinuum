@@ -230,7 +230,7 @@ namespace SceneReplay.Unity.Editor
 
         private static JObject Inventory(GameObject root,JObject request)
         {
-            UnityMeshEdit.Fields(request,"action","name","exactName","underId","role","kind","offset","limit","revision","active","evidence","visibleFrom","spatial","materialId","expectedCount");
+            UnityMeshEdit.Fields(request,"action","name","exactName","underId","role","kind","offset","limit","revision","active","evidence","visibleFrom","spatial","materialId","expectedCount","centerBox");
             int offset=Integer(request,"offset",0,0,50000), limit=Integer(request,"limit",50,1,200);
             foreach (var field in new[]{"name","exactName","underId","role","kind","revision","evidence"})
                 if (request[field]!=null && (request[field].Type!=JTokenType.String || ((string)request[field]).Length>128))
@@ -260,6 +260,21 @@ namespace SceneReplay.Unity.Editor
             revision.Append(under??"");
             revision.Append(exact??"");
             if (material) revision.Append((string)request["materialId"]);
+            Vector3 low=default,high=default;
+            bool bounded=request["centerBox"]!=null;
+            if (bounded)
+            {
+                if (kind is not ("static" or "assembly") || request["centerBox"] is not JArray { Count:2 } boxLimits ||
+                    boxLimits.Any(v=>v is not JArray { Count:3 }))
+                    throw new ArgumentException("shape.scene.centerBox: use static or assembly and two world-space corners.");
+                low=UnityMeshEdit.Vector(boxLimits[0]);
+                high=UnityMeshEdit.Vector(boxLimits[1]);
+                for (int d=0;d<3;d++)
+                    if (!(low[d]<=high[d]) || !float.IsFinite(high[d]-low[d]))
+                        throw new ArgumentException("shape.scene.centerBox: expected ordered finite corners.");
+                revision.Append(ref low);
+                revision.Append(ref high);
+            }
             UnitySessionId.Append(ref revision,root.transform);
             revision.Append(name??"");
             revision.Append(role??"");
@@ -399,6 +414,8 @@ namespace SceneReplay.Unity.Editor
                     box=group.box;
                     visible=true;
                 }
+                if (bounded && (!visible || box.center.x<low.x || box.center.x>high.x ||
+                    box.center.y<low.y || box.center.y>high.y || box.center.z<low.z || box.center.z>high.z)) continue;
                 if (hits!=null)
                 {
                     if (!visible || node==anchor || !OnSide(box,origin,direction)) continue;
@@ -599,7 +616,7 @@ namespace SceneReplay.Unity.Editor
             if (request[idKey]!=null || selection is not JObject filters || filters["revision"]==null ||
                 filters["kind"]?.Type!=JTokenType.String || (string)filters["kind"] is not ("static" or "assembly"))
                 throw new ArgumentException("shape.scene.query: supply static or assembly filters and revision instead of "+idKey+".");
-            UnityMeshEdit.Fields(filters,"name","exactName","underId","role","kind","active","evidence","visibleFrom","spatial","revision","materialId","expectedCount");
+            UnityMeshEdit.Fields(filters,"name","exactName","underId","role","kind","active","evidence","visibleFrom","spatial","revision","materialId","expectedCount","centerBox");
             query=(JObject)filters.DeepClone();
             query["limit"]=128;
             var page=Inventory(root,query);

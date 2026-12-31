@@ -31,6 +31,29 @@ namespace SceneReplay.Unity.Tests
         }
         [TearDown] public void End()=>Object.DestroyImmediate(root);
 
+        [TestCase("static")]
+        [TestCase("assembly")]
+        public void CenterBoxSeparatesRowsByWorldBoundsAndRejectsLateIntruders(string kind)
+        {
+            root.transform.position=new Vector3(12,1,0);
+            a.position=new Vector3(7,1,3);
+            b.position=new Vector3(12,1,3);
+            c.position=new Vector3(14,1,3.3f);
+            var query=JObject.Parse("{'action':'inventory','centerBox':[[7,0,3],[15,2,3]],'expectedCount':2}");
+            query["kind"]=kind;
+            var page=UnitySceneFleet.Run(root,query);
+            Assert.AreEqual(2,(int)page["matched"]);
+            query.Remove("action");
+            query["revision"]=page["revision"];
+            var plan=UnitySceneFleet.Run(root,new JObject { ["action"]="layout",["query"]=query,["axis"]="x",["gap"]=1 });
+            c.position=new Vector3(14,1,3);
+            Assert.Throws<System.InvalidOperationException>(()=>UnityEditPreview.Apply(root,(string)plan["ticket"]));
+            Assert.AreEqual(12,b.position.x);
+            query["action"]="inventory";
+            query["centerBox"][0][0]=16;
+            Assert.Throws<System.ArgumentException>(()=>UnitySceneFleet.Run(root,query));
+        }
+
         [Test]
         public void SharedAssemblyLayoutThenGuardedEditCanUndoIndependently()
         {
