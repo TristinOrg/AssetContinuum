@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Removed reference-image, render-comparison, and reconstruction contracts; SceneReplay now focuses on semantic interoperability.
+- Removed reference-image, render-comparison, and reconstruction contracts; AssetContinuum now focuses on semantic interoperability.
 - Added versioned, engine-neutral ShapePatch contracts for structural and authored-value edits.
 - Added a versioned quality-policy contract for semantic and structural asset requirements.
 - Published Draft 2020-12 schemas and minimal examples for ShapePatch and quality policies.

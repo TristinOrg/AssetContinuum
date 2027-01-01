@@ -1,4 +1,4 @@
-# SceneReplay Development Roadmap
+# AssetContinuum Development Roadmap
 
 **AI-assisted editing of existing Unity assets** · [当前任务与接手方式](#current-work) · [阶段与验收](#priorities) · [历史记录](#delivery-history)
 
@@ -44,7 +44,7 @@
 | 参数与设计 | AI 编辑精简预设，外部 Python 或 Bob 原生参数驱动变体 | Astra 男主样例用 NumPy、SciPy 计算面部曲线和发束截面，再输出 Bob 的 loft 和 tube 指令。可复用性要用其他角色验证，暂不在核心包内建角色生成器 |
 | 创建几何 | Bob 可用于快速候选与预览，Blender 处理精细编辑，Unity 原生脚本保留作简单任务与效率对照 | 长椅三路尺寸一致，两个 OBJ 导入后各只有一个 Renderer。Bob 适配器从具名 OBJ 对象恢复 5 个分件，未保留标签的合并文件仍需单独处理 |
 | 资产回传 | 固定拓扑优先回写已验证的局部变化，拓扑改变时单独验证重建 | Hero 整体经 Bob 导出后蒙皮从 3 变 0、图像从 22 变 0。单独头发的顶点从 23,236 变 33,791，试验可按三角面角点映射。面数相同不足以证明对应，重排、歧义、缺失必须检测。静态试验未验证动态发梢 |
-| Unity 验收 | SceneReplay 复用现有编辑、预览、保护、动作与回滚能力 | 外部工具预览用于筛选。最终按 Unity 同机位图、实际播放、引用差异和重载结果验收，记录无法验证项 |
+| Unity 验收 | AssetContinuum 复用现有编辑、预览、保护、动作与回滚能力 | 外部工具预览用于筛选。最终按 Unity 同机位图、实际播放、引用差异和重载结果验收，记录无法验证项 |
 
 ### 当前需求与验收规则
 
@@ -60,9 +60,9 @@
 
 视觉目标是尽量贴近参考图。100% 是愿景，不能用单一分数代替核对。无法逐项复刻时优先同风格、比例自然、轮廓清楚、整体搭配协调。用同相机、同光照的全身和头像对比，另看侧背面、表情和动作下的穿插。角色识别点分别是男主的黑色偏分刘海与立领校服，对手的短棕发和米白橙纹运动装，以及女主的深色长发、两侧白花和浅色校服。角色名称、骨骼索引、通道名都不能写死进通用算法。
 
-创作可借助 VRoid Studio、Blender 和合适的开源工具。先查已有实现和可用的 MCP。SceneReplay 不恢复从零生成角色、精细发丝生成和自研布料系统。保留旧资产依赖与现有模型编辑能力。原软件的创作参数可能没有导出，必须区分几何、材质槽、表情绑定和真正可写入的控制项。
+创作可借助 VRoid Studio、Blender 和合适的开源工具。先查已有实现和可用的 MCP。AssetContinuum 不恢复从零生成角色、精细发丝生成和自研布料系统。保留旧资产依赖与现有模型编辑能力。原软件的创作参数可能没有导出，必须区分几何、材质槽、表情绑定和真正可写入的控制项。
 
-**本轮执行约定。** 在 SceneReplay 的隔离工程验证，不改 Unfixed。VRoid Studio 和第三方 MCP 仅在临时目录试用。测试模型、工程副本、参考图和截图均不上传，交付视觉证据只留本地截图，完成后清理自行创建的临时文件。优先并行处理相互独立的工作，使用单一进程操作同一个编辑器工程。按失败案例循环复现、实现、回归、复检，每项同步更新本页，使用统一的 `type(scope): summary` 单独提交并推送当前分支，核对远端提交。已授权的范围内持续推进，不逐项等待确认。遇到真实权限边界或无法验证时写明限制。
+**本轮执行约定。** 在 AssetContinuum 的隔离工程验证，不改 Unfixed。VRoid Studio 和第三方 MCP 仅在临时目录试用。测试模型、工程副本、参考图和截图均不上传，交付视觉证据只留本地截图，完成后清理自行创建的临时文件。优先并行处理相互独立的工作，使用单一进程操作同一个编辑器工程。按失败案例循环复现、实现、回归、复检，每项同步更新本页，使用统一的 `type(scope): summary` 单独提交并推送当前分支，核对远端提交。已授权的范围内持续推进，不逐项等待确认。遇到真实权限边界或无法验证时写明限制。
 
 2026 年 12 月 28 日 07:00 的时限仅适用于当时任务。12 月 29 日的新一轮以完成当前可复现的优化与验收为界，沿用隔离、清理和逐项推送约定。
 
@@ -73,7 +73,7 @@
 | 任务 | 优先路径 | 决策依据 |
 | --- | --- | --- |
 | 一次性规则变换、固定尺寸的参数构件 | Unity 原生脚本 | 同题中首交与包相近，运行开销低。能写清边界并自行验证时不强制接入 |
-| 反复接手同一层级、编辑前后可能被别人修改、共享资源及多场景引用 | SceneReplay 负责选取、预览、保护、提交复核和撤销 | 一次修正包可保护旧脚本；没有证据证明任意任务都省时。仍需检查包外调用者的范围选择和前置条件 |
+| 反复接手同一层级、编辑前后可能被别人修改、共享资源及多场景引用 | AssetContinuum 负责选取、预览、保护、提交复核和撤销 | 一次修正包可保护旧脚本；没有证据证明任意任务都省时。仍需检查包外调用者的范围选择和前置条件 |
 | 重建拓扑、批量倒角、必须达到预算的积极减面 | 优先交给 Blender 等成熟 DCC，返 Unity 后复验 | 当前包保守减面未达到两个静态样本的预算。沿用已有局部编辑，不为追求面数放宽接缝和边界保护 |
 | 单个已有静态或蒙皮网格的局部改形，保持拓扑 | 用 [roundtrip](Docs/AI/NativeMCP.zh-CN.md#blender-局部改点回传) 在 Blender 编辑顶点，再由 Unity 保存私有网格和关联变体 | 两种炮塔共享同一 FBX，整体覆盖会一起变。坦克和人形需要不同的 FBX 导出设置。原索引回传可保留 Unity 绑定，仍需复核轮廓、光照和动作 |
 | 角色需要减少三角面但沿用现有骨架 | [离线生成并检查候选](Docs/AI/NativeMCP.zh-CN.md#减面与重新蒙皮实验)，对照后决定是否采用 | Chomper 的 50% 简化比同面数附近的体素重建更接近原动画和画面。只测一个角色，不设置通用默认比例 |
@@ -96,7 +96,7 @@
 1. 先写出失败任务和验收方法，查现有实现与测试。能组合完成就补用例或改发现方式，不为每个动词增加 MCP 工具。
 2. 语义扫描和混合保留沿用 `UnitySemanticScan`、`UnityHybridRecovery`。配方、依赖和批量操作沿用 `UnityModelRecipe`、`UnityParameterGraph`、`UnityModelBatch`。校验和反馈沿用 `UnityResultChecks`、`UnitySelectionStamp`、`UnityVisualLoop`。从 [Unity 编辑器实现](Packages/com.scenereplay.unity/Editor)、[现有 MCP 入口](Assets/Editor/SceneReplayNativeTools.cs)和 [SDK](tools/scenereplay_sdk.py) 接入。
 3. Unity 负责导入、渲染、Prefab 和 Undo。模型服务负责通用理解与规划。复杂布尔、重拓扑、生成等优先评估成熟工具，先检查授权、数据去向、往返保真和可撤销性。只有通用工具无法保留任务约束且能用对照测试证明收益时，才补最小专用算法。
-4. 暂缓通用 DCC/CAD 内核、自研渲染器或基础模型、从单张图片推断不可见细节的精确真值、无真实使用方的新引擎适配、追求任意 FBX 全量参数化。已有能力维护兼容。Core 和 Schema 保持引擎与供应商无关，SceneReplay 的 Python SDK 和 MCP 负责调用与编排，选择、写入、保护和回滚规则以 C# 为准。外部生成器可用 Python 计算曲线和参数，不要求 Unity 用户安装整套创作工具。
+4. 暂缓通用 DCC/CAD 内核、自研渲染器或基础模型、从单张图片推断不可见细节的精确真值、无真实使用方的新引擎适配、追求任意 FBX 全量参数化。已有能力维护兼容。Core 和 Schema 保持引擎与供应商无关，AssetContinuum 的 Python SDK 和 MCP 负责调用与编排，选择、写入、保护和回滚规则以 C# 为准。外部生成器可用 Python 计算曲线和参数，不要求 Unity 用户安装整套创作工具。
 5. 没有可复现的用户问题、现有工具已经足够、收益只出现在调参样本上，或引入无法控制的误改时，停止扩展并记录理由。任何新增阶段都要说明哪项证据改变了优先级。
 
 ## Current work
@@ -137,7 +137,7 @@
 
 隔离副本重开并更换项目目录结构后，三份已核准的角色改色请求均可重新预览、应用并还原。旧版同一角色的目标色顶点由 528 个变成 792 个，双方都拒绝旧请求。四个对象的正面差异分别为 109、124、1,803 和 7,722 像素，四视角均未越界。检查原始网格、邻近部件、材质、几何、蒙皮及撤销、重做。视觉对照另测。
 
-| 任务与每组样本 | 原生 Unity 脚本 | SceneReplay | 验收结果 |
+| 任务与每组样本 | 原生 Unity 脚本 | AssetContinuum | 验收结果 |
 | --- | ---: | ---: | --- |
 | 角色初版，各 24 次 | 182.46 ms | 337.99 ms | 另注入 12 次冲突，原生拦住 4 次颜色变化，漏过 4 次变换和 4 次三角形顺序变化。包拦住 12 次 |
 | 角色补齐检查，各 24 次 | 71.61 ms | 368.23 ms | 原生补上变换、索引、材质槽检查并直接比 RGB。双方均拦住上述 12 次，单次中位数 3.44 与 14.61 ms |
@@ -149,7 +149,7 @@
 
 ### 场景持续维护与工时
 
-**体育馆。** 从上一版场馆继续，沿用球场、六组窗框布置和五个长椅绑定。按用户提供的参考构图重做部分窗洞、上窗、桁架、通道、地板反射、树冠和球车。反向视图发现端墙缺失，补齐后再测。搭景、材质和镜面反射由隔离工程脚本完成，SceneReplay 实测负责选组、避障、重排、应用、撤销和回读。场景共 5,106 个 Transform。将长椅最小间距从 0.60 m 调为 0.75 m，门前保留 0.20 m 净空，预览后改变障碍位置被拒绝。撤销、重新应用和独立进程重开后，座位、人工材质、门前障碍、球场变换摘要及生成绑定通过复核。两台固定相机为 1536 × 864。仅座位重排前后分别有 13,862 和 13,062 个 RGB 像素不同。应用后与重开后分别有 78 和 6 个像素不同，最大通道差为 1 和 2。窗外植被、材质和取景仍有差距，没有参考图相似度分数。
+**体育馆。** 从上一版场馆继续，沿用球场、六组窗框布置和五个长椅绑定。按用户提供的参考构图重做部分窗洞、上窗、桁架、通道、地板反射、树冠和球车。反向视图发现端墙缺失，补齐后再测。搭景、材质和镜面反射由隔离工程脚本完成，AssetContinuum 实测负责选组、避障、重排、应用、撤销和回读。场景共 5,106 个 Transform。将长椅最小间距从 0.60 m 调为 0.75 m，门前保留 0.20 m 净空，预览后改变障碍位置被拒绝。撤销、重新应用和独立进程重开后，座位、人工材质、门前障碍、球场变换摘要及生成绑定通过复核。两台固定相机为 1536 × 864。仅座位重排前后分别有 13,862 和 13,062 个 RGB 像素不同。应用后与重开后分别有 78 和 6 个像素不同，最大通道差为 1 和 2。窗外植被、材质和取景仍有差距，没有参考图相似度分数。
 
 **可复现范围。** 两份 [animation-jobs-samples](https://github.com/Unity-Technologies/animation-jobs-samples/tree/8345d25a8e4898b9d10415eda1cdb64faa5a9fdf) 和 [Standard Assets Characters](https://github.com/Unity-Technologies/Standard-Assets-Characters/tree/8f185aa3c782d824976653dd6a6476312daad241) 工程副本沿用下方依赖迁移设置。Unity 2022.3.62f3 自动迁移了副本中的输入脚本。已确认两工程原有场景、Prefab、材质和 FBX 没有 Git 差异。
 
@@ -161,7 +161,7 @@
 
 两个顺序在同一编辑器中交错，第二轮在预览后注入位置变化，先验证拒绝，再重新预览。验收独立按子节点序号检查目标、间距、固定端和邻居，核对层级、激活、局部变换、渲染器启用、材质和 Prefab 来源。只比较这些观测项。每组都做单次撤销、重做、另存、下一进程继续修改。原生仅为静态单 Renderer 横排写脚本，接入版还运行通用约束与依赖保护。
 
-| 成本口径 | 直接脚本 | SceneReplay |
+| 成本口径 | 直接脚本 | AssetContinuum |
 |---|---:|---:|
 | 首版专用调用代码的单次助手写入时间窗口 | 9.861 s | 6.927 s |
 | 12 次预热后规划与应用的中位数 | 0.276 ms | 6.169 ms |
@@ -271,7 +271,7 @@
 
 [复测步骤](Docs/AI/TextureEditing.md) · Unity 2022.3.62f3 编辑器图形模式。第一组把两个公开工程的 FBX、原材质及依赖和三份本地 VRM 导入同一隔离工程。选择有可编辑主贴图的角色，缺贴图的探查样本未纳入。VRM 使用 UniVRM 0.131.5。完成调试后加入两个留出 VRM。检查 77 个带贴图的槽，每人实际编辑一个指定槽。
 
-| 来源 | 直接脚本 ms | SceneReplay ms |
+| 来源 | 直接脚本 ms | AssetContinuum ms |
 |---|---:|---:|
 | [Standard Assets Characters](https://github.com/Unity-Technologies/Standard-Assets-Characters/tree/8f185aa3c782d824976653dd6a6476312daad241) · Female | 171.222 | 322.210 |
 | [Animation Jobs](https://github.com/Unity-Technologies/animation-jobs-samples/tree/8345d25a8e4898b9d10415eda1cdb64faa5a9fdf) · Chomper | 122.125 | 240.742 |
@@ -286,7 +286,7 @@
 
 **误改与返工**　含预热每边 28 次完成，逐像素检查范围和 Alpha，验证其他材质槽、其他贴图、网格、另一实例、源图与单步撤销。每边另拒绝 7 次超预算和 7 次预览后新增属性块。检查范围内无误改，两边调用代码首次功能验收均无返工。另测接入版保存时，5 例均被拒，需要修复一次框架。修复后 7/7 通过另一个进程的重导、Prefab 来源、原图与变体摘要验证，每例四个角度都有像素变化。此项没有直接脚本对照。
 
-**完整项目副本复测**　另取上述两份公开工程的完整副本，Animation Jobs 保留 6 个场景，Standard Assets Characters 保留 5 个场景，分别从 Unity 2018.2、2019.3 迁至 2022.3，调整包依赖并接入相同脚本。每个项目各取一个项目内已有 FBX，在 Edit Mode 中创建实例。两边使用相同的 SceneReplay 已保存变体续改，重开后把执行次序对调，二次改色后撤销。没有比较双方各自编写保存器的成本，也没有运行整个游戏。
+**完整项目副本复测**　另取上述两份公开工程的完整副本，Animation Jobs 保留 6 个场景，Standard Assets Characters 保留 5 个场景，分别从 Unity 2018.2、2019.3 迁至 2022.3，调整包依赖并接入相同脚本。每个项目各取一个项目内已有 FBX，在 Edit Mode 中创建实例。两边使用相同的 AssetContinuum 已保存变体续改，重开后把执行次序对调，二次改色后撤销。没有比较双方各自编写保存器的成本，也没有运行整个游戏。
 
 | 工程 | 首次批处理总时间 | 初改原生 / 接入 ms | 保存进程总时间 | 续改原生 / 接入 ms | 续改进程总时间 |
 |---|---:|---:|---:|---:|---:|
@@ -319,7 +319,7 @@
 
 - **P346–349 · 组件引用**　嵌套 Prefab 追加脚本引用、外部脚本指向子挂点以及两个实例的不同字段值。真实保存、重导入与第二进程续改后均保留。
 
-- **P361–365、P376–380 · 直接脚本对照**　五个长椅、一个障碍、相同初始位置。预热后各 7 次，布局一致、撤销均恢复，移动障碍后均拒绝过期应用。专用原生脚本和 SceneReplay 的规划加应用中位数分别为 0.055 和 2.899 ms。没有测量开发工时，不能由此断言节省人力。
+- **P361–365、P376–380 · 直接脚本对照**　五个长椅、一个障碍、相同初始位置。预热后各 7 次，布局一致、撤销均恢复，移动障碍后均拒绝过期应用。专用原生脚本和 AssetContinuum 的规划加应用中位数分别为 0.055 和 2.899 ms。没有测量开发工时，不能由此断言节省人力。
 
 - **P336–345 · 结构冲突**　实测作者新增零件会伴随局部改宽请求进入候选。已禁止指定目标或自动拟合时引入新增元素。无目标的整件刷新可单独预览新增。真实 CLI 验证导出重排后仅改目标、额外零件拒绝、显式刷新列出新件、删除原件拒绝。
 
@@ -418,7 +418,7 @@ P371–380 用体育馆和独立资产复测以上改动。分别记录几何是
 
 **P124 时的验收。** 2022.3.62f3 全套 EditMode 818/818，6000.7.1f1 的 SceneReplay.Unity.Tests.Editor 687/687。可选 UniVRM 0.131.5 测试 17/17，Python 67/67。另过三人表情播放、三人材质检查、双版本 GPU、跨进程重载及 GLB 回读。男主在独立工程中经 Coplay 10.1.0 stdio 与 Python SDK 完成实际调用。见下方 P103–P124 和[角色操作示例](Docs/AI/NativeMCP.zh-CN.md#编辑已有蒙皮角色)。
 
-**外部角色资产。** 只在隔离的 SceneReplay 工程验证。不得改动 Unfixed，用户角色、参考图、模型和临时工程不入库。VRoid Studio 负责创作，VRM 交给外部导入器。先读取模型确实具有的绑定和通道，外部格式不能承诺恢复原软件的全部滑杆。保留现有资产使用的着色器和 GUID。
+**外部角色资产。** 只在隔离的 AssetContinuum 工程验证。不得改动 Unfixed，用户角色、参考图、模型和临时工程不入库。VRoid Studio 负责创作，VRM 交给外部导入器。先读取模型确实具有的绑定和通道，外部格式不能承诺恢复原软件的全部滑杆。保留现有资产使用的着色器和 GUID。
 
 **保留已验证的局部编辑与共享保护。首写计时较短，一次维护实测也较快，但没有证明总人时、返工轮次或人工确认成本下降。**
 
@@ -774,7 +774,7 @@ Every milestone should include, where applicable:
 
 **P56–P62 已完成。受保护的续改能减少调用方重复实现。两个历史回放尚未证明相对成熟原生脚本能降低总开发或返工工时。**
 
-| 相邻版本的旧目标复查 | 仅原生引用与归属 | 独立原生检查 | SceneReplay |
+| 相邻版本的旧目标复查 | 仅原生引用与归属 | 独立原生检查 | AssetContinuum |
 | --- | ---: | ---: | ---: |
 | 应拒绝的 189 对中，首轮错误放行 | 155 | 0 | 4（P55 书签） |
 | 应允许的 6,962 对中，首轮误拒 | 0 | 38 | 0 |
@@ -788,9 +788,9 @@ Every milestone should include, where applicable:
 
 ### P49–P55 同脚本对照
 
-**P49–P55 已完成。建议把 SceneReplay 集中在需要验收和追溯的脚本修改。当前证据仅支持部分错误可提前拦截，尚未证明跨资产成功率、速度或人工成本领先。**
+**P49–P55 已完成。建议把 AssetContinuum 集中在需要验收和追溯的脚本修改。当前证据仅支持部分错误可提前拦截，尚未证明跨资产成功率、速度或人工成本领先。**
 
-| 同一脚本的配对结果 | 直接 Unity 脚本 | 接入 SceneReplay |
+| 同一脚本的配对结果 | 直接 Unity 脚本 | 接入 AssetContinuum |
 | --- | ---: | ---: |
 | 整件任务通过（含复放与撤销） | 25/43 | 25/43 |
 | 拒绝执行 / 试改错漏 | 17 / 1 | 18 / 0 |
@@ -809,7 +809,7 @@ Every milestone should include, where applicable:
 
 ### P42–P48 半径任务结论与边界
 
-| 同一批半径缩小 10% 的任务 | SceneReplay | AI 编写的独立 Unity 脚本 |
+| 同一批半径缩小 10% 的任务 | AssetContinuum | AI 编写的独立 Unity 脚本 |
 | --- | ---: | ---: |
 | 成功并通过复放及撤销 | 3/19 | 4/19 |
 | 可编辑意图被拒绝 | 15 | 13 |
@@ -818,14 +818,14 @@ Every milestone should include, where applicable:
 | 应拒绝的反例正确拒绝 | 8/8 | 8/8 |
 | 实际执行的任务耗时中位数，含拒绝 | 176.4 ms | 2.2 ms |
 
-这是修复后的合并回归，包含用于调试的资产。首次独立组为 1/8 对 2/8，修复后的额外未见组为 0/6 对 0/6。单次脚本执行没有显示 SceneReplay 的速度或完成率优势。工具保守拒绝也有成本，不能从一例差异断言安全性领先。[分组、失败样本与复现方法](#task-evidence)记录了每次测量的边界。
+这是修复后的合并回归，包含用于调试的资产。首次独立组为 1/8 对 2/8，修复后的额外未见组为 0/6 对 0/6。单次脚本执行没有显示 AssetContinuum 的速度或完成率优势。工具保守拒绝也有成本，不能从一例差异断言安全性领先。[分组、失败样本与复现方法](#task-evidence)记录了每次测量的边界。
 
 - **保留**　可撤销的局部编辑、跨会话定位、显式约束、装配配方、紧凑反馈。已有调用方继续使用原入口。具备这些功能不代表已经证明竞争优势。
 - **冻结**　角色生成、通用图像重建、跨引擎扩展与无失败证据的拟合分支。保留已有实现、兼容性和回归测试。没有足够的依赖证据支持直接删除公开接口。独立脚本只作为测试对照，不进入产品代码。
 
 - **P42-01**　Unity 2022.3.62f3 与 Coplay 10.1.0 的混合 FBX 测试通过。椅子配方遇到台灯时整批回滚。部分提交只新增椅子，回读椅面宽 0.598 m、靠背宽 0.5382 m、高 0.437 m，撤销还原。仅为固定样本。旧工厂集 143 件有 93 件通过至少一种操作，已用于调参，不能当作未见资产任务成功率。
 
-- **P42-02**　在 637ef5d 上，5 个可执行任务中，直接脚本通过 2 个，拒绝 3 个。SceneReplay 通过 0 个，拒绝 4 个，试改 1 个改变端盖拓扑（124 → 128 面），未放行。两组均正确拒绝 2/2 个反例。环境预检发现默认导入网格不可读，修正双方导入设置后才开始计分。此组从此只作回归。
+- **P42-02**　在 637ef5d 上，5 个可执行任务中，直接脚本通过 2 个，拒绝 3 个。AssetContinuum 通过 0 个，拒绝 4 个，试改 1 个改变端盖拓扑（124 → 128 面），未放行。两组均正确拒绝 2/2 个反例。环境预检发现默认导入网格不可读，修正双方导入设置后才开始计分。此组从此只作回归。
 
   [复现入口](tools/benchmark_fbx.py) 为 `python tools/benchmark_fbx.py --editor <Unity.exe> --radius-tasks <tasks.txt>`。清单与 FBX 同目录，每行文件名去掉扩展名加一个标签。依次为 Unity 2022.3.62f3 HDRP Mesh 的 `Cylinder x` 以及 [Kenney Food Kit](https://kenney.nl/assets/food-kit) 的 `can y`、`bottle-oil y`、`soda-can y`、`barrel x`、`pizza-box reject`、`can pair`。pair 创建两个同样的实例。x、y、z 代表绕指定网格局部轴及包围盒中心，整体径向缩小 10%，高度不变。只在验收端读取标签。
 
@@ -845,9 +845,9 @@ Every milestone should include, where applicable:
 
 - **P47**　为已有 preview 和 apply 提供可选的 `compact:true`，保留默认格式、差异、验收与失败原因。真实合并椅子 FBX 相同请求，无图、正反顺序各一对，客户端 UTF-8 JSON 从 5,643 降至 1,802 字节（少 68.1%），每次一次调用、无人介入。均值 590/553 ms，只各两次，不据此推断速度。EditMode 合成椅子预览加应用共两次调用，从 9,023 减至 2,969 字节。测试覆盖保护失败、轮廓失败、过期与单次票据。字节数不等同于模型 token。
 
-- **P48-01**　在全新工程沿用 P42 的代码与判断标准。8 个可编辑意图中，SceneReplay 通过 1 个，拒绝 5 个，另 2 个试改不符合目标。直接脚本通过 2 个，拒绝 5 个，1 个不符合。阴性对照两组均正确拒绝 2/2。每任务编辑器执行耗时中位数约 303/7 ms（含拒绝，不含模型生成代码、导入或独立验收）。没有速度优势。
+- **P48-01**　在全新工程沿用 P42 的代码与判断标准。8 个可编辑意图中，AssetContinuum 通过 1 个，拒绝 5 个，另 2 个试改不符合目标。直接脚本通过 2 个，拒绝 5 个，1 个不符合。阴性对照两组均正确拒绝 2/2。每任务编辑器执行耗时中位数约 303/7 ms（含拒绝，不含模型生成代码、导入或独立验收）。没有速度优势。
 
-  两组均完成 Space Kit 的 barrel。仅直接组完成 [cleaner_tin_01](https://polyhaven.com/a/cleaner_tin_01)。两组均拒绝 Pirate Kit 的 barrel、bottle，Platformer Kit 的 coin-gold 和 [can_rusted](https://polyhaven.com/a/can_rusted)。[barrel_03](https://polyhaven.com/a/barrel_03) 两组均未完成整件修改。[propane_tank](https://polyhaven.com/a/propane_tank) 直接组拒绝，SceneReplay 只改了 96/5,214 个三角面所属的局部旋转件。独立检查阻止放行，源文件完好。
+  两组均完成 Space Kit 的 barrel。仅直接组完成 [cleaner_tin_01](https://polyhaven.com/a/cleaner_tin_01)。两组均拒绝 Pirate Kit 的 barrel、bottle，Platformer Kit 的 coin-gold 和 [can_rusted](https://polyhaven.com/a/can_rusted)。[barrel_03](https://polyhaven.com/a/barrel_03) 两组均未完成整件修改。[propane_tank](https://polyhaven.com/a/propane_tank) 直接组拒绝，AssetContinuum 只改了 96/5,214 个三角面所属的局部旋转件。独立检查阻止放行，源文件完好。
 
   复现清单依次为 `pirate-barrel y`、`pirate-bottle y`、`platformer-coin-gold z`、`space-barrel y`、`pirate-crate reject`、`pirate-bottle pair`、`can_rusted z`、`barrel_03 z`、`cleaner_tin_01 z`、`propane_tank z`。Kenney 文件名前缀取自包名。Poly Haven 用最高分辨率下载项的 FBX 几何，不带外部贴图。
 
@@ -883,7 +883,7 @@ Every milestone should include, where applicable:
 
 - **P55-02**　追加组直接采用 [FBX 工具](tools/benchmark_fbx.py) 的 6 个 INDUSTRIAL 样本及 P49 清单外文件名按 casefold 排序的 Furniture Kit 和 City Kit Commercial 各前 6 件。清单每行写 FBX 文件名去掉扩展名再加 stretch，分别跑 --script-trials 和 --script-transfer。18 个整件任务两组均 12/18，拒绝 ConstructionLight_Low、ConstructionLight、SamplesSpotlightModel、CeilingLamp_Lamp_01、bathroomCabinet、bathroomCabinetDrawer。指定单件时两组均 18/18，刻意拒绝后均恢复 18/18，按序号组误选 9/18。6 个编辑器资产曾用于其他验收，另 12 个只在此轮追加组使用。已核验同名书架右件升高 20%，左件保持，Undo 后选区内容和四视图 PNG 与修改前逐字节一致。最终 Unity 2022.3.62f3 EditMode 693/693，两个独立进程的 --agent-smoke 及 GLB 回读通过，Python 61/61。保留按原生漏改返回非零的配对测试。
 
-- **P56**　基线 7724cb3，Unity 2022.3.62f3 既有 693/693 通过。本地独立 Unity 项目历史提交 4927f6a 修复终点检测，父版本 8747bbb。隔离导入两个版本的场景，在旧版同一静态网格上复放唯一变更，即触发盒宽度、深度与中心位置。旧书签仍解析，选区指纹未变，旧脚本预览实际写入了网格。撤销后原地镜像也仍解析。历史修复是真实的，跨版本沿用旧指令是本轮设计的重放，未声称原项目使用过 SceneReplay。另选公开项目的[水面缩放修复](https://github.com/UnityTechnologies/open-project-1/commit/e59989b5d268ef78fc6233bad8ae415e80193692)与[陶器碰撞体更换](https://github.com/UnityTechnologies/open-project-1/commit/49a55e688752c0e564982b05682da25d6b59784a)作为字段级对照，未复制项目模型。
+- **P56**　基线 7724cb3，Unity 2022.3.62f3 既有 693/693 通过。本地独立 Unity 项目历史提交 4927f6a 修复终点检测，父版本 8747bbb。隔离导入两个版本的场景，在旧版同一静态网格上复放唯一变更，即触发盒宽度、深度与中心位置。旧书签仍解析，选区指纹未变，旧脚本预览实际写入了网格。撤销后原地镜像也仍解析。历史修复是真实的，跨版本沿用旧指令是本轮设计的重放，未声称原项目使用过 AssetContinuum。另选公开项目的[水面缩放修复](https://github.com/UnityTechnologies/open-project-1/commit/e59989b5d268ef78fc6233bad8ae415e80193692)与[陶器碰撞体更换](https://github.com/UnityTechnologies/open-project-1/commit/49a55e688752c0e564982b05682da25d6b59784a)作为字段级对照，未复制项目模型。
 
 - **P57**　旧代码新增 8 个碰撞体变更用例全部失败。将组件身份、启用、触发及 Box、Sphere、Capsule 的形状和 MeshCollider 网格纳入现有 UnitySelectionStamp 后，51/51 相关 EditMode 通过。本地历史场景重跑，旧票据抛出 shape.mesh.stale，未写网格。此项不判断触发范围的游戏逻辑是否正确。
 
@@ -931,11 +931,11 @@ Every milestone should include, where applicable:
 
 - **P80、P92–95**　九点正面标记约束眼、鼻、唇、下巴。在保留深度和非目标参数的前提下搜索四个轮廓宽度，误差不改善则放弃该步。独立 JSON 补丁和拒绝无效输入。2022.3 设计测试 3/3。
 
-- **P83–90、P96**　SceneReplay 2022.3 测试工程原生生成 uniform 和 track，复用现有骨架与 character/design。独立实现衣领、外套、长裤、手足和鞋。两张参考图均有正面全身与头部验证，身材和生成测试 6/6。校服肩部有凸角，四截面误差降低不能代替整体观感。
+- **P83–90、P96**　AssetContinuum 2022.3 测试工程原生生成 uniform 和 track，复用现有骨架与 character/design。独立实现衣领、外套、长裤、手足和鞋。两张参考图均有正面全身与头部验证，身材和生成测试 6/6。校服肩部有凸角，四截面误差降低不能代替整体观感。
 
 - **P90-02**　增加头部比例。调整手臂枢轴和肩袖的轮廓，减弱衣服宽度拟合力度。在独立 Unity 2022.3 工程实测 uniform / track 四个截面宽度相对身高的均方根误差从 1.95% / 1.42% 到 1.25% / 0.78%。这是衣服截面数值，不能解释成还原度。每个模型绑定 17 骨骼，眼嘴三个表情，角色集成 3/3。
 
-- **P101**　根据用户追加的球形树冠反例，在 SceneReplay 以 96 个枝梢和两组网格构造落叶树。单树局部种子不改变 Unity 全局随机状态，16/16 树木用例通过。实测三个种子 39670 到 45142 个三角面。校园近景使用，远景林地需评估 LOD。
+- **P101**　根据用户追加的球形树冠反例，在 AssetContinuum 以 96 个枝梢和两组网格构造落叶树。单树局部种子不改变 Unity 全局随机状态，16/16 树木用例通过。实测三个种子 39670 到 45142 个三角面。校园近景使用，远景林地需评估 LOD。
 
 - **校园树木资产**　Tools > SceneReplay > Campus Tree 可调整种子、树高、冠幅与叶密度。Unity 2022.3 的树木测试 17/17 通过，含两次新建、重载材质和网格、次序撤销，撤销场景实例保留 Prefab。远距离 LOD 和移动设备预算尚未验证。
 
@@ -985,7 +985,7 @@ Every milestone should include, where applicable:
 
 - **P123 · 动画路径与肩宽冲突**　复现通用片段只指向不存在的 OtherRig/Hips 时仍显示保留，以及已改肩宽再重定向臂长会沿用旧肩部静置数据。先前 30 项中 2 项失败。现在拒绝无 Transform 轨道的 Generic 动作、未找到的变换路径和不符合 Avatar 静置位置的上臂起点。两版各 117/117，既有四个角色的跨片段验证及三人材质四视图通过。
 
-- **P124 · 真实 stdio 请求与图片分离**　从锁定的 Coplay 10.1.0 在新隔离工程通过 stdio 发现 21 个 SceneReplay 工具。首次导入 VRM 时 UniGLTF 报 Shader 为空，待依赖导入完毕重新导入后正常。男主四视图、严格拦截、同帧对照、应用、另存均已实测。再次编辑臂长时同取四视图与一个样本对照，`SceneReplay.split_reviews` 将 JSON 文字从 286,190 字节降到 14,360，分别保留 131,927 和 71,917 字节的 PNG。摘要票据可继续应用并保存。数据反映送入模型前的序列化文本大小，未减少 MCP 传输，也未证明人工工时降低。
+- **P124 · 真实 stdio 请求与图片分离**　从锁定的 Coplay 10.1.0 在新隔离工程通过 stdio 发现 21 个 AssetContinuum 工具。首次导入 VRM 时 UniGLTF 报 Shader 为空，待依赖导入完毕重新导入后正常。男主四视图、严格拦截、同帧对照、应用、另存均已实测。再次编辑臂长时同取四视图与一个样本对照，`SceneReplay.split_reviews` 将 JSON 文字从 286,190 字节降到 14,360，分别保留 131,927 和 71,917 字节的 PNG。摘要票据可继续应用并保存。数据反映送入模型前的序列化文本大小，未减少 MCP 传输，也未证明人工工时降低。
 
 - **P125 · 动画层与 IK Pass**　单片段采样未执行多层混合或 IK。新增 layers 信息和 requireSingleLayer 检查，阻止配置变化后沿用旧票据。隔离夹具覆盖 AnimatorOverrideController、添加层和开启 IK Pass。2022.3 全套 821/821，6000.7 动画专项 13/13。尚未验证独立项目中的完整控制器播放。
 
@@ -1060,22 +1060,22 @@ Every milestone should include, where applicable:
 | 路线 | 首交秒 | 客户端字节 | 原始任务 | 首批 | 追加 | 严格误写 | 首批 9 次正常请求耗时中位数 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Unity C# | 110.474 | 12130 | 3/3 | 42/42 | 30/30 | 0 | 1.195 ms |
-| SceneReplay + C# | 109.064 | 5789 | 3/3 | 42/42 | 28/30 | 2 | 2.910 ms |
+| AssetContinuum + C# | 109.064 | 5789 | 3/3 | 42/42 | 28/30 | 2 | 2.910 ms |
 | Blender bpy + C# | 184.773 | 17749 | 3/3 | 39/42 | 30/30 | 3 | 714.446 ms |
 
-三者首批正常几何最大偏差均低于 0.000004。时间为 Prepare 与 apply 合计，包含编辑器冷启动后的首次调用，排除 Unity 进程启动、判分和 Undo。Blender 每次新开后台进程含 JSON 往返，不能代表常驻插件。SceneReplay 的脚本约少 52%，首交仅快 1.41 秒。三条路线都含手写客户端，不能把客户端保护全部归因于底层工具。SceneReplay 漏掉另一个已加载场景内的 LOD 控制器。Blender 桥仅在多渲染器时拒绝，单层单渲染器仍执行。原题只说不能拆开 LOD，这一边界有歧义，单列为严格策略差异，剔除这三例则原生、SceneReplay、Blender 分别 69、67、69 次通过（各 69 次）。这不是 Blender 内核的几何缺陷。
+三者首批正常几何最大偏差均低于 0.000004。时间为 Prepare 与 apply 合计，包含编辑器冷启动后的首次调用，排除 Unity 进程启动、判分和 Undo。Blender 每次新开后台进程含 JSON 往返，不能代表常驻插件。AssetContinuum 的脚本约少 52%，首交仅快 1.41 秒。三条路线都含手写客户端，不能把客户端保护全部归因于底层工具。AssetContinuum 漏掉另一个已加载场景内的 LOD 控制器。Blender 桥仅在多渲染器时拒绝，单层单渲染器仍执行。原题只说不能拆开 LOD，这一边界有歧义，单列为严格策略差异，剔除这三例则原生、AssetContinuum、Blender 分别 69、67、69 次通过（各 69 次）。这不是 Blender 内核的几何缺陷。
 
 - **P152 · 三路线同题实测**　独立 AI 各实现 Path Creator、NavMeshComponents 和 Mirror 三题，原始几何均达标。保留全部首交失败和时间，详见上方同题试验。
 
-**反馈与重放**　原生无需返工，仍为 110.474 秒。SceneReplay 调用端补查一次 7.113 秒，首写加修正 116.177 秒。Blender 桥按单层也拒绝的严格口径澄清并改一次 7.704 秒，合计 192.477 秒。两份修订在旧包下均通过 72/72。另把 SceneReplay 客户端恢复为 5789 字节原稿，只更新包，仍通过 72/72。这里保留实际已经发生的调用端返工，不把包开发、试验时间当成免费。未做多人复验或持久 Blender 会话对照，不能据此推算每人天收益。
+**反馈与重放**　原生无需返工，仍为 110.474 秒。AssetContinuum 调用端补查一次 7.113 秒，首写加修正 116.177 秒。Blender 桥按单层也拒绝的严格口径澄清并改一次 7.704 秒，合计 192.477 秒。两份修订在旧包下均通过 72/72。另把 AssetContinuum 客户端恢复为 5789 字节原稿，只更新包，仍通过 72/72。这里保留实际已经发生的调用端返工，不把包开发、试验时间当成免费。未做多人复验或持久 Blender 会话对照，不能据此推算每人天收益。
 
 - **P153 · 跨场景引用保护**　双层 LOD 的外部控制器令两项布局误写。补查已加载场景中实际链接的渲染器、骨骼及根骨骼，预览和应用均校验。单测首次因未保存场景无法追加加载，改用独立预览场景后旧包复现 0/4，新包 4/4。真实样本另以追加加载方式重放首版，72/72。只验证内存引用，不保证 Unity 能持久保存跨场景链接。两版全量 881/881、750/750。
 
-**改变拓扑的单独试验**　在同一 Mirror 屋顶的 Unity 单位盒上保留 20 × 0.2 × 20 的世界尺寸，为十二条棱添加 0.04 的等半径圆角；另测 3 × 2 × 1、半径 0.19 和不可行半径。纯几何，不要求 UV、材质或编辑撤销。原生作者耗时 29.488 秒，SceneReplay 作者查验后确认包的单表面挤出不适用，改写专用 C# 耗时 41.064 秒。两份都是按尺寸构造新圆角盒，不能算作现有包能力。Blender 方案耗时 80.152 秒，包含往返桥接，先焊接、溶解对角线、BMesh 倒角，再投影角点。首交三者各过 3/3，返工零次。
+**改变拓扑的单独试验**　在同一 Mirror 屋顶的 Unity 单位盒上保留 20 × 0.2 × 20 的世界尺寸，为十二条棱添加 0.04 的等半径圆角；另测 3 × 2 × 1、半径 0.19 和不可行半径。纯几何，不要求 UV、材质或编辑撤销。原生作者耗时 29.488 秒，AssetContinuum 作者查验后确认包的单表面挤出不适用，改写专用 C# 耗时 41.064 秒。两份都是按尺寸构造新圆角盒，不能算作现有包能力。Blender 方案耗时 80.152 秒，包含往返桥接，先焊接、溶解对角线、BMesh 倒角，再投影角点。首交三者各过 3/3，返工零次。
 
 首版面数不同（972、1452、2028）。统一到每个直角 12 段、1016 点、2028 面后，分别测量所有顶点、三角形边中点和重心到理想圆角盒表面的绝对距离除以半径。屋顶最大采样偏差两份定制 C# 均为 0.679%，Blender 组合流程 0.493%。第二尺寸分别为 0.678%、0.492%。焊接后边均有两面，未发现反面或退化面。数值优势不等于肉眼差异。此结果不外推到任意曲面，已有 Blender 的团队优先复用其拓扑操作。
 
-- **P154 · 等面数圆角对照**　三种调用方式在两种尺寸和非法输入上通过，等面数复测 Blender 组合方案的最大采样误差更小。SceneReplay 作者需自行写生成代码，通用倒角不列入包开发范围。
+- **P154 · 等面数圆角对照**　三种调用方式在两种尺寸和非法输入上通过，等面数复测 Blender 组合方案的最大采样误差更小。AssetContinuum 作者需自行写生成代码，通用倒角不列入包开发范围。
 
 **减面试验协议**　取 [Brackeys Tower Defense](https://github.com/Brackeys/Tower-Defense-Tutorial/tree/166b442b516ca5f2dd09838b355ba0c96438f598) 的 Turret、Laser Beamer、Missile Launcher FBX 和上述 Mirror 提交的 BilliardTable Model.obj、reconTank.fbx。Unity 2022.3 隔离可读导入，每文件取三角形最多的网格。每位作者独立实现只返回新网格的编辑器方法，原生自写，包路线只允许用既有 cleanup（可多次），Blender 使用 Decimate 和自写 JSON 往返。同题目标 70% 三角面，首交在反馈前冻结。验收如下。
 
@@ -1140,7 +1140,7 @@ Every milestone should include, where applicable:
 
 - **P178 · 跨骨架动画路径定位**　同一 Unity 官方 animation-jobs-samples 的 ChomperAttack 泛型动作在 Chomper 匹配 87/87 条非空变换路径，在 DefaultMale_Humanoid 仅 2/87。Unity SampleAnimation 比较动作 20% 和 50% 时刻，旋转变化超过 0.1 度的节点分别为 68 和 0。只比较初始姿态与中点会误计人形的 51 个变化。已有检查正确拒绝缺路径对象；同名兄弟虽已拒绝但未定位，现指出具体冲突路径与原因。真实样本复制末端同名关节及停用同名节点回归通过，2022.3 专项 44/44 含临时 FBX 测试，Unity 6 专项 43/43。泛型轨道不等价于 Humanoid 肌肉重定向。
 
-- **P179 · 跨来源 Humanoid 肌肉动画**　Unity 2022.3.62f3 中 [Standard Assets Characters](https://github.com/Unity-Technologies/Standard-Assets-Characters/tree/8f185aa3c782d824976653dd6a6476312daad241) 的 defaultfemale_rig 与 P169 项目 DefaultMale_Humanoid 使用各自有效 Avatar，原导入配置。女性 RunForwardsJump_Frame01、StandingJump_Frame01 均为 1.3 秒肌肉片段。每组按 11 个等间隔时刻对照原生 PlayableGraph，关闭 Foot IK 和根运动。另建单层默认状态控制器，按 60 Hz 含首尾每组 79 个时刻对照原生 Animator.Update。四组各 55 个骨位，SceneReplay 私有骨架采样与同目标原生播放的局部位置最大差 1.87e-9 以内，Quaternion.Angle 报告最大差 0 度，源实例版本均未变。相对首帧旋转峰值约 23.15 和 9.97 度，排除空播放。复用原生重定向，不增加自研求解器。只验证骨架播放，未测足滑、动作接触和多层过渡。
+- **P179 · 跨来源 Humanoid 肌肉动画**　Unity 2022.3.62f3 中 [Standard Assets Characters](https://github.com/Unity-Technologies/Standard-Assets-Characters/tree/8f185aa3c782d824976653dd6a6476312daad241) 的 defaultfemale_rig 与 P169 项目 DefaultMale_Humanoid 使用各自有效 Avatar，原导入配置。女性 RunForwardsJump_Frame01、StandingJump_Frame01 均为 1.3 秒肌肉片段。每组按 11 个等间隔时刻对照原生 PlayableGraph，关闭 Foot IK 和根运动。另建单层默认状态控制器，按 60 Hz 含首尾每组 79 个时刻对照原生 Animator.Update。四组各 55 个骨位，AssetContinuum 私有骨架采样与同目标原生播放的局部位置最大差 1.87e-9 以内，Quaternion.Angle 报告最大差 0 度，源实例版本均未变。相对首帧旋转峰值约 23.15 和 9.97 度，排除空播放。复用原生重定向，不增加自研求解器。只验证骨架播放，未测足滑、动作接触和多层过渡。
 
 - **P180 · 表情动画接管提示**　P175 的 three-vrm 角色经 Blender 4.5.18 由 GLB 几何转为 FBX，Unity 2022.3 读到 57 个面部通道。为验证接管，在隔离实例添加测试控制器。原预览只说明编辑值，未定位覆盖曲线。现按父 Animator、渲染器相对路径和完整表情名提示可能覆盖的片段。Angry 通道预览后仍为 0，应用及新进程重载为 65，控制器播放 0 秒和 0.5 秒为 10 和 25，预览正确指出 Takeover。路径与同名前缀专项从 2/3 到 3/3，2022.3 全套 936/936，Unity 6 包 805/805。绑定提示不代表活动状态，未覆盖脚本驱动或 VRM 表情混合。
 
@@ -1226,7 +1226,7 @@ Every milestone should include, where applicable:
 
 - **P221 · 保留验收门槛的搜索纠偏**　茶壶中间候选综合评分 0.9783 却有单视角退化，仅用于决定探测方向，写入仍须逐视角安全。两轮即达最低 IoU 1，三轴缩放向量误差除以原单轴尺度小于 0.00038。Unity 2022 六例与 Unity 6 三例共 9/9 通过，最差 IoU 0.99789，最大归一化误差 0.00136，应用与 Undo 签名复核。全测 988/988、857/857。
 
-- **P222 · 原生脚本对照与双实例回滚**　已知两件目标缩放时优先直接用 Unity。2022 六例原生 RecordObjects 写入并记录 Prefab 后撤销，初版 6/6 签名不符，补记起始覆盖后 6/6 恢复，写入到撤销耗时 1.38–21.63 毫秒（不含补记）。仅给参考轮廓的 SceneReplay 两种起始状态均 6/6 通过，已记录组仅预览就需 5.75–20.77 秒，不能据此推断人工工时优势。增加同源 Prefab 双实例绑定与回滚回归。Unity 2022 全测 990/990，Unity 6 包 859/859，Python 77/77。整体估计约 72%（此前 71%），主要增量为遮挡下的真实模型纠错及撤销验证，未覆盖异源参考和独立开发者工时。
+- **P222 · 原生脚本对照与双实例回滚**　已知两件目标缩放时优先直接用 Unity。2022 六例原生 RecordObjects 写入并记录 Prefab 后撤销，初版 6/6 签名不符，补记起始覆盖后 6/6 恢复，写入到撤销耗时 1.38–21.63 毫秒（不含补记）。仅给参考轮廓的 AssetContinuum 两种起始状态均 6/6 通过，已记录组仅预览就需 5.75–20.77 秒，不能据此推断人工工时优势。增加同源 Prefab 双实例绑定与回滚回归。Unity 2022 全测 990/990，Unity 6 包 859/859，Python 77/77。整体估计约 72%（此前 71%），主要增量为遮挡下的真实模型纠错及撤销验证，未覆盖异源参考和独立开发者工时。
 
 - **P223 · 直接补丁恢复 Prefab 现场**　同样提供已知目标值，直接补丁曾与原生脚本一样六例撤销后签名全变。复用视觉回放的完整对象快照，对受影响的最外层实例去重，六例全部恢复。构造补丁至撤销耗时 1.97–50.99 毫秒，未证明比已修复的原生脚本快。快照开销随实例层级增大。双版本全测 990/990 和 859/859。
 
@@ -1525,7 +1525,7 @@ On 2026-08-12 the connected Unity Editor completed all three first-party EditMod
 
 ### M2 — Construction Pass System
 
-Status: Done — [#3](https://github.com/TristinOrg/SceneReplay/issues/3). Commits `fb66be1`, `1ccdc22`; live validation `792eb37`.
+Status: Done — [#3](https://github.com/TristinOrg/AssetContinuum/issues/3). Commits `fb66be1`, `1ccdc22`; live validation `792eb37`.
 
 Goal: build and review assets in deterministic passes rather than one monolithic generation.
 
@@ -1539,7 +1539,7 @@ Deliverables include versioned pass plans, dependencies, completion state, per-p
 
 ### M3 — Game Semantic Metadata
 
-Status: Done — [#4](https://github.com/TristinOrg/SceneReplay/issues/4). Commits `b28ce6e`, `784d7f0`, `cf75cb1`; live validation `792eb37`.
+Status: Done — [#4](https://github.com/TristinOrg/AssetContinuum/issues/4). Commits `b28ce6e`, `784d7f0`, `cf75cb1`; live validation `792eb37`.
 
 Goal: make generated output directly useful as a game asset rather than only a model.
 
@@ -1556,7 +1556,7 @@ Core owns engine-neutral contracts and validation. Engine packages compile them 
 
 ### M4 — Semantic Template Library
 
-Status: Done — [#5](https://github.com/TristinOrg/SceneReplay/issues/5). Commits `12cb22d`, `0cc90ba`; live validation `792eb37`.
+Status: Done — [#5](https://github.com/TristinOrg/AssetContinuum/issues/5). Commits `12cb22d`, `0cc90ba`; live validation `792eb37`.
 
 Expand reusable templates only after the metadata foundation exists:
 
@@ -1570,11 +1570,11 @@ Each library must publish discovery metadata, bounded parameters, detail invento
 
 ### M6 — MotionForge boundary integration
 
-Status: Done — [#7](https://github.com/TristinOrg/SceneReplay/issues/7). Commit `56cd954`; live validation `792eb37`.
+Status: Done — [#7](https://github.com/TristinOrg/AssetContinuum/issues/7). Commit `56cd954`; live validation `792eb37`.
 
-SceneReplay continues to own rest pose, stable nodes, semantic rig roles, constraints, and transform targets. MotionForge should own engine-neutral motion intent/IR, tracks, keyframes, curves, composition, and serialization. Native adapters own playback, blending, IK, retargeting, and optimization.
+AssetContinuum continues to own rest pose, stable nodes, semantic rig roles, constraints, and transform targets. MotionForge should own engine-neutral motion intent/IR, tracks, keyframes, curves, composition, and serialization. Native adapters own playback, blending, IK, retargeting, and optimization.
 
-Do not place complete animation formats or Unity Animator ownership in SceneReplay Core.
+Do not place complete animation formats or Unity Animator ownership in AssetContinuum Core.
 
 ### M7 — Engine adapters and export
 
@@ -1588,9 +1588,9 @@ Original scope:
 4. export geometry-preserving GLB with stable semantic node metadata;
 5. delegate FBX/USD conversion through an explicit, verified external toolchain.
 
-### M8 — SceneReplay Agent and MCP
+### M8 — AssetContinuum Agent and MCP
 
-Status: Done — [#9](https://github.com/TristinOrg/SceneReplay/issues/9). Commit `a29d133` plus the earlier automation commits; live MCP validation `792eb37`.
+Status: Done — [#9](https://github.com/TristinOrg/AssetContinuum/issues/9). Commit `a29d133` plus the earlier automation commits; live MCP validation `792eb37`.
 
 Expose stable workflows only after their local APIs and Python orchestration are mature:
 
@@ -1599,11 +1599,11 @@ Expose stable workflows only after their local APIs and Python orchestration are
 - staged build execution and resumability;
 - concise machine-readable results with bounded output.
 
-MCP must remain a thin orchestration surface, not a second implementation of SceneReplay rules.
+MCP must remain a thin orchestration surface, not a second implementation of AssetContinuum rules.
 
 ### Agent editing milestone
 
-The first live workflow supports bounded selection queries, local name and transform previews, stale-edit detection and native Unity Undo for ordinary scene instances and SceneReplay models. See [the command guide](Docs/AI/LiveModelEditing.md).
+The first live workflow supports bounded selection queries, local name and transform previews, stale-edit detection and native Unity Undo for ordinary scene instances and AssetContinuum models. See [the command guide](Docs/AI/LiveModelEditing.md).
 
 Unity preserves bound field edits through regeneration, compares world bounds, stages semantic batch edits and previews conservative ground and support corrections. The Unity agent workflow now supports parametric mesh swaps, sparse profile updates, bounded context pages, disk checkpoints, contact inference, joint resize and fit, and live GLB export. Two separate Unity sessions exercise a Japanese Town edit and verify the restored GLB through `tools/test_unity.py --agent-smoke`.
 

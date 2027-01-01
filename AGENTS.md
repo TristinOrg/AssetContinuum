@@ -1,4 +1,4 @@
-# SceneReplay
+# AssetContinuum
 
 Start with [ROADMAP.md](ROADMAP.md). Read **Product direction**, **Current work** and **Priorities** before choosing or resuming work. Check the current acceptance rules under Product direction, including the active task’s asset boundaries and deadline. Historical milestones describe past scope.
 

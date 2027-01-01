@@ -1,6 +1,6 @@
-# SceneReplay Three.js adapter
+# AssetContinuum Three.js adapter
 
-This package compiles a `scenereplay.shape/1.0` document into a Three.js object hierarchy. SceneReplay remains the owner of stable semantic IDs, parent-child structure, and authored local transforms; Three.js owns rendering and scene interaction.
+This package compiles a `scenereplay.shape/1.0` document into a Three.js object hierarchy. AssetContinuum remains the owner of stable semantic IDs, parent-child structure, and authored local transforms; Three.js owns rendering and scene interaction.
 
 ## Supported contract
 
@@ -20,7 +20,7 @@ Rig roles expose transform targets for an external animation system; this adapte
 
 ## Use
 
-Install `three` and this package in a Three.js application, then pass a parsed SceneReplay JSON document to `compileShapeDefinition`:
+Install `three` and this package in a Three.js application, then pass a parsed AssetContinuum JSON document to `compileShapeDefinition`:
 
 ```ts
 import { compileShapeDefinition } from '@scenereplay/three-adapter';
@@ -34,7 +34,7 @@ scene.add(sceneRoot);
 
 Call `applyGameMetadata(sceneRoot, gameMetadata)` instead when attaching metadata to an already compiled hierarchy. Anchors become child `Group` objects under their target nodes; damage zones, collider rules, LOD rules, and tags remain available under `userData.sceneReplay`.
 
-Apply edits produced by SceneReplay Core with the patch adapter. The compiled root retains the source definition needed to validate the resulting document before changing the live hierarchy:
+Apply edits produced by AssetContinuum Core with the patch adapter. The compiled root retains the source definition needed to validate the resulting document before changing the live hierarchy:
 
 ```ts
 import { applyShapePatch } from '@scenereplay/three-adapter';

@@ -1,6 +1,6 @@
-# SceneReplay Unity Adapter
+# AssetContinuum Unity Adapter
 
-The Unity Adapter converts engine-agnostic SceneReplay definitions into Unity object hierarchies and provides the default JSON implementation.
+The Unity Adapter converts engine-agnostic AssetContinuum definitions into Unity object hierarchies and provides the default JSON implementation.
 
 Generated appearance uses shared cached materials for reusable palette colors and a `MaterialPropertyBlock` only for explicit per-shape overrides. A single root manifest restores all renderer state across Unity lifecycle events.
 

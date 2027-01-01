@@ -1,6 +1,8 @@
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-# SceneReplay
+# AssetContinuum
+
+原名 SceneReplay。旧项目无需迁移。Unity 包名、命名空间、菜单、MCP 工具、文件格式与 GUID 保持不变。新入口为 `python tools/assetcontinuum.py --help` 与 `from tools.assetcontinuum_sdk import AssetContinuum`，原 CLI 和 SDK 继续可用。
 
 [核心方向、投入边界与当前任务](ROADMAP.md)
 
@@ -44,26 +46,26 @@
   <img src="Docs/branding/scenereplay-readme-hero.jpg" alt="一个语义化 3D 资产定义适配为多个引擎原生层级" />
 </p>
 
-[![仓库校验](https://github.com/TristinOrg/SceneReplay/actions/workflows/repository-validation.yml/badge.svg)](https://github.com/TristinOrg/SceneReplay/actions/workflows/repository-validation.yml)
+[![仓库校验](https://github.com/TristinOrg/AssetContinuum/actions/workflows/repository-validation.yml/badge.svg)](https://github.com/TristinOrg/AssetContinuum/actions/workflows/repository-validation.yml)
 [![Unity](https://img.shields.io/badge/Unity-2022.3%20LTS-000000.svg)](https://unity.com/releases/editor/whats-new/2022.3.62)
 [![Godot](https://img.shields.io/badge/Godot-4.x-478cbf.svg)](https://godotengine.org/download/)
-[![版本](https://img.shields.io/badge/release-v0.1.0-4c8bf5.svg)](https://github.com/TristinOrg/SceneReplay/releases/tag/v0.1.0)
+[![版本](https://img.shields.io/badge/release-v0.1.0-4c8bf5.svg)](https://github.com/TristinOrg/AssetContinuum/releases/tag/v0.1.0)
 [![许可证](https://img.shields.io/badge/license-AGPL--3.0--or--later%20%2F%20Commercial-blue.svg)](LICENSE.md)
 
-SceneReplay 为 AI 和建模工具提供一种引擎无关的 3D 资产描述与编辑方式。资产由具名部件、稳定 ID、变换、几何参数、Rig 角色和游戏语义元数据组成。你可以先验证定义，只修改其中一个部件，再将相同的语义结构适配为目标引擎的原生层级。
+AssetContinuum 为 AI 和建模工具提供一种引擎无关的 3D 资产描述与编辑方式。资产由具名部件、稳定 ID、变换、几何参数、Rig 角色和游戏语义元数据组成。你可以先验证定义，只修改其中一个部件，再将相同的语义结构适配为目标引擎的原生层级。
 
 ```text
-AI / 建模工具 → SceneReplay 定义 → 验证 / 补丁 → 引擎适配器 → 可编辑场景
+AI / 建模工具 → AssetContinuum 定义 → 验证 / 补丁 → 引擎适配器 → 可编辑场景
 ```
 
-SceneReplay 与 Unity、Unreal、Godot、Three.js 等引擎协作：引擎负责渲染和运行时行为，SceneReplay 负责在工具之间传递资产结构和身份。它不是图片转 3D 工具，也不替代 Blender、Maya 或引擎编辑器。
+AssetContinuum 与 Unity、Unreal、Godot、Three.js 等引擎协作：引擎负责渲染和运行时行为，AssetContinuum 负责在工具之间传递资产结构和身份。它不是图片转 3D 工具，也不替代 Blender、Maya 或引擎编辑器。
 
-## SceneReplay 的价值
+## AssetContinuum 的价值
 
 - **让资产保持可理解。** 稳定 ID 将语义部件关联到编辑、重新生成、验证和引擎导入流程。
 - **只修改变化的部分。** 补丁通过 ID 定位部件，工具无需每次都重新发送整个模型。
 - **跨引擎保留意图。** Rig 角色、锚点、碰撞规则、LOD 声明、调色板角色和游戏标签可与几何定义一起保存。
-- **AI 可选。** SceneReplay 可以验证和适配文档，不依赖特定模型服务商。
+- **AI 可选。** AssetContinuum 可以验证和适配文档，不依赖特定模型服务商。
 
 ## 引擎支持情况
 
@@ -114,7 +116,7 @@ Unity Package 支持 Unity 2022.3 LTS。将本仓库中的 Package 添加到 Uni
 
 ```csharp
 using SceneReplay.LowPoly;
-using SceneReplay;
+using AssetContinuum;
 using UnityEngine;
 
 ShapeDefinition definition = LowPolyRobotPreset.CreateDefinition();
@@ -138,21 +140,21 @@ if (model.TryGetTarget("robot.head.pivot", out IShapeTransformTarget head))
 打开本工程的普通场景，保持编辑模式，连接 Unity MCP。在仓库根目录运行以下命令。若同时打开多个工程，在子命令前加 `--instance 实例名`。先用一份新场景测试，以下操作不会自动保存场景。
 
 ```sh
-python tools/scenereplay.py scene-create Samples/three-consumer/examples/japanese-town.json
-python tools/scenereplay.py scene-context --filter town.building.ramen.roof --budget 2048
-python tools/scenereplay.py scene-save --label original
-python tools/scenereplay.py scene-geometry Samples/agent/town-roof.json
+python tools/assetcontinuum.py scene-create Samples/three-consumer/examples/japanese-town.json
+python tools/assetcontinuum.py scene-context --filter town.building.ramen.roof --budget 2048
+python tools/assetcontinuum.py scene-save --label original
+python tools/assetcontinuum.py scene-geometry Samples/agent/town-roof.json
 ```
 
 核对预览中的源 ID、顶点数和局部尺寸，把下一条命令中的 TICKET 替换成预览返回的一次性凭据。屋顶会从立方体变成顶宽 1.5 的锥台，顶宽使用网格局部单位。保留原对象、材质和已有变换。
 
 ```sh
-python tools/scenereplay.py scene-apply TICKET
-python tools/scenereplay.py scene-preview Samples/agent/town-roof-name.json
-python tools/scenereplay.py scene-apply NEW_TICKET
-python tools/scenereplay.py scene-save --label modified
-python tools/scenereplay.py scene-export edited-town.glb
-python tools/scenereplay.py validate-glb edited-town.glb
+python tools/assetcontinuum.py scene-apply TICKET
+python tools/assetcontinuum.py scene-preview Samples/agent/town-roof-name.json
+python tools/assetcontinuum.py scene-apply NEW_TICKET
+python tools/assetcontinuum.py scene-save --label modified
+python tools/assetcontinuum.py scene-export edited-town.glb
+python tools/assetcontinuum.py validate-glb edited-town.glb
 ```
 
 第二次应用请使用改名预览返回的新凭据。导出路径必须尚不存在。用 `scene-history` 查询版本，再用 `scene-restore 版本ID` 预览回滚。历史只保存在本工程的 UserSettings/SceneReplayHistory 目录，换电脑前记得备份。通过 `scene-assembly -o links.json` 记录接触关系后，可在改尺寸后运行 `scene-fit links.json` 预览重新装配。约束采用世界坐标包围盒，旋转和不规则部件需要复核。
@@ -161,7 +163,7 @@ python tools/scenereplay.py validate-glb edited-town.glb
 
 ## 面向 AI 的编辑流程
 
-SceneReplay 文档是普通的版本化 JSON。Schema 和 Core 会在适配器创建原生对象之前，验证结构、能力、ID、引用和安全限制。工具可以读取诊断信息，生成小型补丁，然后再次验证：
+AssetContinuum 文档是普通的版本化 JSON。Schema 和 Core 会在适配器创建原生对象之前，验证结构、能力、ID、引用和安全限制。工具可以读取诊断信息，生成小型补丁，然后再次验证：
 
 ```text
 定义 → 验证 / 质量报告 → 基于 ID 的补丁 → 引擎适配器
@@ -172,11 +174,11 @@ SceneReplay 文档是普通的版本化 JSON。Schema 和 Core 会在适配器�
 验证、Diff、补丁、质量门、构建计划和 GLB 导出的权威实现位于 C#。`tools/scenereplay.py` 通过 Unity Editor bridge 提供可重复的工作流：
 
 ```sh
-python tools/scenereplay.py validate model.json
-python tools/scenereplay.py diff before.json after.json
-python tools/scenereplay.py patch model.json change.json -o updated.json
-python tools/scenereplay.py quality model.json policy.json
-python tools/scenereplay.py export-glb model.json --asset Library/SceneReplay/model.glb -o report.json
+python tools/assetcontinuum.py validate model.json
+python tools/assetcontinuum.py diff before.json after.json
+python tools/assetcontinuum.py patch model.json change.json -o updated.json
+python tools/assetcontinuum.py quality model.json policy.json
+python tools/assetcontinuum.py export-glb model.json --asset Library/SceneReplay/model.glb -o report.json
 ```
 
 完整命令见 [CLI 文档](Docs/Technical-Reference.md#automation-cli)，JSON Schema 见 [已发布的 Schema 文件](Packages/com.scenereplay.schema/Documentation~/Schemas)。
@@ -212,8 +214,8 @@ GitHub Actions 会检查 Package 契约、Three.js 适配器测试与生产构�
 
 ## 许可证
 
-SceneReplay 采用双许可证：开源使用遵循 **AGPL-3.0-or-later**；专有产品可使用**商业许可证**。详见 [LICENSE.md](LICENSE.md) 和[商业授权说明](COMMERCIAL-LICENSE.md)。仅仅因为模型由未修改的 SceneReplay 生成，并不会让生成模型自动受该软件许可证约束。
+AssetContinuum 采用双许可证：开源使用遵循 **AGPL-3.0-or-later**；专有产品可使用**商业许可证**。详见 [LICENSE.md](LICENSE.md) 和[商业授权说明](COMMERCIAL-LICENSE.md)。仅仅因为模型由未修改的 AssetContinuum 生成，并不会让生成模型自动受该软件许可证约束。
 
 ---
 
-SceneReplay 由 Tristin Wen 创建，目标是让语义可编辑的 3D 资产成为 AI 辅助建模和多引擎工作流中的实用交换层。
+AssetContinuum 由 Tristin Wen 创建，目标是让语义可编辑的 3D 资产成为 AI 辅助建模和多引擎工作流中的实用交换层。

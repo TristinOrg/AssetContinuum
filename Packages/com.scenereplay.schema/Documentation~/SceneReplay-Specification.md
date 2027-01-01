@@ -1,6 +1,6 @@
-# SceneReplay Specification 1.0
+# AssetContinuum Specification 1.0
 
-SceneReplay documents describe models and styles independently from a game engine, renderer, programming language, or AI provider.
+AssetContinuum documents describe models and styles independently from a game engine, renderer, programming language, or AI provider.
 
 ## Document identifiers
 

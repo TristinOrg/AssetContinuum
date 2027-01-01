@@ -155,7 +155,7 @@ Supply one scalar uniform from your shader and two distinct finite values. The p
 
 ### Find a rigid part when a joint has the same name
 
-On an ordinary hierarchy without SceneReplay bindings, keep the same selected root for both queries. Replace `Lens` with the exact node name.
+On an ordinary hierarchy without AssetContinuum bindings, keep the same selected root for both queries. Replace `Lens` with the exact node name.
 
 ```json
 {"mode":"parts","where":{"exactName":"Lens"}}
@@ -193,19 +193,19 @@ If the same color appears on both sleeves, first check the coordinate ranges. To
 
 - Every exact RGB match within the requested range changes. Alpha and the shared source mesh stay intact. If the range still includes unrelated matches, narrow it or stop. A triangle can interpolate a changed vertex color beyond the box. Use the view limits to check visible spill.
 - Read `meshReplacement` on preview and apply. The scene instance gets a private mesh. A facial driver can keep writing to the old mesh while the new eye color looks correct. Compare neutral, blink, speech and return frames on the displayed mesh. Verify both movement and color, then repeat on a fresh instance.
-- Save the successful apply's `intent` locally. Select the rebuilt character and submit that object as a new preview. Check the target, counts and frames before approving its new ticket. If the revision changed, inspect the palette again. A C# guard cannot be serialized, so guarded calls omit the intent. For automatic persistence, integrate the change upstream of driver construction in the project's own build process. SceneReplay does not rewrite that source.
+- Save the successful apply's `intent` locally. Select the rebuilt character and submit that object as a new preview. Check the target, counts and frames before approving its new ticket. If the revision changed, inspect the palette again. A C# guard cannot be serialized, so guarded calls omit the intent. For automatic persistence, integrate the change upstream of driver construction in the project's own build process. AssetContinuum does not rewrite that source.
 - The optional windows above use example top-left pixel rectangles in four 512 × 512 views. Inspect the actual pose and `patchReview` before approval. Omit `frontAxis` when omitting `viewLimits`. A failed preview issues no usable ticket. Apply a ready preview to the same selection with `{"mode":"character","action":"apply","ticket":"replace-with-preview-ticket"}`. The checked apply repeats the budgets and rolls back on failure. Re-preview after changes. Use Unity Undo to revert an accepted instance edit.
 - Use a single edit on a readable RGBA32 mesh with at most one million vertices, skinned or rigid. Static batches and additional rigid vertex streams are unsupported. This workflow excludes direct edits, asset saves and `motionCheck`. For a procedural actor, test runtime mesh rebuilding separately. A single pose cannot validate blinks, speech or motion.
 
 ## Reproduce the paired trial
 
-Use a disposable Unity 2022.3 project with the SceneReplay packages, Newtonsoft JSON and a graphics device. Import authorized source models with their materials and importers. Copy the four scripts from `tools/fixtures` named NativeAtlas, CheckedAtlas, AtlasTrial and AtlasVariantTrial to the disposable project's `Assets/Editor`. Create a private `atlas-cases.json` beside its Assets directory.
+Use a disposable Unity 2022.3 project with the AssetContinuum packages, Newtonsoft JSON and a graphics device. Import authorized source models with their materials and importers. Copy the four scripts from `tools/fixtures` named NativeAtlas, CheckedAtlas, AtlasTrial and AtlasVariantTrial to the disposable project's `Assets/Editor`. Create a private `atlas-cases.json` beside its Assets directory.
 
 ```json
 [{"asset":"Assets/MyCharacter.fbx","renderer":"Body","slot":1}]
 ```
 
-Run Unity in batch mode with `-quit -projectPath <copy> -executeMethod AtlasTrial.Run`. Repeat with `AtlasVariantTrial.Save` and `AtlasTrial.Reedit` in separate processes. Reedit verifies the saved variant, runs the same edit again on fresh instances of that variant in reversed planner order, undoes it and checks the original and saved files again. Use `AtlasVariantTrial.Restore` instead for a readback without edits. These steps create variant assets, local evidence and screenshots. Do not run them on production projects. The paired timing uses the central half of both axes and skips zero-alpha texels for both implementations. The separate persistence trial accepts an optional per-case `includeZeroAlpha` for packed shaders. It exercises only SceneReplay. See the [roadmap](../../ROADMAP.md#current-work) for cost boundaries.
+Run Unity in batch mode with `-quit -projectPath <copy> -executeMethod AtlasTrial.Run`. Repeat with `AtlasVariantTrial.Save` and `AtlasTrial.Reedit` in separate processes. Reedit verifies the saved variant, runs the same edit again on fresh instances of that variant in reversed planner order, undoes it and checks the original and saved files again. Use `AtlasVariantTrial.Restore` instead for a readback without edits. These steps create variant assets, local evidence and screenshots. Do not run them on production projects. The paired timing uses the central half of both axes and skips zero-alpha texels for both implementations. The separate persistence trial accepts an optional per-case `includeZeroAlpha` for packed shaders. It exercises only AssetContinuum. See the [roadmap](../../ROADMAP.md#current-work) for cost boundaries.
 
 ## Reproduce the region and maintenance checks
 

@@ -65,7 +65,7 @@ Schema provides versioned engine-agnostic shape, style, patch, construction, qua
 - Prepared batches use `UnityShapeGenerationPlan` to validate an immutable definition once before repeated generation.
 - `LowPolyGenerationBatch` supports explicit model-count and elapsed-time step budgets without coroutines or global scheduling state.
 - GitHub Actions validates package versions and dependencies, JSON syntax, release-pinned Schema IDs, required `.meta` files, release documents, and the Schema/Core engine boundary without requiring a Unity license.
-- The `v0.1.0` release baseline passed all 77 EditMode tests in an isolated Unity 2022.3.62f3 project. No first-party PlayMode or player-build suite exists because SceneReplay currently ships packages rather than a player application.
+- The `v0.1.0` release baseline passed all 77 EditMode tests in an isolated Unity 2022.3.62f3 project. No first-party PlayMode or player-build suite exists because AssetContinuum currently ships packages rather than a player application.
 
 ## Available Unity Tooling
 

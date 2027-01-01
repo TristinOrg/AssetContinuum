@@ -1,4 +1,4 @@
-# SceneReplay Godot adapter
+# AssetContinuum Godot adapter
 
 This GDScript adapter compiles `scenereplay.shape/1.0` into a native Godot 4 `Node3D` hierarchy. It is an early, intentionally bounded integration: supported geometry fails fast when a definition asks for a type the adapter does not implement.
 

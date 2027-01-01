@@ -1,4 +1,4 @@
-# SceneReplay Technical Reference
+# AssetContinuum Technical Reference
 
 This document contains the detailed API, contract, validation, geometry, performance, and workflow reference. For the project overview and getting started, see the [main README](../README.md).
 
@@ -6,16 +6,16 @@ This document contains the detailed API, contract, validation, geometry, perform
 
 Version `0.1.0` is the first framework release. It establishes the public package boundaries, semantic Shape and Style JSON contracts, stable IDs, deterministic validation and Patch/Diff, Unity adapter, Low Poly implementation, portable GLB export, and representative presets.
 
-SceneReplay is intended for tooling integrations and content pipelines that need assets to remain understandable and editable as semantic parts instead of becoming opaque meshes. The API is pre-1.0 and may change while the framework boundary and integrations are established.
+AssetContinuum is intended for tooling integrations and content pipelines that need assets to remain understandable and editable as semantic parts instead of becoming opaque meshes. The API is pre-1.0 and may change while the framework boundary and integrations are established.
 
 ## Core ideas
 
 - **Shape is the smallest semantic asset concept.** Cubes, capsules, profiles, sweeps, cages, and future custom types use the same extensible node contract.
 - **Models are editable assemblies.** Stable IDs and nested transforms produce a native hierarchy instead of an opaque combined mesh.
 - **Style is separate from geometry.** Palette roles and inherited styles allow the same definition to be rendered with different visual treatments.
-- **External AI is an author, not a dependency.** LLMs produce validated SceneReplay JSON; no AI provider is referenced by Schema or Core.
-- **SceneReplay is the semantic middle layer.** It owns portable asset meaning, identity, structure, edits, validation, and adapter contracts. The engine owns runtime scene behavior and rendering.
-- **Motion is a separate responsibility.** SceneReplay exposes semantic pivots and transform targets so MotionForge or another animation system can bind without owning model generation.
+- **External AI is an author, not a dependency.** LLMs produce validated AssetContinuum JSON; no AI provider is referenced by Schema or Core.
+- **AssetContinuum is the semantic middle layer.** It owns portable asset meaning, identity, structure, edits, validation, and adapter contracts. The engine owns runtime scene behavior and rendering.
+- **Motion is a separate responsibility.** AssetContinuum exposes semantic pivots and transform targets so MotionForge or another animation system can bind without owning model generation.
 - **Low Poly is an implementation.** Developers can add realistic, voxel, SDF, custom-mesh, or engine-specific generators without changing Core.
 - **Performance is explicit.** Meshes and materials are cached, repeated definitions can be prepared once, and large batches remain caller-budgeted.
 
@@ -23,8 +23,8 @@ SceneReplay is intended for tooling integrations and content pipelines that need
 
 ```mermaid
 flowchart LR
-    A["Code / JSON / Editor / External LLM"] --> S["SceneReplay Schema"]
-    S --> C["SceneReplay Core"]
+    A["Code / JSON / Editor / External LLM"] --> S["AssetContinuum Schema"]
+    S --> C["AssetContinuum Core"]
     C --> U["Engine Adapter"]
     C --> G["Geometry / Style Backend"]
     U --> H["Native editable hierarchy"]
@@ -81,10 +81,10 @@ For the complete Low Poly stack, add all four packages to the consuming project'
 ```json
 {
   "dependencies": {
-    "com.scenereplay.schema": "https://github.com/TristinOrg/SceneReplay.git?path=Packages/com.scenereplay.schema#v0.1.0",
-    "com.scenereplay.core": "https://github.com/TristinOrg/SceneReplay.git?path=Packages/com.scenereplay.core#v0.1.0",
-    "com.scenereplay.unity": "https://github.com/TristinOrg/SceneReplay.git?path=Packages/com.scenereplay.unity#v0.1.0",
-    "com.scenereplay.lowpoly": "https://github.com/TristinOrg/SceneReplay.git?path=Packages/com.scenereplay.lowpoly#v0.1.0"
+    "com.scenereplay.schema": "https://github.com/TristinOrg/AssetContinuum.git?path=Packages/com.scenereplay.schema#v0.1.0",
+    "com.scenereplay.core": "https://github.com/TristinOrg/AssetContinuum.git?path=Packages/com.scenereplay.core#v0.1.0",
+    "com.scenereplay.unity": "https://github.com/TristinOrg/AssetContinuum.git?path=Packages/com.scenereplay.unity#v0.1.0",
+    "com.scenereplay.lowpoly": "https://github.com/TristinOrg/AssetContinuum.git?path=Packages/com.scenereplay.lowpoly#v0.1.0"
   }
 }
 ```
@@ -109,7 +109,7 @@ Generate an official preset through the reusable runtime pipeline:
 
 ```csharp
 using SceneReplay.LowPoly;
-using SceneReplay;
+using AssetContinuum;
 using UnityEngine;
 
 ShapeDefinition      definition = LowPolyRobotPreset.CreateDefinition();
@@ -174,7 +174,7 @@ Simple primitives reuse Unity template meshes. Procedural shapes use determinist
 
 ## Profiles and complex forms
 
-SceneReplay moves beyond primitive block assembly through several readable geometry forms:
+AssetContinuum moves beyond primitive block assembly through several readable geometry forms:
 
 - **Extruded Profile** turns a normalized 2D silhouette into a volume.
 - **Profile Loft** varies scale and offset across ordered depth sections.
@@ -199,7 +199,7 @@ This avoids creating a unique material instance for every generated renderer.
 
 ## JSON and external LLM workflow
 
-The Unity adapter serializes and validates SceneReplay documents through `ShapeJsonSerializer`:
+The Unity adapter serializes and validates AssetContinuum documents through `ShapeJsonSerializer`:
 
 ```csharp
 ShapeJsonSerializer serializer = new();
@@ -261,48 +261,48 @@ Capability catalog + template descriptor + JSON Schema
                          ↓
                   External LLM/tool
                          ↓
-                SceneReplay JSON document
+                AssetContinuum JSON document
                          ↓
             Parse → validate → generate safely
 ```
 
-External models should output semantic node IDs, meaningful part names, palette roles, bounded parameters, and supported shape types. They should not emit raw mesh vertex arrays when a SceneReplay capability can describe the same intent.
+External models should output semantic node IDs, meaningful part names, palette roles, bounded parameters, and supported shape types. They should not emit raw mesh vertex arrays when a AssetContinuum capability can describe the same intent.
 
-SceneReplay contains no OpenAI, Gemini, or other provider client. Applications own provider selection, credentials, prompting, retries, and content policy.
+AssetContinuum contains no OpenAI, Gemini, or other provider client. Applications own provider selection, credentials, prompting, retries, and content policy.
 
 ## Automation CLI
 
-`tools/scenereplay.py` keeps orchestration in Python while executing model rules through the authoritative SceneReplay C# assemblies inside Unity:
+`tools/scenereplay.py` keeps orchestration in Python while executing model rules through the authoritative AssetContinuum C# assemblies inside Unity:
 
 ```text
-python tools/scenereplay.py validate model.json
-python tools/scenereplay.py diff before.json after.json
-python tools/scenereplay.py patch model.json change.json -o updated.json
-python tools/scenereplay.py quality model.json policy.json
-python tools/scenereplay.py inventory model.json inventory.json
-python tools/scenereplay.py export-glb model.json --asset Library/SceneReplay/model.glb -o export-report.json
-python tools/scenereplay.py validate-glb Library/SceneReplay/model.glb -o glb-validation.json
-python tools/scenereplay.py validate-glb Library/SceneReplay/model.glb --validator gltf-validator -i {input}
-python tools/scenereplay.py export-external Library/SceneReplay/model.glb --asset Exports/model.fbx --converter blender --background --python convert.py -- {input} {output}
-python tools/scenereplay.py export-external Library/SceneReplay/model.glb --asset Exports/model.fbx --profile Docs/converter-profile.json
-python tools/scenereplay.py plan construction-plan.json
-python tools/scenereplay.py step model.json construction-plan.json --pass structure -o result.json
-python tools/scenereplay.py game model.json game-metadata.json
-python tools/scenereplay.py discover -o catalogs.json
-python tools/scenereplay.py repository
-python tools/scenereplay.py verify
+python tools/assetcontinuum.py validate model.json
+python tools/assetcontinuum.py diff before.json after.json
+python tools/assetcontinuum.py patch model.json change.json -o updated.json
+python tools/assetcontinuum.py quality model.json policy.json
+python tools/assetcontinuum.py inventory model.json inventory.json
+python tools/assetcontinuum.py export-glb model.json --asset Library/SceneReplay/model.glb -o export-report.json
+python tools/assetcontinuum.py validate-glb Library/SceneReplay/model.glb -o glb-validation.json
+python tools/assetcontinuum.py validate-glb Library/SceneReplay/model.glb --validator gltf-validator -i {input}
+python tools/assetcontinuum.py export-external Library/SceneReplay/model.glb --asset Exports/model.fbx --converter blender --background --python convert.py -- {input} {output}
+python tools/assetcontinuum.py export-external Library/SceneReplay/model.glb --asset Exports/model.fbx --profile Docs/converter-profile.json
+python tools/assetcontinuum.py plan construction-plan.json
+python tools/assetcontinuum.py step model.json construction-plan.json --pass structure -o result.json
+python tools/assetcontinuum.py game model.json game-metadata.json
+python tools/assetcontinuum.py discover -o catalogs.json
+python tools/assetcontinuum.py repository
+python tools/assetcontinuum.py verify
 ```
 
-GLB is the portable, self-contained SceneReplay interchange output. It preserves geometry, hierarchy,
+GLB is the portable, self-contained AssetContinuum interchange output. It preserves geometry, hierarchy,
 materials, transforms, and stable node IDs. FBX and USD-family files are deliberately delegated to an
-explicitly configured external converter: SceneReplay passes literal arguments without a shell and
+explicitly configured external converter: AssetContinuum passes literal arguments without a shell and
 accepts success only when a non-empty target asset is created. This keeps third-party SDKs, licenses,
 and tool versions outside Core. For publishable artifacts, copy `Docs/converter-profile.example.json`,
 pin the converter ID, version, license, supported formats, and literal command, then use `--profile` so
 the export report records the toolchain identity. The inline example command is a contract illustration; the converter script
 and supported Blender version belong to the consuming pipeline.
 
-Document operations require the Unity MCP server. `verify` refreshes assets and runs the three SceneReplay EditMode test assemblies while excluding Unity package tests. It rejects zero-test runs, survives temporary MCP reconnects, and automatically selects the connected SceneReplay Editor when multiple Unity projects are open. Use `--instance Name@hash` only when automatic selection is ambiguous.
+Document operations require the Unity MCP server. `verify` refreshes assets and runs the three AssetContinuum EditMode test assemblies while excluding Unity package tests. It rejects zero-test runs, survives temporary MCP reconnects, and automatically selects the connected AssetContinuum Editor when multiple Unity projects are open. Use `--instance Name@hash` only when automatic selection is ambiguous.
 
 ## Semantic interoperability boundary
 
@@ -310,12 +310,12 @@ The responsibility boundary is:
 
 | Concern | Owner |
 |---|---|
-| Portable asset definition, part meaning, stable IDs, validation, and structural edits | SceneReplay Schema/Core |
+| Portable asset definition, part meaning, stable IDs, validation, and structural edits | AssetContinuum Schema/Core |
 | Procedural geometry implementation and engine-native hierarchy creation | Geometry backend and engine adapter |
 | Scene execution, rendering, camera, and application interaction | Host engine and application (for example, Three.js) |
 | Initial modeling or image-to-3D authoring | External authoring tools or AI providers |
 
-Three.js provides a scene and rendering runtime. SceneReplay addresses a different layer: a portable, semantically editable definition that engine adapters map into host-native hierarchies while retaining SceneReplay IDs and metadata. Unity, Three.js, and Godot integrations are implemented; Unreal remains planned. Each adapter must preserve the shared semantic contract rather than redefine it. SceneReplay itself does not render scenes, model arbitrary geometry, or reconstruct assets from reference images.
+Three.js provides a scene and rendering runtime. AssetContinuum addresses a different layer: a portable, semantically editable definition that engine adapters map into host-native hierarchies while retaining AssetContinuum IDs and metadata. Unity, Three.js, and Godot integrations are implemented; Unreal remains planned. Each adapter must preserve the shared semantic contract rather than redefine it. AssetContinuum itself does not render scenes, model arbitrary geometry, or reconstruct assets from reference images.
 
 Game Semantic Metadata is also portable. A `scenereplay.game-metadata/1.0` document binds sockets, grips, interaction and IK anchors, damage zones, collider rules, LOD membership, and gameplay tags to stable node IDs. Core validates those bindings; the Unity adapter compiles them into child transforms, native colliders, `LODGroup`, and a cached runtime manifest. This keeps gameplay intent readable and editable without placing Unity types in Core.
 
@@ -323,9 +323,9 @@ The official Low Poly semantic library covers the ordered Hair, Armor, Weapon, B
 
 ### MotionForge boundary
 
-SceneReplay owns stable node IDs, semantic rig roles, authored local rest poses, joint rotation limits, and writable transform targets. `ShapeMotionBindingResolver` validates those contracts once and caches role-to-target bindings for an external motion system. It can clamp offsets and restore the authored rest pose without knowing about clips.
+AssetContinuum owns stable node IDs, semantic rig roles, authored local rest poses, joint rotation limits, and writable transform targets. `ShapeMotionBindingResolver` validates those contracts once and caches role-to-target bindings for an external motion system. It can clamp offsets and restore the authored rest pose without knowing about clips.
 
-MotionForge should own motion intent, clips, tracks, keyframes, curves, interpolation, composition, and serialization. Engine adapters should own playback, blending, IK, retargeting, and runtime optimization. None of those concerns belong in SceneReplay Core.
+MotionForge should own motion intent, clips, tracks, keyframes, curves, interpolation, composition, and serialization. Engine adapters should own playback, blending, IK, retargeting, and runtime optimization. None of those concerns belong in AssetContinuum Core.
 
 Construction Plans organize generation into resumable dependency-ordered passes: Structure, Primary Forms, Secondary Forms, Details, Appearance, Gameplay Semantics, and Final Quality. Each pass owns an atomic ShapePatch and an optional post-pass quality-policy ID. The evaluator derives ready and blocked passes; the executor applies one ready patch to cloned state and advances the plan only on success.
 
@@ -337,7 +337,7 @@ Templates are optional convenience layers. Raw Shape Definitions remain the univ
 
 ## Rig and MotionForge integration
 
-SceneReplay does not define a complete animation format. It provides the structural contract a dedicated motion system needs:
+AssetContinuum does not define a complete animation format. It provides the structural contract a dedicated motion system needs:
 
 - hierarchical group and pivot nodes;
 - stable semantic node IDs;
@@ -386,7 +386,7 @@ LowPolyGenerationBatch batch = generator.CreateBatch(
 batch.GenerateNext(modelBudget: 8);
 ```
 
-SceneReplay deliberately creates no hidden coroutine, global runner, background task, or per-model `Update`. The caller owns scheduling and frame budgets.
+AssetContinuum deliberately creates no hidden coroutine, global runner, background task, or per-model `Update`. The caller owns scheduling and frame budgets.
 
 Safe regeneration builds the replacement first:
 
@@ -420,7 +420,7 @@ Applications accepting untrusted external JSON can provide stricter limits to `L
 
 ## Performance model
 
-SceneReplay optimizes generation and steady-state use separately:
+AssetContinuum optimizes generation and steady-state use separately:
 
 - built-in primitive meshes are reused;
 - procedural meshes use bounded deterministic caches;
@@ -449,7 +449,7 @@ Use `SceneReplay > Generate` in the Unity Editor. Commands are Undo-aware and se
 
 Presets are examples of the same public API available to applications; they are not special generator code paths.
 
-## Extending SceneReplay
+## Extending AssetContinuum
 
 To add a new visual backend:
 
@@ -461,7 +461,7 @@ To add a new visual backend:
 6. Keep style resolution and appearance ownership explicit.
 7. Add generation and contract tests.
 
-To port SceneReplay to another engine, reuse the Schema/Core concepts and implement equivalents for hierarchy creation, appearance, resource caching, serialization, and transform target resolution.
+To port AssetContinuum to another engine, reuse the Schema/Core concepts and implement equivalents for hierarchy creation, appearance, resource caching, serialization, and transform target resolution.
 
 ## Tests and continuous validation
 
@@ -483,7 +483,7 @@ Unity compilation and EditMode tests should also be run in Unity `2022.3` before
 
 ## Scope and limitations
 
-SceneReplay is not intended to be:
+AssetContinuum is not intended to be:
 
 - a replacement for Blender, Maya, Houdini, or ZBrush;
 - a general vertex sculpting editor;
@@ -505,13 +505,13 @@ It works best when an asset can be expressed as meaningful parts, readable dimen
 
 ## License
 
-SceneReplay uses a dual-license model:
+AssetContinuum uses a dual-license model:
 
 - **AGPL-3.0-or-later** for open-source use under the GNU Affero General Public License;
 - **Commercial license** for proprietary products and organizations that do not want AGPL obligations.
 
-Generated models are not covered merely because they were produced by an unmodified SceneReplay distribution. See [LICENSE.md](../LICENSE.md) and [commercial licensing](../COMMERCIAL-LICENSE.md). Commercial inquiries: `Tristin_Wen@outlook.com`.
+Generated models are not covered merely because they were produced by an unmodified AssetContinuum distribution. See [LICENSE.md](../LICENSE.md) and [commercial licensing](../COMMERCIAL-LICENSE.md). Commercial inquiries: `Tristin_Wen@outlook.com`.
 
 ## Project history
 
-SceneReplay was created by Tristin Wen as a practical response to the modeling barrier faced by independent game developers: provide a readable procedural language that humans and external AI tools can both understand, validate, modify, and regenerate.
+AssetContinuum was created by Tristin Wen as a practical response to the modeling barrier faced by independent game developers: provide a readable procedural language that humans and external AI tools can both understand, validate, modify, and regenerate.
