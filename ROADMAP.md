@@ -1,4 +1,4 @@
-# SceneReplay Development Roadmap
+# AssetContinuum Development Roadmap
 
 **AI-assisted editing of existing Unity assets** · [当前任务与接手方式](#current-work) · [阶段与验收](#priorities) · [历史记录](#delivery-history)
 
@@ -124,7 +124,7 @@ Every milestone should include, where applicable:
 
 **P56–P62 已完成。受保护的续改能减少调用方重复实现。两个历史回放尚未证明相对成熟原生脚本能降低总开发或返工工时。**
 
-| 相邻版本的旧目标复查 | 仅原生引用与归属 | 独立原生检查 | SceneReplay |
+| 相邻版本的旧目标复查 | 仅原生引用与归属 | 独立原生检查 | AssetContinuum |
 | --- | ---: | ---: | ---: |
 | 应拒绝的 189 对中，首轮错误放行 | 155 | 0 | 4（P55 书签） |
 | 应允许的 6,962 对中，首轮误拒 | 0 | 38 | 0 |
@@ -138,9 +138,9 @@ Every milestone should include, where applicable:
 
 ### P49–P55 同脚本对照
 
-**P49–P55 已完成。建议把 SceneReplay 集中在需要验收和追溯的脚本修改。当前证据仅支持部分错误可提前拦截，尚未证明跨资产成功率、速度或人工成本领先。**
+**P49–P55 已完成。建议把 AssetContinuum 集中在需要验收和追溯的脚本修改。当前证据仅支持部分错误可提前拦截，尚未证明跨资产成功率、速度或人工成本领先。**
 
-| 同一脚本的配对结果 | 直接 Unity 脚本 | 接入 SceneReplay |
+| 同一脚本的配对结果 | 直接 Unity 脚本 | 接入 AssetContinuum |
 | --- | ---: | ---: |
 | 整件任务通过（含复放与撤销） | 25/43 | 25/43 |
 | 拒绝执行 / 试改错漏 | 17 / 1 | 18 / 0 |
@@ -159,7 +159,7 @@ Every milestone should include, where applicable:
 
 ### P42–P48 半径任务结论与边界
 
-| 同一批半径缩小 10% 的任务 | SceneReplay | AI 编写的独立 Unity 脚本 |
+| 同一批半径缩小 10% 的任务 | AssetContinuum | AI 编写的独立 Unity 脚本 |
 | --- | ---: | ---: |
 | 成功并通过复放及撤销 | 3/19 | 4/19 |
 | 可编辑意图被拒绝 | 15 | 13 |
@@ -168,14 +168,14 @@ Every milestone should include, where applicable:
 | 应拒绝的反例正确拒绝 | 8/8 | 8/8 |
 | 实际执行的任务耗时中位数，含拒绝 | 176.4 ms | 2.2 ms |
 
-这是修复后的合并回归，包含用于调试的资产。首次独立组为 1/8 对 2/8，修复后的额外未见组为 0/6 对 0/6。单次脚本执行没有显示 SceneReplay 的速度或完成率优势。工具保守拒绝也有成本，不能从一例差异断言安全性领先。[分组、失败样本与复现方法](#task-evidence)记录了每次测量的边界。
+这是修复后的合并回归，包含用于调试的资产。首次独立组为 1/8 对 2/8，修复后的额外未见组为 0/6 对 0/6。单次脚本执行没有显示 AssetContinuum 的速度或完成率优势。工具保守拒绝也有成本，不能从一例差异断言安全性领先。[分组、失败样本与复现方法](#task-evidence)记录了每次测量的边界。
 
 - **保留**　可撤销的局部编辑、跨会话定位、显式约束、装配配方、紧凑反馈。已有调用方继续使用原入口。具备这些功能不代表已经证明竞争优势。
 - **冻结**　角色生成、通用图像重建、跨引擎扩展与无失败证据的拟合分支。保留已有实现、兼容性和回归测试。没有足够的依赖证据支持直接删除公开接口。独立脚本只作为测试对照，不进入产品代码。
 
 - **P42-01**　Unity 2022.3.62f3 与 Coplay 10.1.0 的混合 FBX 测试通过。椅子配方遇到台灯时整批回滚。部分提交只新增椅子，回读椅面宽 0.598 m、靠背宽 0.5382 m、高 0.437 m，撤销还原。仅为固定样本。旧工厂集 143 件有 93 件通过至少一种操作，已用于调参，不能当作未见资产任务成功率。
 
-- **P42-02**　在 637ef5d 上，5 个可执行任务中，直接脚本通过 2 个，拒绝 3 个。SceneReplay 通过 0 个，拒绝 4 个，试改 1 个改变端盖拓扑（124 → 128 面），未放行。两组均正确拒绝 2/2 个反例。环境预检发现默认导入网格不可读，修正双方导入设置后才开始计分。此组从此只作回归。
+- **P42-02**　在 637ef5d 上，5 个可执行任务中，直接脚本通过 2 个，拒绝 3 个。AssetContinuum 通过 0 个，拒绝 4 个，试改 1 个改变端盖拓扑（124 → 128 面），未放行。两组均正确拒绝 2/2 个反例。环境预检发现默认导入网格不可读，修正双方导入设置后才开始计分。此组从此只作回归。
 
   [复现入口](tools/benchmark_fbx.py) 为 `python tools/benchmark_fbx.py --editor <Unity.exe> --radius-tasks <tasks.txt>`。清单与 FBX 同目录，每行文件名去掉扩展名加一个标签。依次为 Unity 2022.3.62f3 HDRP Mesh 的 `Cylinder x` 以及 [Kenney Food Kit](https://kenney.nl/assets/food-kit) 的 `can y`、`bottle-oil y`、`soda-can y`、`barrel x`、`pizza-box reject`、`can pair`。pair 创建两个同样的实例。x、y、z 代表绕指定网格局部轴及包围盒中心，整体径向缩小 10%，高度不变。只在验收端读取标签。
 
@@ -195,9 +195,9 @@ Every milestone should include, where applicable:
 
 - **P47**　为已有 preview 和 apply 提供可选的 `compact:true`，保留默认格式、差异、验收与失败原因。真实合并椅子 FBX 相同请求，无图、正反顺序各一对，客户端 UTF-8 JSON 从 5,643 降至 1,802 字节（少 68.1%），每次一次调用、无人介入。均值 590/553 ms，只各两次，不据此推断速度。EditMode 合成椅子预览加应用共两次调用，从 9,023 减至 2,969 字节。测试覆盖保护失败、轮廓失败、过期与单次票据。字节数不等同于模型 token。
 
-- **P48-01**　在全新工程沿用 P42 的代码与判断标准。8 个可编辑意图中，SceneReplay 通过 1 个，拒绝 5 个，另 2 个试改不符合目标。直接脚本通过 2 个，拒绝 5 个，1 个不符合。阴性对照两组均正确拒绝 2/2。每任务编辑器执行耗时中位数约 303/7 ms（含拒绝，不含模型生成代码、导入或独立验收）。没有速度优势。
+- **P48-01**　在全新工程沿用 P42 的代码与判断标准。8 个可编辑意图中，AssetContinuum 通过 1 个，拒绝 5 个，另 2 个试改不符合目标。直接脚本通过 2 个，拒绝 5 个，1 个不符合。阴性对照两组均正确拒绝 2/2。每任务编辑器执行耗时中位数约 303/7 ms（含拒绝，不含模型生成代码、导入或独立验收）。没有速度优势。
 
-  两组均完成 Space Kit 的 barrel。仅直接组完成 [cleaner_tin_01](https://polyhaven.com/a/cleaner_tin_01)。两组均拒绝 Pirate Kit 的 barrel、bottle，Platformer Kit 的 coin-gold 和 [can_rusted](https://polyhaven.com/a/can_rusted)。[barrel_03](https://polyhaven.com/a/barrel_03) 两组均未完成整件修改。[propane_tank](https://polyhaven.com/a/propane_tank) 直接组拒绝，SceneReplay 只改了 96/5,214 个三角面所属的局部旋转件。独立检查阻止放行，源文件完好。
+  两组均完成 Space Kit 的 barrel。仅直接组完成 [cleaner_tin_01](https://polyhaven.com/a/cleaner_tin_01)。两组均拒绝 Pirate Kit 的 barrel、bottle，Platformer Kit 的 coin-gold 和 [can_rusted](https://polyhaven.com/a/can_rusted)。[barrel_03](https://polyhaven.com/a/barrel_03) 两组均未完成整件修改。[propane_tank](https://polyhaven.com/a/propane_tank) 直接组拒绝，AssetContinuum 只改了 96/5,214 个三角面所属的局部旋转件。独立检查阻止放行，源文件完好。
 
   复现清单依次为 `pirate-barrel y`、`pirate-bottle y`、`platformer-coin-gold z`、`space-barrel y`、`pirate-crate reject`、`pirate-bottle pair`、`can_rusted z`、`barrel_03 z`、`cleaner_tin_01 z`、`propane_tank z`。Kenney 文件名前缀取自包名。Poly Haven 用最高分辨率下载项的 FBX 几何，不带外部贴图。
 
@@ -233,7 +233,7 @@ Every milestone should include, where applicable:
 
 - **P55-02**　追加组直接采用 [FBX 工具](tools/benchmark_fbx.py) 的 6 个 INDUSTRIAL 样本及 P49 清单外文件名按 casefold 排序的 Furniture Kit 和 City Kit Commercial 各前 6 件。清单每行写 FBX 文件名去掉扩展名再加 stretch，分别跑 --script-trials 和 --script-transfer。18 个整件任务两组均 12/18，拒绝 ConstructionLight_Low、ConstructionLight、SamplesSpotlightModel、CeilingLamp_Lamp_01、bathroomCabinet、bathroomCabinetDrawer。指定单件时两组均 18/18，刻意拒绝后均恢复 18/18，按序号组误选 9/18。6 个编辑器资产曾用于其他验收，另 12 个只在此轮追加组使用。已核验同名书架右件升高 20%，左件保持，Undo 后选区内容和四视图 PNG 与修改前逐字节一致。最终 Unity 2022.3.62f3 EditMode 693/693，两个独立进程的 --agent-smoke 及 GLB 回读通过，Python 61/61。保留按原生漏改返回非零的配对测试。
 
-- **P56**　基线 7724cb3，Unity 2022.3.62f3 既有 693/693 通过。本地独立 Unity 项目历史提交 4927f6a 修复终点检测，父版本 8747bbb。隔离导入两个版本的场景，在旧版同一静态网格上复放唯一变更，即触发盒宽度、深度与中心位置。旧书签仍解析，选区指纹未变，旧脚本预览实际写入了网格。撤销后原地镜像也仍解析。历史修复是真实的，跨版本沿用旧指令是本轮设计的重放，未声称原项目使用过 SceneReplay。另选公开项目的[水面缩放修复](https://github.com/UnityTechnologies/open-project-1/commit/e59989b5d268ef78fc6233bad8ae415e80193692)与[陶器碰撞体更换](https://github.com/UnityTechnologies/open-project-1/commit/49a55e688752c0e564982b05682da25d6b59784a)作为字段级对照，未复制项目模型。
+- **P56**　基线 7724cb3，Unity 2022.3.62f3 既有 693/693 通过。本地独立 Unity 项目历史提交 4927f6a 修复终点检测，父版本 8747bbb。隔离导入两个版本的场景，在旧版同一静态网格上复放唯一变更，即触发盒宽度、深度与中心位置。旧书签仍解析，选区指纹未变，旧脚本预览实际写入了网格。撤销后原地镜像也仍解析。历史修复是真实的，跨版本沿用旧指令是本轮设计的重放，未声称原项目使用过 AssetContinuum。另选公开项目的[水面缩放修复](https://github.com/UnityTechnologies/open-project-1/commit/e59989b5d268ef78fc6233bad8ae415e80193692)与[陶器碰撞体更换](https://github.com/UnityTechnologies/open-project-1/commit/49a55e688752c0e564982b05682da25d6b59784a)作为字段级对照，未复制项目模型。
 
 - **P57**　旧代码新增 8 个碰撞体变更用例全部失败。将组件身份、启用、触发及 Box、Sphere、Capsule 的形状和 MeshCollider 网格纳入现有 UnitySelectionStamp 后，51/51 相关 EditMode 通过。本地历史场景重跑，旧票据抛出 shape.mesh.stale，未写网格。此项不判断触发范围的游戏逻辑是否正确。
 
@@ -376,7 +376,7 @@ On 2026-08-12 the connected Unity Editor completed all three first-party EditMod
 
 ### M2 — Construction Pass System
 
-Status: Done — [#3](https://github.com/TristinOrg/SceneReplay/issues/3). Commits `fb66be1`, `1ccdc22`; live validation `792eb37`.
+Status: Done — [#3](https://github.com/TristinOrg/AssetContinuum/issues/3). Commits `fb66be1`, `1ccdc22`; live validation `792eb37`.
 
 Goal: build and review assets in deterministic passes rather than one monolithic generation.
 
@@ -390,7 +390,7 @@ Deliverables include versioned pass plans, dependencies, completion state, per-p
 
 ### M3 — Game Semantic Metadata
 
-Status: Done — [#4](https://github.com/TristinOrg/SceneReplay/issues/4). Commits `b28ce6e`, `784d7f0`, `cf75cb1`; live validation `792eb37`.
+Status: Done — [#4](https://github.com/TristinOrg/AssetContinuum/issues/4). Commits `b28ce6e`, `784d7f0`, `cf75cb1`; live validation `792eb37`.
 
 Goal: make generated output directly useful as a game asset rather than only a model.
 
@@ -407,7 +407,7 @@ Core owns engine-neutral contracts and validation. Engine packages compile them 
 
 ### M4 — Semantic Template Library
 
-Status: Done — [#5](https://github.com/TristinOrg/SceneReplay/issues/5). Commits `12cb22d`, `0cc90ba`; live validation `792eb37`.
+Status: Done — [#5](https://github.com/TristinOrg/AssetContinuum/issues/5). Commits `12cb22d`, `0cc90ba`; live validation `792eb37`.
 
 Expand reusable templates only after the metadata foundation exists:
 
@@ -421,11 +421,11 @@ Each library must publish discovery metadata, bounded parameters, detail invento
 
 ### M6 — MotionForge boundary integration
 
-Status: Done — [#7](https://github.com/TristinOrg/SceneReplay/issues/7). Commit `56cd954`; live validation `792eb37`.
+Status: Done — [#7](https://github.com/TristinOrg/AssetContinuum/issues/7). Commit `56cd954`; live validation `792eb37`.
 
-SceneReplay continues to own rest pose, stable nodes, semantic rig roles, constraints, and transform targets. MotionForge should own engine-neutral motion intent/IR, tracks, keyframes, curves, composition, and serialization. Native adapters own playback, blending, IK, retargeting, and optimization.
+AssetContinuum continues to own rest pose, stable nodes, semantic rig roles, constraints, and transform targets. MotionForge should own engine-neutral motion intent/IR, tracks, keyframes, curves, composition, and serialization. Native adapters own playback, blending, IK, retargeting, and optimization.
 
-Do not place complete animation formats or Unity Animator ownership in SceneReplay Core.
+Do not place complete animation formats or Unity Animator ownership in AssetContinuum Core.
 
 ### M7 — Engine adapters and export
 
@@ -439,9 +439,9 @@ Original scope:
 4. export geometry-preserving GLB with stable semantic node metadata;
 5. delegate FBX/USD conversion through an explicit, verified external toolchain.
 
-### M8 — SceneReplay Agent and MCP
+### M8 — AssetContinuum Agent and MCP
 
-Status: Done — [#9](https://github.com/TristinOrg/SceneReplay/issues/9). Commit `a29d133` plus the earlier automation commits; live MCP validation `792eb37`.
+Status: Done — [#9](https://github.com/TristinOrg/AssetContinuum/issues/9). Commit `a29d133` plus the earlier automation commits; live MCP validation `792eb37`.
 
 Expose stable workflows only after their local APIs and Python orchestration are mature:
 
@@ -450,11 +450,11 @@ Expose stable workflows only after their local APIs and Python orchestration are
 - staged build execution and resumability;
 - concise machine-readable results with bounded output.
 
-MCP must remain a thin orchestration surface, not a second implementation of SceneReplay rules.
+MCP must remain a thin orchestration surface, not a second implementation of AssetContinuum rules.
 
 ### Agent editing milestone
 
-The first live workflow supports bounded selection queries, local name and transform previews, stale-edit detection and native Unity Undo for ordinary scene instances and SceneReplay models. See [the command guide](Docs/AI/LiveModelEditing.md).
+The first live workflow supports bounded selection queries, local name and transform previews, stale-edit detection and native Unity Undo for ordinary scene instances and AssetContinuum models. See [the command guide](Docs/AI/LiveModelEditing.md).
 
 Unity preserves bound field edits through regeneration, compares world bounds, stages semantic batch edits and previews conservative ground and support corrections. The Unity agent workflow now supports parametric mesh swaps, sparse profile updates, bounded context pages, disk checkpoints, contact inference, joint resize and fit, and live GLB export. Two separate Unity sessions exercise a Japanese Town edit and verify the restored GLB through `tools/test_unity.py --agent-smoke`.
 

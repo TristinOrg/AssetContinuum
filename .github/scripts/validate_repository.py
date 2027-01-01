@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate release-critical SceneReplay package structure without requiring Unity."""
+"""Validate release-critical AssetContinuum package structure without requiring Unity."""
 
 from __future__ import annotations
 
@@ -131,7 +131,7 @@ def main() -> int:
             print(f"ERROR: {error}")
         return 1
 
-    print(f"SceneReplay {VERSION} repository validation passed.")
+    print(f"AssetContinuum {VERSION} repository validation passed.")
     return 0
 
 

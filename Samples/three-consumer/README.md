@@ -6,8 +6,8 @@ The screenshots below use a matched 1600 × 1000 frame, 45° field of view, came
 
 | Shared preset | Unity | Three.js |
 |---|---|---|
-| Low Poly Japanese Town · 103 authored nodes | ![Low Poly Japanese Town rendered in Unity](screenshots/japanese-town-unity.png) | ![Low Poly Japanese Town rendered by the SceneReplay Three.js adapter](screenshots/japanese-town.png) |
-| Inventor Workbench · 43 authored nodes | ![Inventor Workbench rendered in Unity](screenshots/inventor-workbench-unity.png) | ![Inventor Workbench rendered by the SceneReplay Three.js adapter](screenshots/inventor-workbench.png) |
+| Low Poly Japanese Town · 103 authored nodes | ![Low Poly Japanese Town rendered in Unity](screenshots/japanese-town-unity.png) | ![Low Poly Japanese Town rendered by the AssetContinuum Three.js adapter](screenshots/japanese-town.png) |
+| Inventor Workbench · 43 authored nodes | ![Inventor Workbench rendered in Unity](screenshots/inventor-workbench-unity.png) | ![Inventor Workbench rendered by the AssetContinuum Three.js adapter](screenshots/inventor-workbench.png) |
 
 ## Run locally
 

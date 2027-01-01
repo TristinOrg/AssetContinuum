@@ -1,6 +1,6 @@
-# SceneReplay 原生 MCP 建模工具
+# AssetContinuum 原生 MCP 建模工具
 
-本仓库的 Unity 工程在 `Assets/Editor/SceneReplayNativeTools.cs` 注册项目级工具，使用清单锁定的 Coplay Unity MCP 10.1.0。只安装 SceneReplay 的 UPM 包不会自动安装这层集成。工具直接调用 Unity 编辑器内的 C# 实现，无须通过命令行生成 request.json。
+本仓库的 Unity 工程在 `Assets/Editor/SceneReplayNativeTools.cs` 注册项目级工具，使用清单锁定的 Coplay Unity MCP 10.1.0。只安装 AssetContinuum 的 UPM 包不会自动安装这层集成。工具直接调用 Unity 编辑器内的 C# 实现，无须通过命令行生成 request.json。
 
 ## 调用流程
 
@@ -153,7 +153,7 @@ async def preview_assembly(sdk, reference):
 仓库中的 [Python SDK](../../tools/scenereplay_sdk.py) 不依赖特定 MCP 客户端。传入异步调用函数 `call(tool_name, arguments)`，返回 MCP CallToolResult 或解析后的 JSON。下例在同一已连接的会话里运行，`reference` 可用 `await sdk.capture()` 预先从目标模型采集。
 
 ```python
-from tools.scenereplay_sdk import SceneReplay
+from tools.assetcontinuum_sdk import AssetContinuum
 
 async def fit(sdk, reference):
     plan = await sdk.start_fit(reference, scope="geometry", passes=4, minIoU=0.90)
@@ -162,7 +162,7 @@ async def fit(sdk, reference):
     return plan
 ```
 
-用 `sdk = SceneReplay(client.call_tool)` 初始化客户端，调用 `plan = await fit(sdk, reference)`。检查 `plan["ready"]` 与各视图后，调用 `await sdk.apply(plan)`。分步搜索最多试 12 个候选、每个最多 8 轮。编辑器一次只保存一项搜索，切换对象、脚本重载或开启新搜索后应重新开始。请求超时后先读回场景，SDK 不自动重发写入。用 `async for row in sdk.inventory(kind="static")` 遍历静态部件时，版本变化会中止遍历。
+用 `sdk = AssetContinuum(client.call_tool)` 初始化客户端，调用 `plan = await fit(sdk, reference)`。检查 `plan["ready"]` 与各视图后，调用 `await sdk.apply(plan)`。分步搜索最多试 12 个候选、每个最多 8 轮。编辑器一次只保存一项搜索，切换对象、脚本重载或开启新搜索后应重新开始。请求超时后先读回场景，SDK 不自动重发写入。用 `async for row in sdk.inventory(kind="static")` 遍历静态部件时，版本变化会中止遍历。
 
 ### 可选的 Meshy 接入
 
@@ -393,7 +393,7 @@ python tools/benchmark_fbx.py --editor <Unity.exe> --fbx-dir "<解压目录>/Mod
 
 ## 单独验证 MCP
 
-使用与仓库锁文件一致的 Coplay 源码。在 Server 目录运行 `uv sync --frozen --no-dev`，再用该虚拟环境的 Python 从 SceneReplay 根目录执行以下命令。project 必须为新的临时目录，测试会保留日志。
+使用与仓库锁文件一致的 Coplay 源码。在 Server 目录运行 `uv sync --frozen --no-dev`，再用该虚拟环境的 Python 从 AssetContinuum 根目录执行以下命令。project 必须为新的临时目录，测试会保留日志。
 
 ```text
 python tools/test_mcp.py --editor <Unity.exe> --provider <MCPForUnity目录> --server <mcp-for-unity可执行文件> --project <临时工程路径>

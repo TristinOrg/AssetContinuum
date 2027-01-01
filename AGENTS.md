@@ -1,4 +1,4 @@
-# SceneReplay
+# AssetContinuum
 
 Start with [ROADMAP.md](ROADMAP.md). Read **Product direction**, **Current work** and **Priorities** before choosing or resuming work. Historical milestones describe past scope.
 

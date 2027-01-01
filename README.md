@@ -1,6 +1,8 @@
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-# SceneReplay
+# AssetContinuum
+
+Formerly SceneReplay. Existing Unity package IDs, namespaces, menus, MCP tools, file formats and GUIDs stay unchanged. Use `python tools/assetcontinuum.py --help` or `from tools.assetcontinuum_sdk import AssetContinuum`. Legacy CLI and SDK entry points remain available.
 
 [Product direction, scope and next task](ROADMAP.md) · [Check a compiled Unity mesh script before applying it](Docs/AI/LiveModelEditing.md#check-a-compiled-mesh-script)
 
@@ -22,26 +24,26 @@ Run `scene-bind` on a selected Unity hierarchy or `scene-bind --asset Assets/Cha
   <img src="Docs/branding/scenereplay-readme-hero.jpg" alt="A semantic 3D asset definition branching into multiple engine-native hierarchies" />
 </p>
 
-[![Repository Validation](https://github.com/TristinOrg/SceneReplay/actions/workflows/repository-validation.yml/badge.svg)](https://github.com/TristinOrg/SceneReplay/actions/workflows/repository-validation.yml)
+[![Repository Validation](https://github.com/TristinOrg/AssetContinuum/actions/workflows/repository-validation.yml/badge.svg)](https://github.com/TristinOrg/AssetContinuum/actions/workflows/repository-validation.yml)
 [![Unity](https://img.shields.io/badge/Unity-2022.3%20LTS-000000.svg)](https://unity.com/releases/editor/whats-new/2022.3.62)
 [![Godot](https://img.shields.io/badge/Godot-4.x-478cbf.svg)](https://godotengine.org/download/)
-[![Release](https://img.shields.io/badge/release-v0.1.0-4c8bf5.svg)](https://github.com/TristinOrg/SceneReplay/releases/tag/v0.1.0)
+[![Release](https://img.shields.io/badge/release-v0.1.0-4c8bf5.svg)](https://github.com/TristinOrg/AssetContinuum/releases/tag/v0.1.0)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later%20%2F%20Commercial-blue.svg)](LICENSE.md)
 
-SceneReplay gives AI and authoring tools a shared, engine-neutral way to describe and edit 3D assets. A definition keeps an asset as named parts with stable IDs, transforms, geometry parameters, rig roles, and gameplay metadata. Validate it, patch a single part, then adapt the same meaning into the native hierarchy of a target engine.
+AssetContinuum gives AI and authoring tools a shared, engine-neutral way to describe and edit 3D assets. A definition keeps an asset as named parts with stable IDs, transforms, geometry parameters, rig roles, and gameplay metadata. Validate it, patch a single part, then adapt the same meaning into the native hierarchy of a target engine.
 
 ```text
-AI / authoring tool → SceneReplay definition → validate / patch → engine adapter → editable scene
+AI / authoring tool → AssetContinuum definition → validate / patch → engine adapter → editable scene
 ```
 
-SceneReplay complements engines such as Unity, Unreal, Godot, and Three.js. The engine remains responsible for rendering and runtime behavior; SceneReplay carries portable asset structure and identity between tools. It is not an image-to-3D system or a replacement for Blender, Maya, or engine editors.
+AssetContinuum complements engines such as Unity, Unreal, Godot, and Three.js. The engine remains responsible for rendering and runtime behavior; AssetContinuum carries portable asset structure and identity between tools. It is not an image-to-3D system or a replacement for Blender, Maya, or engine editors.
 
-## Why SceneReplay
+## Why AssetContinuum
 
 - **Keep assets understandable.** Stable IDs connect semantic parts across edits, regeneration, validation, and engine import.
 - **Change only what changed.** Atomic patches address parts by ID, so tools can revise one component without resending an opaque whole model.
 - **Preserve intent across engines.** Rig roles, anchors, collider rules, LOD declarations, palette roles, and gameplay tags live beside the geometry definition.
-- **Keep AI optional.** SceneReplay validates and adapts documents without depending on a model provider.
+- **Keep AI optional.** AssetContinuum validates and adapts documents without depending on a model provider.
 
 ## Engine support
 
@@ -92,7 +94,7 @@ The Unity packages support Unity 2022.3 LTS. Add the packages from this reposito
 
 ```csharp
 using SceneReplay.LowPoly;
-using SceneReplay;
+using AssetContinuum;
 using UnityEngine;
 
 ShapeDefinition definition = LowPolyRobotPreset.CreateDefinition();
@@ -117,7 +119,7 @@ In Edit Mode with Unity MCP connected, use `scene-create Samples/three-consumer/
 
 ## The authoring loop
 
-SceneReplay documents are ordinary versioned JSON. Schema and Core validate structure, capabilities, IDs, references, and safety limits before an adapter allocates native objects. A tool can request diagnostics, author a small patch, and validate the result again:
+AssetContinuum documents are ordinary versioned JSON. Schema and Core validate structure, capabilities, IDs, references, and safety limits before an adapter allocates native objects. A tool can request diagnostics, author a small patch, and validate the result again:
 
 ```text
 Definition → validation / quality report → ID-addressed patch → adapter
@@ -128,11 +130,11 @@ Definition → validation / quality report → ID-addressed patch → adapter
 The C# implementation is authoritative for validation, diff, patch, quality gates, construction plans, and GLB export. `tools/scenereplay.py` provides repeatable workflows through the Unity Editor bridge:
 
 ```sh
-python tools/scenereplay.py validate model.json
-python tools/scenereplay.py diff before.json after.json
-python tools/scenereplay.py patch model.json change.json -o updated.json
-python tools/scenereplay.py quality model.json policy.json
-python tools/scenereplay.py export-glb model.json --asset Library/SceneReplay/model.glb -o report.json
+python tools/assetcontinuum.py validate model.json
+python tools/assetcontinuum.py diff before.json after.json
+python tools/assetcontinuum.py patch model.json change.json -o updated.json
+python tools/assetcontinuum.py quality model.json policy.json
+python tools/assetcontinuum.py export-glb model.json --asset Library/SceneReplay/model.glb -o report.json
 ```
 
 See the [full CLI command list](Docs/Technical-Reference.md#automation-cli) and [published JSON Schemas](Packages/com.scenereplay.schema/Documentation~/Schemas).
@@ -162,7 +164,7 @@ GitHub Actions checks package contracts, Three.js adapter tests and production b
 
 ## License
 
-SceneReplay is dual-licensed: **AGPL-3.0-or-later** for open-source use, or a **commercial license** for proprietary products that need different terms. See [LICENSE.md](LICENSE.md) and [commercial licensing](COMMERCIAL-LICENSE.md). Models generated by the unmodified project are not covered solely because SceneReplay produced them.
+AssetContinuum is dual-licensed: **AGPL-3.0-or-later** for open-source use, or a **commercial license** for proprietary products that need different terms. See [LICENSE.md](LICENSE.md) and [commercial licensing](COMMERCIAL-LICENSE.md). Models generated by the unmodified project are not covered solely because AssetContinuum produced them.
 
 ---
 

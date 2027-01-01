@@ -1,6 +1,6 @@
-# Contributing to SceneReplay
+# Contributing to AssetContinuum
 
-SceneReplay welcomes focused issues and pull requests that preserve its engine-agnostic framework boundary.
+AssetContinuum welcomes focused issues and pull requests that preserve its engine-agnostic framework boundary.
 
 ## Development requirements
 
@@ -31,4 +31,4 @@ Changes to published JSON contracts must remain versioned. Breaking contract cha
 
 ## Contribution licensing
 
-SceneReplay is dual-licensed. By submitting a contribution, you represent that you have the right to submit it and grant Tristin Wen a perpetual, worldwide, non-exclusive, royalty-free, irrevocable license to use, reproduce, modify, distribute, sublicense, and relicense the contribution under the project's open-source and commercial licenses. Do not submit code whose license is incompatible with these terms.
+AssetContinuum is dual-licensed. By submitting a contribution, you represent that you have the right to submit it and grant Tristin Wen a perpetual, worldwide, non-exclusive, royalty-free, irrevocable license to use, reproduce, modify, distribute, sublicense, and relicense the contribution under the project's open-source and commercial licenses. Do not submit code whose license is incompatible with these terms.

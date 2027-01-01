@@ -6,7 +6,7 @@
 - Removed reference rendering and image-oriented JSON/automation commands.
 - Added ShapePatch JSON serialization for compact external and LLM-authored edits.
 - Added quality-policy JSON serialization for external asset acceptance workflows.
-- Added a file-based Editor automation bridge for the SceneReplay Python CLI.
+- Added a file-based Editor automation bridge for the AssetContinuum Python CLI.
 - Added validated detail-inventory JSON ingestion and automation coverage reporting.
 - Added construction-plan JSON scheduling and atomic CLI step execution.
 - Added an Editor mesh asset store for making generated hierarchies safe to serialize as Prefabs.

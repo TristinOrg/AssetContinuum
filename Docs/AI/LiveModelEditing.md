@@ -1,6 +1,6 @@
 # Editing a selected Unity model with an agent
 
-Use Edit Mode in Unity 2022.3.62f3 with Unity MCP connected to this checkout. Select the model root in a loaded scene. Run the commands from the repository root. Pass `--instance <name@id>` before the command when multiple editors are connected. The CLI uses the existing file bridge and the SceneReplay automation menu. Run one request at a time.
+Use Edit Mode in Unity 2022.3.62f3 with Unity MCP connected to this checkout. Select the model root in a loaded scene. Run the commands from the repository root. Pass `--instance <name@id>` before the command when multiple editors are connected. The CLI uses the existing file bridge and the AssetContinuum automation menu. Run one request at a time.
 
 ## Find the part
 
@@ -10,7 +10,7 @@ python tools/scenereplay.py scene-query --filter arm --limit 16 --offset 0
 
 The filter matches names or IDs without case sensitivity. Read `total` and page forward using the offset. The maximum page size is 100. Each result contains a parent ID, local transform, world position and active state. Mesh renderers also expose world-space bounds. A group has no aggregate bounds.
 
-Use the returned ID exactly. SceneReplay bindings have stable IDs. Ordinary scene objects have temporary `unity:<instance-id>` identifiers. Query again after scene reloads. Mirrored instances are separate targets in this live view.
+Use the returned ID exactly. AssetContinuum bindings have stable IDs. Ordinary scene objects have temporary `unity:<instance-id>` identifiers. Query again after scene reloads. Mirrored instances are separate targets in this live view.
 
 ## Preview the change
 

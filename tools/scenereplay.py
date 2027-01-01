@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thin Python orchestrator for SceneReplay's authoritative Unity/C# APIs."""
+"""Thin Python orchestrator for AssetContinuum's authoritative Unity/C# APIs."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ class McpClient:
     def _connect(self) -> None:
         self._request("initialize", {
             "protocolVersion": "2025-03-26", "capabilities": {},
-            "clientInfo": {"name": "SceneReplay CLI", "version": "1.0"},
+            "clientInfo": {"name": "AssetContinuum CLI", "version": "1.0"},
         }, initialize=True)
 
     def call(self, name: str, arguments: dict, retry: bool = True) -> dict:
@@ -242,7 +242,7 @@ def fail(message: str) -> int:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("--instance", help="Unity MCP instance, for example SceneReplay@abc123")
+    result.add_argument("--instance", help="Unity MCP instance, for example AssetContinuum@abc123")
     commands = result.add_subparsers(dest="command", required=True)
     for name, other in (("validate", None), ("diff", "after"), ("patch", "patch"),
                         ("quality", "policy"), ("inventory", "inventory"),
@@ -559,13 +559,13 @@ def parser() -> argparse.ArgumentParser:
     export_glb.add_argument("-o", "--output", help="Output export report")
     export_glb.set_defaults(handler=run_document, other=None)
     validate_glb = commands.add_parser("validate-glb")
-    validate_glb.add_argument("source", help="SceneReplay GLB asset")
+    validate_glb.add_argument("source", help="AssetContinuum GLB asset")
     validate_glb.add_argument("--validator", nargs="+", help="External validator command containing {input}")
     validate_glb.add_argument("--timeout", type=int, default=120)
     validate_glb.add_argument("-o", "--output", help="Output validation report")
     validate_glb.set_defaults(handler=run_glb_validation)
     external = commands.add_parser("export-external")
-    external.add_argument("source", help="SceneReplay GLB")
+    external.add_argument("source", help="AssetContinuum GLB")
     external.add_argument("--asset", required=True, help="Output .fbx or USD-family asset")
     converter_source = external.add_mutually_exclusive_group(required=True)
     converter_source.add_argument("--converter", nargs="+",
@@ -586,9 +586,13 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
-if __name__ == "__main__":
+def main():
     try:
         arguments = parser().parse_args()
         raise SystemExit(arguments.handler(arguments))
     except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exception:
         raise SystemExit(fail(str(exception)))
+
+
+if __name__ == "__main__":
+    main()
