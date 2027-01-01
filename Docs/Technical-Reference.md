@@ -512,6 +512,20 @@ AssetContinuum uses a dual-license model:
 
 Generated models are not covered merely because they were produced by an unmodified AssetContinuum distribution. See [LICENSE.md](../LICENSE.md) and [commercial licensing](../COMMERCIAL-LICENSE.md). Commercial inquiries: `Tristin_Wen@outlook.com`.
 
+## Reproducing the archived SceneReplay checks
+
+The local archive contained ten EditMode XML reports from 30–31 December 2026. Nine reported all cases passed. One reported 1,147 passed and five skipped out of 1,152. None reported a failed case. The largest run passed 1,175 of 1,175. These are historical runs of different revisions, not a cumulative count or a result for the current checkout.
+
+For the P331 bench comparison, use five boxes in metres with Z up. The seat measures 2.4 × 0.42 × 0.06, centred at (0, 0, 0.45). Each leg measures 0.06 × 0.06 × 0.42. Use all four combinations of x = ±1 and y = ±0.15 with z = 0.21. In Blender start with an empty scene, use unit cubes named piece0 through piece4 in seat-first order, update the view layer and record build time before OBJ export. Export with Y forward and Z up. Compare the same camera and dimensions across generators. Time startup, export and import separately.
+
+To repeat the regression suite, run `python tools/test_unity.py --help` on the revision being tested. Use a licensed Unity editor, graphics mode and an isolated output directory. On revisions offering both smoke checks, run:
+
+```sh
+python tools/test_unity.py --editor "<Unity executable>" --graphics --agent-smoke --bob-prefab
+```
+
+The runner writes generated reports under `Library/SceneReplayTests` by default. Keep source models, editable recipes, prefab bindings and private review images outside public Git. Before removing a finished run, record counts including skips, the revision if known and any unresolved failure. A regenerated image cannot serve as the original visual record.
+
 ## Project history
 
 AssetContinuum was created by Tristin Wen as a practical response to the modeling barrier faced by independent game developers: provide a readable procedural language that humans and external AI tools can both understand, validate, modify, and regenerate.
